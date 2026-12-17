@@ -1,0 +1,24 @@
+# Roadmap
+| Milestone | Target version | Status |
+|---|---|---|
+| Foundation | v0.0.1 | Not implemented |
+| Feasibility | v0.0.2 | Pending |
+| Local data engine | v0.1.0 | Pending |
+| Universal/manual capture | v0.2.0 | Pending |
+| Library dashboard | v0.3.0 | Pending |
+| Amazon | v0.4.0 | Pending |
+| Bulk importer | v0.5.0 | Pending |
+| AliExpress/eBay | v0.6.0 | Pending |
+| Archive interoperability | v0.7.0 | Pending |
+| Compare/link | v0.8.0 | Pending |
+| Approved revisit updates/snapshots | v0.9.0 | Pending |
+| Security/performance | v0.9.5 | Pending |
+| Brave stable | v1.0.0 | Pending |
+| Chrome | v1.1.0 | Pending |
+| Firefox/Turkish | v1.2.0 | Pending |
+
+### Approved future dedicated retailer backlog (14)
+Temu, Etsy, Alibaba, Banggood, Skroutz, Trendyol, Hepsiburada, DigiKey, Mouser, RS Components, Farnell, McMaster-Carr, MISUMI, Conrad. Three initial adapters plus 14 future = 17 potential dedicated adapters. Additional retailers are not v1 blockers.
+
+### Further future features
+Price/availability tracking/history/alerts, alternative seller matching, advanced comparison, optional currency conversion, archive encryption and local password, scheduled/incremental backups, side panel, optional synchronisation/cloud backup/shared collections, AI identification/categorisation/review analysis, multilingual UI.

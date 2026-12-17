@@ -1,0 +1,2 @@
+# Browser permissions register
+Permissions are *proposals*, not an implemented manifest. Prefer `activeTab` (user-initiated page), `scripting`, `storage`, `contextMenus`, `downloads`; assess `unlimitedStorage` for quotas. Optional `bookmarks`, `notifications`, retailer/asset host access upon explicit need. Avoid `history`, `cookies`, unrestricted `<all_urls>` by default, `webRequest` interception, geolocation, audio/video, clipboard reads. Verify Brave, Chrome and Firefox extension policy differences before use. Account actions remain read-only regardless of permissions.

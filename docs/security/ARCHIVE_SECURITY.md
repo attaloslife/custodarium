@@ -1,0 +1,2 @@
+# Archive safety
+Treat every imported ZIP as hostile. Reject traversal/absolute paths, symlink entries, duplicate/confusable names and unsupported versions; enforce streaming decompression resource ceilings. Validate manifest, file checksums and JSON schemas/foreign keys; sanitise rich text and snapshots; never execute downloaded attachments. Stage modifications and allow rollback, especially for Replace mode. Archive SHA-256 provides corruption detection, not authenticity. No encryption or signing in v1.
