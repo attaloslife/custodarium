@@ -1,22 +1,333 @@
 # Custodarium
+
+### Universal Product Library · by Attalos
+
 **Preserve what you discover.**
 
-Custodarium by Attalos is a planned open-source, lightweight, local-first universal product library browser extension. It preserves product specifications, original images and documents offline, independently of shop listings.
+Custodarium is an open-source browser extension project designed to help people preserve, organise and revisit products discovered across online marketplaces, manufacturer websites and specialist suppliers — independently of the websites where they were originally found.
 
-> **Status: approved specification / foundation only.** No functional extension has been implemented or released.
+**Local-first · Offline-capable · Privacy-focused · Portable · Lightweight**
 
-## Core requirements
-- Brave first, Chrome next, Firefox after.
-- Universal and manual product capture, with dedicated Amazon, AliExpress and eBay adapters planned.
-- Save the **selected variation only**, one downloaded original-quality primary image by default, optionally **two more** (three maximum), plus separate datasheets and documents.
-- Read-only bulk import of accessible wishlists, carts, saved-for-later, watchlists, bookmarks and product URL lists; resumable, bounded queue with preview/report.
-- Nested folders with multi-folder membership, tags, favourites, rich-text notes, offline search, grid/list/table dashboard.
-- Independent retailer product records, optional manual linking, comparison and transparently calculated combined ratings.
-- Revisit-triggered change suggestions requiring explicit approval. No background price polling.
-- Complete library export/import using publicly specified `.custodarium` ZIP/ZIP64+JSON archives including original assets, without a proprietary service.
-- No mandatory account, backend, cloud, analytics, telemetry or ads.
+| Project information | |
+|---|---|
+| Development status | Pre-alpha — specification approved |
+| First target browser | Brave |
+| Subsequent browsers | Chrome, Firefox |
+| Licence | Apache License 2.0 |
+| Initial language | English |
+| Planned second language | Turkish |
 
-## Documentation
-[Master plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md) · [Requirements](docs/planning/FUNCTIONAL_REQUIREMENTS.md) · [Roadmap](docs/planning/ROADMAP.md) · [UX](docs/design/UX_SPECIFICATION.md) · [Architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) · [Database](docs/architecture/DATABASE_SCHEMA.md) · [Retailer adapters](docs/architecture/RETAILER_ADAPTERS.md) · [Archive](docs/archive-format/SPECIFICATION.md) · [Security](docs/security/THREAT_MODEL.md) · [Agent rules](AGENTS.md).
+> **Development notice:** Custodarium is currently in the repository foundation stage. The features described below represent the approved product design, not functionality available in a released extension. There is no installable release yet.
 
-Proposed stack: TypeScript, WXT, Preact, Vite, IndexedDB/Dexie, fflate (ZIP64 feasibility pending), Web Crypto SHA-256, Vitest, Playwright and GitHub Actions. Trademark clearance and final licensed brand assets pending. [Apache-2.0](LICENSE).
+## Table of contents
+
+- [Why Custodarium?](#why-custodarium)
+- [How it will work](#how-it-will-work)
+- [Planned features](#planned-features)
+- [Retailer and browser support](#retailer-and-browser-support)
+- [Portable product library](#portable-product-library)
+- [Privacy and security](#privacy-and-security)
+- [Performance philosophy](#performance-philosophy)
+- [Technical architecture](#technical-architecture)
+- [Development roadmap](#development-roadmap)
+- [Getting started](#getting-started)
+- [Project documentation](#project-documentation)
+- [Contributing](#contributing)
+- [Licence](#licence)
+
+## Why Custodarium?
+
+Online shopping and product research often leave useful information scattered across browser bookmarks, shopping carts, wishlists and saved-for-later lists. Each retailer maintains its own collection, and a bookmark alone cannot preserve a listing that has been removed or changed.
+
+Custodarium aims to solve this problem by creating a personal product library that belongs to the user rather than to a retailer.
+
+Instead of saving only a link, Custodarium is designed to preserve the product's actual information, selected original-quality images, technical specifications and accessible supporting documents. Users will be able to organise everything in one place, access it offline and transfer their entire library to another computer or supported browser.
+
+The project is intended for everyday shoppers, makers, engineers, researchers, hobbyists and anyone who regularly discovers products or components they may want to revisit later.
+
+## How it will work
+
+1. **Discover:** Visit a product page on a marketplace, manufacturer's website or specialist supplier.
+2. **Capture:** Use the browser toolbar to save the selected product variation. Choose Quick Save or Advanced Save to review the captured information.
+3. **Preserve:** Download the product's primary image and selected supporting files into local storage, together with structured product information.
+4. **Organise:** Assign the product to one or more folders, add tags and personal notes, or mark it as a favourite.
+5. **Revisit:** Search and compare saved products, even without an internet connection or after the original listing disappears.
+6. **Transfer:** Export the entire library or a selected collection and import it into another supported browser or computer.
+
+An existing shopping collection can also be imported in bulk, without manually opening every individual product.
+
+## Planned features
+
+### Product capture and preservation
+
+- One-click Quick Save and configurable Advanced Save.
+- Dedicated retailer adapters, universal product extraction and manual capture fallback.
+- Product name, description, brand, manufacturer, model, part number, SKU and other available identifiers.
+- Technical specifications, dimensions, weight, compatibility and selected variation attributes.
+- Original source URL, retailer, seller, price, currency, shipping costs and availability when accessible.
+- Aggregate product rating and review/rating counts, without storing individual reviews.
+- Capture date, completeness indicators and actionable errors when information cannot be retrieved.
+
+Only the selected variation is archived. Different variations and listings from different retailers remain independent records. Missing information is never invented.
+
+### Original images and supporting documents
+
+Custodarium prioritises preservation while keeping storage and resource use under control.
+
+| Content | Planned behaviour |
+|---|---|
+| Primary product image | Download one original-quality image by default |
+| Additional gallery images | User may select up to two more |
+| Gallery limit | Three images per product |
+| Thumbnails | Generated locally for efficient browsing |
+| Datasheets, manuals and technical drawings | Stored as separate accessible attachments |
+| Personal attachments | Supported separately from the gallery |
+| Static page snapshot | Optional; disabled by default |
+| Videos | Not included |
+
+Original image files will not be subjected to additional lossy compression. Identical binary assets will be deduplicated using SHA-256, without merging unrelated product records.
+
+### Bulk import
+
+The planned bulk importer will consolidate accessible existing shopping collections:
+
+- Wishlists and shopping carts.
+- Saved-for-later lists and watchlists.
+- Browser bookmarks and lists of product URLs.
+
+Users will be able to preview discovered products, select items, choose a destination folder and review duplicates. A persistent import queue will support progress reporting, pause, resume, cancellation, retry and partial-success reports.
+
+Retailer access will be read-only and use the user's existing authorised browser session. Custodarium will not modify carts or wishlists, place orders, collect passwords or bypass access restrictions. Support for individual collection types depends on retailer and browser feasibility.
+
+### Personal library and organisation
+
+The main library will open in a dedicated browser tab, with grid, list and table views, a hierarchical folder sidebar and searchable product details.
+
+Users will be able to create their own folder structure, place products in multiple folders without duplicating their data, assign tags and favourites, maintain rich-text notes, filter and sort records, and move unwanted products to Trash before permanent deletion.
+
+For example:
+
+```text
+My Product Library
+├── Tools
+│   ├── Measuring Instruments
+│   └── Workshop Equipment
+├── Product Ideas
+├── Gadgets
+├── Electronics
+│   ├── Components
+│   └── Development Boards
+└── Mechanical Components
+```
+
+Search, organisation, notes, saved images, documents and product comparison are intended to remain available offline.
+
+### Product comparison and linked listings
+
+Products from different retailers will remain separate, preserving their individual prices, sellers, specifications and capture dates. Users may manually link equivalent products and compare them side by side.
+
+The comparison view will highlight differences in technical specifications, original-currency prices, shipping and ratings. Combined ratings will use comparable source counts where available, with transparent source information and warnings about potentially overlapping review populations. Seller feedback will not be treated as product ratings.
+
+Automatic currency conversion and automatic equivalent-product discovery are outside the first release.
+
+### User-controlled updates
+
+When a user naturally revisits an archived product, Custodarium is designed to detect accessible changes and present a review of the differences. The user can approve all changes, select individual changes, keep the original or dismiss the suggestion.
+
+Saved information will never be silently overwritten. Missing fields will not replace known information, and personal notes, folders, tags and previously downloaded assets will be protected.
+
+Automatic background price and availability tracking is reserved for future versions.
+
+## Retailer and browser support
+
+### Initial dedicated retailer integrations
+
+| Retailer | Planned capture | Planned collection import |
+|---|---|---|
+| Amazon | Product details, selected variant, ASIN, specifications, ratings | Wishlist, cart, Saved for Later |
+| AliExpress | Product details, selected variant, seller and pricing | Wishlist, cart |
+| eBay | Listing details, selected variant, condition and seller | Watchlist, cart |
+
+These integrations are planned, not currently verified. Regional domains, authenticated collection access and available fields will be tested before compatibility claims are made.
+
+A universal extraction engine and manual capture fallback will also target other shops, manufacturers and industrial suppliers, even when no dedicated adapter exists.
+
+### Future dedicated retailer integrations
+
+| Category | Candidates |
+|---|---|
+| General and specialist marketplaces | Temu, Etsy, Banggood |
+| Regional marketplaces | Skroutz, Trendyol, Hepsiburada |
+| Wholesale and industrial suppliers | Alibaba, McMaster-Carr, MISUMI |
+| Electronics and engineering suppliers | DigiKey, Mouser, RS Components, Farnell, Conrad |
+
+The initial three adapters and fourteen future candidates form a modular expansion roadmap, not a guarantee of retailer compatibility.
+
+### Browser roadmap
+
+| Browser | Target | Status |
+|---|---|---|
+| Brave | v1.0.0 | Planned first stable release |
+| Chrome | v1.1.0 | Planned official compatibility validation |
+| Firefox | v1.2.0 | Planned cross-browser port |
+
+## Portable product library
+
+Custodarium is designed around user ownership and an open archive format. A complete library can be exported into a single file with the proposed extension:
+
+```text
+MyProductLibrary.custodarium
+```
+
+The archive uses a standard ZIP/ZIP64 container with UTF-8 JSON records and original binary assets. Its planned contents include product information, specifications, images, documents, optional snapshots, folders, notes, tags, relationships, preferences and SHA-256 integrity checks.
+
+Export options will include the entire library, selected folders and selected products. Import modes will include non-destructive merge, explicitly confirmed replacement and import into a new folder.
+
+The format is intended to remain readable independently of Custodarium, without an Attalos account or proprietary server. Multi-gigabyte streaming, ZIP64 support and cross-browser round trips are explicit technical validation gates.
+
+See the [portable archive specification](docs/archive-format/SPECIFICATION.md).
+
+## Privacy and security
+
+Privacy is a core design requirement rather than an optional mode.
+
+- No mandatory account, registration, backend or cloud storage.
+- No telemetry, advertising, affiliate-link rewriting or automatic analytics.
+- No collection of passwords, cookies, payment details or general browsing history.
+- Minimal browser permissions and user-authorised retailer access.
+- No continuous background retailer polling in v1.
+- Sanitised rich text and static snapshots, strict content security policy and validated archive imports.
+
+Local browser storage is not equivalent to encrypted storage. Exported archives are planned to be unencrypted in v1, and removing the extension or browser profile may delete local data. Users should maintain backups once export functionality is available.
+
+Read the [privacy policy](PRIVACY.md), [security policy](SECURITY.md) and [threat model](docs/security/THREAT_MODEL.md).
+
+## Performance philosophy
+
+Custodarium should be a useful browser tool without becoming a resource-intensive application. The architecture prioritises event-driven background operation, lazy loading, efficient local database queries, virtualised product lists, thumbnails, binary deduplication and bounded concurrent downloads.
+
+| Metric | Preliminary engineering target |
+|---|---:|
+| Idle CPU usage | Approximately 0% |
+| Idle network requests | 0 |
+| Incremental idle RAM | Under 15 MB where feasible |
+| Extension package size | Under 5 MB where feasible |
+| Popup response | Under 200 ms |
+| Dashboard initial response | Under 1 second |
+| Search across 10,000 products | Under 200 ms |
+| Normal dashboard incremental RAM | Under 100 MB |
+| Default concurrent product retrievals | 3 |
+
+These are unmeasured engineering targets, not benchmark results. Testing will use a reference 4-core, 8 GB RAM system, a 10,000-product standard library and a 50,000-product stress library. No artificial product-count limit is planned, although browser quotas and available disk space still apply.
+
+See [performance requirements](docs/testing/PERFORMANCE_REQUIREMENTS.md).
+
+## Technical architecture
+
+| Component | Approved technology |
+|---|---|
+| Language | TypeScript |
+| Extension framework | WXT |
+| UI | Preact |
+| Build system | Vite |
+| Styling | Native CSS |
+| Local database | IndexedDB with Dexie |
+| Archive processing | fflate, subject to ZIP64 feasibility |
+| Integrity | SHA-256 via Web Crypto |
+| Image processing | Native browser APIs |
+| Localisation | JSON translation files |
+| Unit testing | Vitest |
+| Browser testing | Playwright, subject to browser compatibility |
+| Continuous integration | GitHub Actions |
+
+The architecture separates browser entrypoints, product extraction, retailer adapters, storage, media, archive processing, search and UI. The approved logical database design contains fourteen initial object stores. The extension will use an event-driven Manifest V3 architecture for Chromium, with browser-specific adaptations where necessary.
+
+See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) and [database schema](docs/architecture/DATABASE_SCHEMA.md).
+
+## Development roadmap
+
+| Target version | Milestone |
+|---|---|
+| v0.0.1 | Repository and minimal Brave extension foundation |
+| v0.0.2 | Technical feasibility prototypes |
+| v0.1.0 | Core database engine |
+| v0.2.0 | Universal product capture |
+| v0.3.0 | Library dashboard |
+| v0.4.0 | Amazon integration |
+| v0.5.0 | Bulk import engine |
+| v0.6.0 | AliExpress and eBay integrations |
+| v0.7.0 | Portable archive system |
+| v0.8.0 | Product comparison and linking |
+| v0.9.0 | Product updates and optional snapshots |
+| v0.9.5 | Security and performance hardening |
+| v1.0.0-beta | Public Brave beta |
+| v1.0.0 | First stable Brave release |
+| v1.1.0 | Official Chrome support |
+| v1.2.0 | Firefox support and Turkish localisation |
+
+Versions are proposed milestones rather than fixed release dates. Each milestone must meet its acceptance criteria before release.
+
+### Beyond v1
+
+Future development may include automatic price and stock tracking, price history and alerts, alternative retailer discovery, advanced comparisons, optional currency conversion, encrypted archives, scheduled backups, optional synchronisation, shared collections, AI-assisted organisation and additional languages.
+
+These features must preserve the project's local-first, lightweight and privacy-focused principles and will not delay the first stable release.
+
+See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [roadmap](docs/planning/ROADMAP.md) and [development issues](../../issues).
+
+## Getting started
+
+### For users
+
+There is no installable extension yet. Follow the repository's development issues and releases for progress. Browser-store installation instructions will be added when a tested release becomes available.
+
+### For developers
+
+The current repository contains the approved planning and engineering documentation. Clone it to review the specification:
+
+```bash
+git clone https://github.com/attaloslife/custodarium.git
+cd custodarium
+```
+
+The WXT scaffold, dependency lockfile, build commands and automated test pipeline are the next implementation milestone. Installation and build instructions will be published after they have been verified.
+
+## Project documentation
+
+| Document | Purpose |
+|---|---|
+| [Master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md) | Scope, milestones and project risks |
+| [Functional requirements](docs/planning/FUNCTIONAL_REQUIREMENTS.md) | Approved product behaviour |
+| [Roadmap](docs/planning/ROADMAP.md) | Release sequence and future features |
+| [UX specification](docs/design/UX_SPECIFICATION.md) | Interface and interaction design |
+| [Technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) | Technology and module structure |
+| [Database schema](docs/architecture/DATABASE_SCHEMA.md) | Local data model |
+| [Retailer adapters](docs/architecture/RETAILER_ADAPTERS.md) | Capture and bulk import architecture |
+| [Archive specification](docs/archive-format/SPECIFICATION.md) | Portable library format |
+| [Threat model](docs/security/THREAT_MODEL.md) | Security and privacy controls |
+| [Permissions](docs/security/PERMISSIONS.md) | Proposed browser permission model |
+| [Data handling](docs/security/DATA_HANDLING.md) | Local data lifecycle |
+| [Archive security](docs/security/ARCHIVE_SECURITY.md) | Safe import requirements |
+| [Performance requirements](docs/testing/PERFORMANCE_REQUIREMENTS.md) | Resource budgets |
+| [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
+| [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
+| [AGENTS.md](AGENTS.md) | Instructions for coding agents |
+
+## Contributing
+
+Custodarium is intended to be a community-driven open-source project. Contributions to browser compatibility, retailer adapters, accessibility, translations, performance, documentation and testing are welcome.
+
+Before making substantial changes, review the approved specifications and open an issue describing the proposed behaviour and acceptance criteria. Use synthetic or sanitised test fixtures, never private shopping data or retailer credentials.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and [security reporting policy](SECURITY.md).
+
+## Licence
+
+Custodarium is licensed under the [Apache License 2.0](LICENSE). Third-party dependencies and branding assets are subject to their respective licences; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Final logo assets, font distribution rights and trademark clearance remain outstanding.
+
+---
+
+**Custodarium by Attalos**  
+*Preserve what you discover.*
