@@ -209,32 +209,36 @@ export async function addProductToFolder(
   }));
 }
 
-export async function moveProductFromFolderToFolder(
+export async function moveProductToFolder(
   db: CustodariumDatabase,
   productId: string,
-  fromFolderId: string,
-  toFolderId: string,
-): Promise<{ moved: boolean }> {
-  if (fromFolderId === toFolderId) return { moved: false };
+  folderId: string | null,
+): Promise<{ moved: boolean; folderId: string | null }> {
   return withUnwrappedErrors(
     db.transaction('rw', db.products, db.folders, db.product_folders, async () => {
       if (!(await db.products.get(productId))) throw new NotFoundError('Product', productId);
-      if (!(await db.folders.get(fromFolderId))) throw new NotFoundError('Folder', fromFolderId);
-      if (!(await db.folders.get(toFolderId))) throw new NotFoundError('Folder', toFolderId);
-
-      const sourceMembership = await db.product_folders.get([productId, fromFolderId]);
-      if (sourceMembership) {
-        await db.product_folders.delete([productId, fromFolderId]);
+      if (folderId !== null && !(await db.folders.get(folderId))) {
+        throw new NotFoundError('Folder', folderId);
       }
-      const targetMembership = await db.product_folders.get([productId, toFolderId]);
-      if (!targetMembership) {
+      const existing = await db.product_folders.where('productId').equals(productId).toArray();
+      const alreadyOnlyTarget =
+        folderId === null
+          ? existing.length === 0
+          : existing.length === 1 && existing[0]?.folderId === folderId;
+      if (alreadyOnlyTarget) {
+        return { moved: false, folderId };
+      }
+      if (existing.length > 0) {
+        await db.product_folders.where('productId').equals(productId).delete();
+      }
+      if (folderId !== null) {
         await db.product_folders.add({
           productId,
-          folderId: toFolderId,
+          folderId,
           addedAt: nowIso(),
         });
       }
-      return { moved: Boolean(sourceMembership) };
+      return { moved: true, folderId };
     }),
   );
 }

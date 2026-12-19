@@ -5,7 +5,7 @@
 | Feasibility | v0.0.2 | Prototype results recorded 2026-12-19 (headed-profile quota/eviction checks pending) |
 | Local data engine | v0.1.0 | Implemented (unreleased) |
 | Universal/manual capture | v0.2.0 | Implemented (unreleased; destination folders, thumbnails, specifications) |
-| Library dashboard | v0.3.0 | Implemented (unreleased; grid/table, thumbnails, storage visibility, folder move UX) |
+| Library dashboard | v0.3.0 | Implemented (unreleased; grid/table, thumbnails, storage visibility, single-folder move UX) |
 | Amazon | v0.4.0 | Implemented; fixture tests + user manual live smoke passed 2026-12-19 (full regional matrix pending) |
 | Bulk importer | v0.5.0 | Pending |
 | AliExpress/eBay | v0.6.0 | Pending |

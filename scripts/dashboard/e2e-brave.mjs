@@ -81,6 +81,25 @@ async function selectBulkFolder(cdp, folderName) {
   await sleep(120);
 }
 
+async function setDetailFolder(cdp, folderName) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const select = document.querySelector('.detail-folder-select');
+      if (!select) throw new Error('Detail folder select missing');
+      const option = Array.from(select.options).find(
+        (entry) => entry.textContent.replace(/^[—\\s]+/, '').trim() === ${JSON.stringify(folderName)}
+      );
+      if (!option) throw new Error('Detail folder option missing: ' + ${JSON.stringify(folderName)});
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      setter.call(select, option.value);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await sleep(200);
+}
+
 async function setInputValue(cdp, selector, value) {
   await evaluateJson(
     cdp,
@@ -479,7 +498,7 @@ async function main() {
       `Object.fromEntries(Array.from(document.querySelectorAll('.sidebar__item')).map((el) => [el.querySelector('.sidebar__label')?.textContent, el.querySelector('.sidebar__count')?.textContent]))`,
     );
 
-    // Moving products out of Unsorted via detail checkbox and via bulk Add to folder.
+    // Moving products out of Unsorted via detail folder select and via bulk Move to folder.
     await evaluateJson(
       cdp,
       `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
@@ -496,22 +515,11 @@ async function main() {
     );
     await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'unsorted detail open');
     await sleep(250);
-    await evaluateJson(
-      cdp,
-      `(() => {
-        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
-        if (!label) throw new Error('Tools folder checkbox not found');
-        label.querySelector('input[type="checkbox"]').click();
-        return true;
-      })()`,
-    );
+    await setDetailFolder(cdp, 'Tools');
     await waitFor(
       cdp,
-      `(() => {
-        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
-        return Boolean(label && label.querySelector('input[type="checkbox"]')?.checked);
-      })()`,
-      'folder checkbox checked',
+      `document.querySelector('.detail-folder-select')?.value === 'f1'`,
+      'detail folder select set to Tools',
     );
     results.unsortedAfterDetailMove = await evaluateJson(
       cdp,
@@ -548,29 +556,8 @@ async function main() {
       `document.querySelector('.product-card input[type="checkbox"]').click()`,
     );
     await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'unsorted bulk bar');
-    await evaluateJson(
-      cdp,
-      `(() => {
-        const select = document.querySelector('.bulk-bar select');
-        if (!select) throw new Error('Bulk folder select missing');
-        const option = Array.from(select.options).find((entry) => entry.textContent.trim() === 'Tools');
-        if (!option) throw new Error('Tools option missing');
-        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-        setter.call(select, option.value);
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        return true;
-      })()`,
-    );
-    await sleep(150);
-    await evaluateJson(
-      cdp,
-      `(() => {
-        const button = Array.from(document.querySelectorAll('.bulk-bar button')).find((entry) => entry.textContent.trim() === 'Add to folder');
-        if (!button || button.disabled) throw new Error('Bulk Add to folder button unavailable');
-        button.click();
-        return true;
-      })()`,
-    );
+    await selectBulkFolder(cdp, 'Tools');
+    await clickBulkButton(cdp, 'Move to folder');
     await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Unsorted empty after bulk move');
     await evaluateJson(
       cdp,
@@ -593,21 +580,11 @@ async function main() {
     );
     await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'Old Clamp detail open');
     await sleep(250);
-    await evaluateJson(
-      cdp,
-      `(() => {
-        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
-        label.querySelector('input[type="checkbox"]').click();
-        return true;
-      })()`,
-    );
+    await setDetailFolder(cdp, 'No folder (Unsorted)');
     await waitFor(
       cdp,
-      `(() => {
-        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
-        return Boolean(label && !label.querySelector('input[type="checkbox"]')?.checked);
-      })()`,
-      'Tools checkbox unchecked',
+      `document.querySelector('.detail-folder-select')?.value === ''`,
+      'Old Clamp folder select cleared',
     );
     await clickButtonContaining(cdp, 'Close');
     await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed before drag');
@@ -708,7 +685,7 @@ async function main() {
       `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent)`,
     );
 
-    // Bulk Remove from folder: move Old Clamp out of Cordless.
+    // Bulk Move to folder: move Old Clamp out of Cordless to Unsorted.
     await evaluateJson(
       cdp,
       `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Cordless')).click()`,
@@ -716,13 +693,13 @@ async function main() {
     await waitFor(
       cdp,
       `document.querySelector('.library__title')?.textContent === 'Cordless' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Old Clamp'))`,
-      'Cordless view before remove',
+      'Cordless view before move to no folder',
     );
     await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
     await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'cordless bulk bar');
-    await selectBulkFolder(cdp, 'Cordless');
-    await clickBulkButton(cdp, 'Remove from folder');
-    await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Cordless empty after remove from folder');
+    await selectBulkFolder(cdp, 'No folder (Unsorted)');
+    await clickBulkButton(cdp, 'Move to folder');
+    await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Cordless empty after move to no folder');
     results.cordlessCountAfterRemove = await evaluateJson(
       cdp,
       `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Cordless'))?.querySelector('.sidebar__count')?.textContent`,
@@ -950,9 +927,12 @@ async function main() {
       bulkUnfavouriteUnarchiveRemoved:
         !results.bulkButtonLabels.includes('Unfavourite') &&
         !results.bulkButtonLabels.includes('Unarchive') &&
+        !results.bulkButtonLabels.includes('Add to folder') &&
+        !results.bulkButtonLabels.includes('Remove from folder') &&
         results.bulkButtonLabels.includes('Favourite') &&
-        results.bulkButtonLabels.includes('Archive'),
-      bulkRemoveFromFolder: results.cordlessCountAfterRemove === '0',
+        results.bulkButtonLabels.includes('Archive') &&
+        results.bulkButtonLabels.includes('Move to folder'),
+      bulkMoveToNoFolder: results.cordlessCountAfterRemove === '0',
       detailFocusTrap:
         results.detailFocus.initialInside &&
         results.detailFocus.initialIsClose &&

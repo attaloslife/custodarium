@@ -240,10 +240,12 @@ body {
   box-shadow: inset 3px 0 0 var(--brand-turquoise);
 }
 
-.sidebar__folder-row.is-drop-target {
+.sidebar__folder-row.is-drop-target,
+.sidebar__system-row.is-drop-target {
   outline: 2px dashed var(--brand-turquoise);
   outline-offset: -2px;
   background: var(--surface);
+  border-radius: 6px;
 }
 
 .sidebar__folder-row.is-active .sidebar__item.is-active {

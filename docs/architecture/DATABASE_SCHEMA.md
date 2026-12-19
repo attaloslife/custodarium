@@ -18,7 +18,7 @@ Dexie on IndexedDB; UUIDv4 identifiers; timestamps UTC ISO-8601; original curren
 | `settings` | typed user preference entries |
 | `metadata` | libraryId/schemaVersion/applicationVersion/createdAt/lastBackupAt/migrationStatus |
 
-**Integrity:** only one primary and max three gallery images; docs and snapshot types separately; never orphan/release referenced assets. Products may belong to multiple folders without data duplication. System collections are queries. Linked retailers remain separate records; combined rating calculated on demand with source disclosure. Notes sanitised. Import queue recoverable, no auto background restart.
+**Integrity:** only one primary and max three gallery images; docs and snapshot types separately; never orphan/release referenced assets. Products are assigned to one folder at a time by the UI via move-to-folder; moving replaces previous membership without copying records (the `product_folders` join table schema can still represent legacy/multiple rows and cleanup). System collections are queries. Linked retailers remain separate records; combined rating calculated on demand with source disclosure. Notes sanitised. Import queue recoverable, no auto background restart.
 
 **Indexes:** identity (retailer/product/variant), hash, folder membership, tags, dates and import status; IndexedDB does **not** offer native full-text search. Boolean indexing requires numeric/materialised keys or another compatible scheme. Benchmark appropriate search indexing. All migrations transactionally safe when feasible.
 

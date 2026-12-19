@@ -7,7 +7,6 @@ import type {
   SpecificationRecord,
 } from '../../database';
 import {
-  addProductToFolder,
   addTagToProduct,
   createSpecification,
   createTag,
@@ -15,8 +14,8 @@ import {
   deleteProductPermanently,
   deleteSpecification,
   linkProducts,
+  moveProductToFolder,
   removeProductAsset,
-  removeProductFromFolder,
   removeTagFromProduct,
   restoreProduct,
   setPrimaryProductImage,
@@ -137,11 +136,8 @@ export function ProductDetail({
   const availableTags = data.tags
     .filter((tag) => !tagIds.has(tag.id))
     .sort((left, right) => left.name.localeCompare(right.name));
-  const folderIds = new Set(
-    data.productFolders
-      .filter((membership) => membership.productId === product.id)
-      .map((membership) => membership.folderId),
-  );
+  const currentFolderId =
+    data.productFolders.find((membership) => membership.productId === product.id)?.folderId ?? '';
   const folderOptions = flattenFolders(buildFolderTree(data.folders));
   const links = data.productLinks.filter(
     (link) => link.productIdA === product.id || link.productIdB === product.id,
@@ -514,29 +510,31 @@ export function ProductDetail({
               </form>
 
               <section class="detail-section">
-                <h3>Folders</h3>
+                <h3>Folder</h3>
                 {data.folders.length === 0 ? (
                   <p class="muted">No folders yet. Create folders in the sidebar.</p>
                 ) : (
-                  <div class="detail-checkboxes">
-                    {folderOptions.map((folder) => (
-                      <label key={folder.id} class="detail-checkbox">
-                        <input
-                          type="checkbox"
-                          checked={folderIds.has(folder.id)}
-                          disabled={busy}
-                          onChange={(event) => {
-                            const checked = event.currentTarget.checked;
-                            void mutate(() =>
-                              checked
-                                ? addProductToFolder(db, product.id, folder.id)
-                                : removeProductFromFolder(db, product.id, folder.id),
-                            );
-                          }}
-                        />
-                        <span>{folder.name}</span>
-                      </label>
-                    ))}
+                  <div class="detail-inline-form">
+                    <select
+                      class="detail-folder-select"
+                      aria-label="Folder"
+                      value={currentFolderId}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        void mutate(
+                          () => moveProductToFolder(db, product.id, value || null),
+                          'Folder updated.',
+                        );
+                      }}
+                    >
+                      <option value="">No folder (Unsorted)</option>
+                      {folderOptions.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
               </section>

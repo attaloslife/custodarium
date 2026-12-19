@@ -3,12 +3,10 @@ import { BrandMark } from '../../components/BrandMark';
 import { useFocusTrap } from '../../components/useFocusTrap';
 import { getDatabase } from '../../database/client';
 import {
-  addProductToFolder,
   createFolder,
   deleteFolder,
   deleteProductPermanently,
-  moveProductFromFolderToFolder,
-  removeProductFromFolder,
+  moveProductToFolder,
   restoreProduct,
   trashProduct,
   updateFolder,
@@ -48,6 +46,8 @@ interface FolderModalState {
   name: string;
   parentId: string;
 }
+
+const NO_FOLDER_VALUE = '__none__';
 
 const EMPTY_COUNTS: CollectionCounts = {
   all: 0,
@@ -315,14 +315,7 @@ export function App() {
   }
 
   async function runBulkAction(
-    action:
-      | 'favourite'
-      | 'archive'
-      | 'trash'
-      | 'restore'
-      | 'delete'
-      | 'addFolder'
-      | 'removeFolder',
+    action: 'favourite' | 'archive' | 'trash' | 'restore' | 'delete' | 'moveFolder',
   ): Promise<void> {
     if (!database || selectedIds.size === 0 || busy) return;
     const ids = [...selectedIds];
@@ -334,7 +327,7 @@ export function App() {
     ) {
       return;
     }
-    if ((action === 'addFolder' || action === 'removeFolder') && !bulkFolderId) return;
+    if (action === 'moveFolder' && !bulkFolderId) return;
     setBusy(true);
     setActionError('');
     try {
@@ -344,11 +337,9 @@ export function App() {
         else if (action === 'trash') await trashProduct(database, id);
         else if (action === 'restore') await restoreProduct(database, id);
         else if (action === 'delete') await deleteProductPermanently(database, id);
-        else if (action === 'addFolder' && bulkFolderId) {
-          const exists = await database.product_folders.get([id, bulkFolderId]);
-          if (!exists) await addProductToFolder(database, id, bulkFolderId);
-        } else if (action === 'removeFolder' && bulkFolderId) {
-          await removeProductFromFolder(database, id, bulkFolderId);
+        else if (action === 'moveFolder') {
+          const targetFolderId = bulkFolderId === NO_FOLDER_VALUE ? null : bulkFolderId;
+          await moveProductToFolder(database, id, targetFolderId);
         }
       }
       setSelectedIds(new Set());
@@ -396,21 +387,13 @@ export function App() {
 
   async function handleDropProductOnFolder(
     productId: string,
-    folderId: string,
+    folderId: string | null,
   ): Promise<void> {
     if (!database || busy) return;
     setBusy(true);
     setActionError('');
     try {
-      const sourceFolderId = folderIdFromCollection(collection);
-      if (sourceFolderId && sourceFolderId !== folderId) {
-        // Dragging from a folder view moves the product out of that folder and into the target,
-        // leaving memberships in other folders untouched.
-        await moveProductFromFolderToFolder(database, productId, sourceFolderId, folderId);
-      } else {
-        const exists = await database.product_folders.get([productId, folderId]);
-        if (!exists) await addProductToFolder(database, productId, folderId);
-      }
+      await moveProductToFolder(database, productId, folderId);
       await refresh();
     } catch (error) {
       setActionError(
@@ -593,6 +576,9 @@ export function App() {
           onDropProductOnFolder={(productId, folderId) =>
             void handleDropProductOnFolder(productId, folderId)
           }
+          onDropProductOnUnsorted={(productId) =>
+            void handleDropProductOnFolder(productId, null)
+          }
           width={sidebarWidth}
           onWidthChange={setSidebarWidth}
         />
@@ -717,11 +703,12 @@ export function App() {
                     Move to trash
                   </button>
                   <select
-                    aria-label="Folder for selected products"
+                    aria-label="Destination folder for selected products"
                     value={bulkFolderId}
                     onChange={(event) => setBulkFolderId(event.currentTarget.value)}
                   >
                     <option value="">Choose folder…</option>
+                    <option value={NO_FOLDER_VALUE}>No folder (Unsorted)</option>
                     {folderOptions.map((folder) => (
                       <option key={folder.id} value={folder.id}>
                         {folder.label}
@@ -732,17 +719,9 @@ export function App() {
                     type="button"
                     class="capture__secondary"
                     disabled={busy || !bulkFolderId}
-                    onClick={() => void runBulkAction('addFolder')}
+                    onClick={() => void runBulkAction('moveFolder')}
                   >
-                    Add to folder
-                  </button>
-                  <button
-                    type="button"
-                    class="capture__secondary"
-                    disabled={busy || !bulkFolderId}
-                    onClick={() => void runBulkAction('removeFolder')}
-                  >
-                    Remove from folder
+                    Move to folder
                   </button>
                 </>
               )}

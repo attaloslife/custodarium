@@ -14,6 +14,7 @@ interface SidebarProps {
   onRenameFolder: (folder: FolderRecord) => void;
   onDeleteFolder: (folder: FolderRecord) => void;
   onDropProductOnFolder: (productId: string, folderId: string) => void;
+  onDropProductOnUnsorted: (productId: string) => void;
   width: number;
   onWidthChange: (width: number) => void;
 }
@@ -40,6 +41,7 @@ export function Sidebar({
   onRenameFolder,
   onDeleteFolder,
   onDropProductOnFolder,
+  onDropProductOnUnsorted,
   width,
   onWidthChange,
 }: SidebarProps) {
@@ -92,7 +94,7 @@ export function Sidebar({
           onDragOver={(event) => {
             if (!event.dataTransfer?.types.includes('application/x-custodarium-product')) return;
             event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
+            event.dataTransfer.dropEffect = 'move';
             if (dragOverFolderId !== folder.id) setDragOverFolderId(folder.id);
           }}
           onDragLeave={(event) => {
@@ -169,8 +171,61 @@ export function Sidebar({
         <ul class="sidebar__list">
           {SYSTEM_ITEMS.map((item) => {
             const active = collection === item.key;
+            const isUnsortedDrop = item.key === 'unsorted';
             return (
-              <li key={item.key}>
+              <li
+                key={item.key}
+                class={
+                  isUnsortedDrop && dragOverFolderId === '__unsorted__'
+                    ? 'sidebar__system-row is-drop-target'
+                    : 'sidebar__system-row'
+                }
+                onDragOver={
+                  isUnsortedDrop
+                    ? (event) => {
+                        if (
+                          !event.dataTransfer?.types.includes(
+                            'application/x-custodarium-product',
+                          )
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = 'move';
+                        if (dragOverFolderId !== '__unsorted__') {
+                          setDragOverFolderId('__unsorted__');
+                        }
+                      }
+                    : undefined
+                }
+                onDragLeave={
+                  isUnsortedDrop
+                    ? (event) => {
+                        if (
+                          event.relatedTarget instanceof Node &&
+                          event.currentTarget.contains(event.relatedTarget)
+                        ) {
+                          return;
+                        }
+                        if (dragOverFolderId === '__unsorted__') {
+                          setDragOverFolderId(null);
+                        }
+                      }
+                    : undefined
+                }
+                onDrop={
+                  isUnsortedDrop
+                    ? (event) => {
+                        event.preventDefault();
+                        setDragOverFolderId(null);
+                        const productId =
+                          event.dataTransfer?.getData('application/x-custodarium-product') ||
+                          '';
+                        if (productId) onDropProductOnUnsorted(productId);
+                      }
+                    : undefined
+                }
+              >
                 <button
                   type="button"
                   class={`sidebar__item ${active ? 'is-active' : ''}`}

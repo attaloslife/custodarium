@@ -46,7 +46,7 @@ import {
   listSpecifications,
   listTags,
   listTagsForProduct,
-  moveProductFromFolderToFolder,
+  moveProductToFolder,
   openDatabase,
   removeProductAsset,
   removeProductFromFolder,
@@ -581,7 +581,7 @@ describe('folders, memberships and hierarchy safety', () => {
     expect(await listFoldersForProduct(db, product.id)).toEqual([]);
   });
 
-  it('moves a product from a folder to a subfolder while preserving other memberships', async () => {
+  it('moves a product to exactly one folder, replacing any previous memberships', async () => {
     const db = await freshDatabase();
     const parent = await createFolder(db, { name: 'Parent' });
     const child = await createFolder(db, { parentId: parent.id, name: 'Child' });
@@ -590,28 +590,50 @@ describe('folders, memberships and hierarchy safety', () => {
     await addProductToFolder(db, product.id, parent.id);
     await addProductToFolder(db, product.id, other.id);
 
-    expect(
-      await moveProductFromFolderToFolder(db, product.id, parent.id, child.id),
-    ).toEqual({ moved: true });
+    expect(await moveProductToFolder(db, product.id, child.id)).toEqual({
+      moved: true,
+      folderId: child.id,
+    });
     expect(await db.product_folders.get([product.id, parent.id])).toBeUndefined();
+    expect(await db.product_folders.get([product.id, other.id])).toBeUndefined();
     expect(await db.product_folders.get([product.id, child.id])).toBeDefined();
-    expect(await db.product_folders.get([product.id, other.id])).toBeDefined();
+    expect(await db.product_folders.where('productId').equals(product.id).count()).toBe(1);
+    expect((await listFoldersForProduct(db, product.id)).map((folder) => folder.id)).toEqual([
+      child.id,
+    ]);
     expect((await listProducts(db, { folderId: parent.id })).map((p) => p.id)).not.toContain(
+      product.id,
+    );
+    expect((await listProducts(db, { folderId: other.id })).map((p) => p.id)).not.toContain(
       product.id,
     );
     expect((await listProducts(db, { folderId: child.id })).map((p) => p.id)).toEqual([
       product.id,
     ]);
 
-    // Moving into a folder that already has the product removes only the source membership.
-    await addProductToFolder(db, product.id, parent.id);
-    await moveProductFromFolderToFolder(db, product.id, parent.id, child.id);
-    expect(await db.product_folders.get([product.id, parent.id])).toBeUndefined();
-    expect(await db.product_folders.get([product.id, child.id])).toBeDefined();
+    expect(await moveProductToFolder(db, product.id, child.id)).toEqual({
+      moved: false,
+      folderId: child.id,
+    });
+    expect(await moveProductToFolder(db, product.id, parent.id)).toEqual({
+      moved: true,
+      folderId: parent.id,
+    });
+    expect(await db.product_folders.get([product.id, child.id])).toBeUndefined();
+    expect(await db.product_folders.get([product.id, parent.id])).toBeDefined();
 
-    expect(
-      await moveProductFromFolderToFolder(db, product.id, child.id, child.id),
-    ).toEqual({ moved: false });
+    expect(await moveProductToFolder(db, product.id, null)).toEqual({
+      moved: true,
+      folderId: null,
+    });
+    expect(await db.product_folders.where('productId').equals(product.id).count()).toBe(0);
+    expect(await moveProductToFolder(db, product.id, null)).toEqual({
+      moved: false,
+      folderId: null,
+    });
+    await expect(moveProductToFolder(db, product.id, 'missing-folder')).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 });
 
