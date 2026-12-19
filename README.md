@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — v0.0.1 foundation, v0.0.2 feasibility prototypes and v0.1.0 core database engine (unreleased) |
+| Development status | Pre-alpha — v0.0.1 foundation, v0.0.2 feasibility, v0.1.0 database engine and v0.2.0 universal/manual capture (unreleased; dashboard pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is currently in the repository foundation stage. A minimal, unreleased extension shell (v0.0.1) can be built from source, but the product capture, offline library storage and organisation features described below represent the approved product design and are not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.2.0 build can capture a product from a supported universal product page or manually, download selected original images/documents and store them locally in IndexedDB. The library dashboard, retailer-specific adapters, bulk import, archive export/import, comparison and revisit updates described below represent the approved product design and are not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -279,7 +279,7 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no store release or installable build with product features yet. The current v0.0.1 foundation build contains only the extension shell (toolbar popup, placeholder library tab and event-driven background worker) and cannot save or store products. Follow the repository's development issues and releases for progress.
+There is no store release yet. The unreleased v0.2.0 source build can capture a product from a universal product page (Quick Save or Advanced Save) or manually, storing metadata, selected original images and separate documents locally in the browser; the library dashboard to browse saved products arrives in v0.3.0. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
@@ -294,7 +294,9 @@ npm test
 npm run build:brave
 ```
 
-The Brave MV3 build is written to `dist/brave-mv3`. To load the foundation shell, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3`. `npm run build` produces the Chrome MV3 build in `dist/chrome-mv3`, and `npm run dev:brave` starts the WXT development server. `npm run verify` runs typechecking, unit tests and the default build.
+The Brave MV3 build is written to `dist/brave-mv3`. To load it, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3`. Reload the extension after rebuilding. Open a product page, click the Custodarium toolbar icon, review the preview and use **Quick Save** or **Advanced Save**; saving media prompts only for the selected media origins. `npm run build` produces the Chrome MV3 build in `dist/chrome-mv3`, and `npm run dev:brave` starts the WXT development server. `npm run verify` runs typechecking, unit tests and the default build.
+
+Capture smoke test (Windows with Brave and PowerShell): `node scripts/capture/e2e-brave.mjs` after `npm run build:brave`. Feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md`.
 
 GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `main` and pull requests; the build is uploaded as the `custodarium-brave-mv3` artifact.
 
@@ -316,6 +318,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Archive security](docs/security/ARCHIVE_SECURITY.md) | Safe import requirements |
 | [Performance requirements](docs/testing/PERFORMANCE_REQUIREMENTS.md) | Resource budgets |
 | [Feasibility results](docs/testing/FEASIBILITY_RESULTS.md) | v0.0.2 prototype measurements and findings |
+| [Capture results](docs/testing/CAPTURE_RESULTS.md) | v0.2.0 capture checks and limitations |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |

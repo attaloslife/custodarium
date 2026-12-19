@@ -9,4 +9,6 @@
 - Added `fflate` 0.8.4 dependency for the ZIP64 feasibility prototype; recorded results in `docs/testing/FEASIBILITY_RESULTS.md` and the decision log.
 - Added v0.1.0 core database engine on Dexie/IndexedDB: 14 schema-versioned stores, metadata/default settings initialization, future-schema rejection, migration test coverage, CRUD services, indexed queries, SHA-256 asset deduplication, gallery limits/primary image rules, thumbnails and reference-safe deletion.
 - Approved and added the `unlimitedStorage` manifest permission (still no host access); documented in the permission register and decision log.
-- **No functional extension release yet** (product capture, dashboard UI and library features are not implemented).
+- Added v0.2.0 universal/manual capture: `activeTab` + `scripting` extraction, JSON-LD/Microdata/Open Graph/visible DOM priority, selected variation attributes and offer matching, canonical URL variant preservation, Quick Save and Advanced Save capture UI, manual fallback, image/document selection with one-primary/max-three rules, bounded original media fetch with optional runtime host permissions, duplicate blocking and transactional local save with SHA-256 dedup.
+- Added extraction/capture unit tests (40 total) and headless Brave fixture smoke test script `scripts/capture/e2e-brave.mjs`; recorded results in `docs/testing/CAPTURE_RESULTS.md` and updated permissions/decision logs.
+- **No store release yet** (library dashboard, retailer adapters, bulk import, archive and later milestones are not implemented).

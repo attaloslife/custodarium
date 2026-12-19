@@ -8,7 +8,7 @@ const PRODUCTION_CSP = [
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https: http:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -21,7 +21,7 @@ const DEVELOPMENT_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self' ws://localhost:* http://localhost:*",
+  "connect-src 'self' https: http: ws://localhost:*",
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -30,8 +30,9 @@ export function buildManifest(mode: string): UserManifest {
   return {
     name: 'Custodarium',
     short_name: 'Custodarium',
-    description: 'Preserve what you discover. Local-first product library (foundation build).',
-    permissions: ['unlimitedStorage'],
+    description: 'Preserve what you discover. Local-first product library.',
+    permissions: ['unlimitedStorage', 'activeTab', 'scripting'],
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

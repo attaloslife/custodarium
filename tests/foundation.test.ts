@@ -6,11 +6,11 @@ import { buildManifest } from '../wxt.config';
 const manifest = buildManifest('production');
 
 describe('foundation manifest', () => {
-  it('requests only the approved unlimitedStorage permission and no host access', () => {
-    expect(manifest.permissions).toEqual(['unlimitedStorage']);
+  it('requests only approved permissions and optional host access', () => {
+    expect(manifest.permissions).toEqual(['unlimitedStorage', 'activeTab', 'scripting']);
+    expect(manifest.optional_host_permissions).toEqual(['http://*/*', 'https://*/*']);
     expect(manifest.host_permissions).toBeUndefined();
     expect(manifest.optional_permissions).toBeUndefined();
-    expect(manifest.optional_host_permissions).toBeUndefined();
   });
 
   it('declares every icon referenced by the manifest', () => {
@@ -27,7 +27,7 @@ describe('foundation manifest', () => {
     expect(policy).toContain("default-src 'self'");
     expect(policy).toContain("script-src 'self'");
     expect(policy).toContain("object-src 'none'");
-    expect(policy).toContain("connect-src 'self'");
+    expect(policy).toContain("connect-src 'self' https: http:");
     expect(policy).toContain("base-uri 'none'");
     expect(policy).toContain("form-action 'none'");
     expect(policy).not.toContain('unsafe-inline');

@@ -1,17 +1,191 @@
+import { useEffect, useState } from 'preact/hooks';
+import { browser } from 'wxt/browser';
 import { BrandMark } from '../../components/BrandMark';
+import { getDatabase } from '../../database/client';
+import type { ProductRecord } from '../../database';
+import { findDuplicateProduct } from '../../capture/duplicates';
+import {
+  AssetFetchAggregateError,
+  DuplicateProductError,
+  MediaPermissionError,
+  type AssetFetchFailure,
+} from '../../capture/errors';
+import { storeCaptureHandoff } from '../../capture/handoff';
+import { normalizeCandidate } from '../../capture/normalize';
+import { requestMediaPermissions } from '../../capture/permissions';
+import {
+  resolveSelectionForPermissions,
+  saveCapturedProduct,
+  type SavedCaptureResult,
+} from '../../capture/save';
+import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
 import { getAppVersion, openDashboard } from '../../utils/extension';
-import { useState } from 'preact/hooks';
+import { extractPageProduct } from '../../retailers/universal/extract-page';
+
+type PopupState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string; tabId: number | null; tabUrl: string; tabTitle: string }
+  | { status: 'ready'; candidate: ExtractedCandidate; tabId: number; duplicate?: ProductRecord }
+  | { status: 'saving'; candidate: ExtractedCandidate; tabId: number }
+  | { status: 'saved'; result: SavedCaptureResult }
+  | {
+      status: 'save-error';
+      candidate: ExtractedCandidate;
+      tabId: number;
+      message: string;
+      failures?: AssetFetchFailure[];
+    };
+
+async function getActiveTab(): Promise<{ id?: number; url?: string; title?: string } | undefined> {
+  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+  return tabs[0];
+}
+
+async function openCapturePage(
+  candidate: ExtractedCandidate,
+  tabId: number | null,
+): Promise<void> {
+  const key = storeCaptureHandoff(candidate, tabId);
+  const url = browser.runtime.getURL(`/capture.html?capture=${encodeURIComponent(key)}`);
+  await browser.tabs.create({ url });
+}
+
+function describeError(error: unknown): {
+  message: string;
+  failures?: AssetFetchFailure[];
+} {
+  if (error instanceof DuplicateProductError) {
+    return { message: error.message };
+  }
+  if (error instanceof MediaPermissionError) {
+    return {
+      message:
+        'Permission to download the selected image origin(s) was not granted. Use Advanced Save to save metadata only or try again.',
+    };
+  }
+  if (error instanceof AssetFetchAggregateError) {
+    return {
+      message: `${error.message} Use Advanced Save to deselect failed items and try again.`,
+      failures: error.failures,
+    };
+  }
+  return { message: error instanceof Error ? error.message : 'Capture failed.' };
+}
 
 export function App() {
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<PopupState>({ status: 'loading' });
 
-  async function handleOpenDashboard() {
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      let tab: { id?: number; url?: string; title?: string } | undefined;
+      try {
+        tab = await getActiveTab();
+        if (!tab?.id) {
+          throw new Error('No active tab is available.');
+        }
+        const injection = await browser.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: extractPageProduct,
+        });
+        const extracted = injection[0]?.result as ExtractedCandidate | undefined;
+        if (!extracted) {
+          throw new Error('No product information could be read from this page.');
+        }
+        const candidate = normalizeCandidate(extracted);
+        let duplicate: ProductRecord | undefined;
+        try {
+          const db = await getDatabase();
+          duplicate = await findDuplicateProduct(db, candidate);
+        } catch {
+          // Capture remains available; duplicate check repeats at save time.
+        }
+        if (!cancelled) {
+          setState({ status: 'ready', candidate, tabId: tab.id, duplicate });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setState({
+            status: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'This page cannot be captured automatically.',
+            tabId: tab?.id ?? null,
+            tabUrl: (tab?.url ?? '').slice(0, 2048),
+            tabTitle: (tab?.title ?? '').slice(0, 500),
+          });
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleQuickSave(candidate: ExtractedCandidate, tabId: number) {
     try {
-      setError(null);
+      const selection = {
+        selectedImageUrls: candidate.images.slice(0, 1).map((image) => image.url),
+        primaryImageUrl: candidate.images[0]?.url,
+        selectedDocumentUrls: [] as string[],
+      };
+      const resolved = resolveSelectionForPermissions(candidate, selection);
+      const urls = [...resolved.imageUrls, ...resolved.documentUrls];
+      // Request permission immediately inside the click gesture.
+      const permissionPromise = requestMediaPermissions(urls);
+      setState({ status: 'saving', candidate, tabId });
+      const permission = await permissionPromise;
+      if (!permission.granted) {
+        throw new MediaPermissionError(permission.origins);
+      }
+      const db = await getDatabase();
+      const result = await saveCapturedProduct(db, candidate, selection);
+      setState({ status: 'saved', result });
+    } catch (error) {
+      const described = describeError(error);
+      setState({
+        status: 'save-error',
+        candidate,
+        tabId,
+        message: described.message,
+        failures: described.failures,
+      });
+    }
+  }
+
+  async function handleAdvancedSave(candidate: ExtractedCandidate, tabId: number) {
+    try {
+      await openCapturePage(candidate, tabId);
+      window.close();
+    } catch {
+      setState({
+        status: 'error',
+        message: 'Could not open the Advanced Save page.',
+        tabId,
+        tabUrl: candidate.sourceUrl,
+        tabTitle: candidate.pageTitle,
+      });
+    }
+  }
+
+  async function handleManualCapture(tabId: number | null, tabUrl: string, tabTitle: string) {
+    try {
+      const blank = createEmptyCandidate(tabUrl, tabTitle);
+      await openCapturePage(blank, tabId);
+      window.close();
+    } catch {
+      // Keep popup open; the error state already explains the issue.
+    }
+  }
+
+  async function handleOpenLibrary() {
+    try {
       await openDashboard();
       window.close();
     } catch {
-      setError('Could not open the library tab. Please try again.');
+      // Ignore; user can open from toolbar.
     }
   }
 
@@ -23,23 +197,158 @@ export function App() {
           <h1 class="popup__title">Custodarium</h1>
           <p class="muted popup__byline">by Attalos</p>
         </div>
+        <span class="popup__version muted">v{getAppVersion()}</span>
       </header>
 
-      <p class="popup__badge">Foundation build · v{getAppVersion()}</p>
-
-      <p class="popup__notice">
-        This is the extension shell only. Product capture, offline storage and library
-        organisation are not implemented yet.
-      </p>
-
-      <button type="button" class="popup__action" onClick={handleOpenDashboard}>
-        Open library preview
-      </button>
-
-      {error ? (
-        <p role="alert" class="popup__error">
-          {error}
+      {state.status === 'loading' ? (
+        <p class="popup__status" role="status">
+          Reading product information from this page…
         </p>
+      ) : null}
+
+      {state.status === 'ready' ? (
+        <section class="popup__preview" aria-label="Capture preview">
+          <p class="popup__eyebrow">Capture preview</p>
+          <h2 class="popup__product-name">{state.candidate.name}</h2>
+          <p class="muted popup__meta">
+            {state.candidate.retailer}
+            {state.candidate.priceAmount && state.candidate.priceCurrency
+              ? ` · ${state.candidate.priceAmount} ${state.candidate.priceCurrency}`
+              : ''}
+          </p>
+          {Object.keys(state.candidate.selectedVariation).length > 0 ? (
+            <p class="popup__chips">
+              {Object.entries(state.candidate.selectedVariation).map(([key, value]) => (
+                <span class="popup__chip" key={key}>
+                  {key}: {value}
+                </span>
+              ))}
+            </p>
+          ) : null}
+          <p class="muted popup__media-summary">
+            {state.candidate.images.length > 0
+              ? `${state.candidate.images.length} image candidate${state.candidate.images.length === 1 ? '' : 's'} · first selected as primary`
+              : 'No image candidates detected'}
+            {state.candidate.documents.length > 0
+              ? ` · ${state.candidate.documents.length} document candidate${state.candidate.documents.length === 1 ? '' : 's'}`
+              : ''}
+          </p>
+
+          {state.duplicate ? (
+            <p class="popup__notice popup__notice--warning" role="status">
+              Already archived on {state.duplicate.capturedAt.slice(0, 10)} as “
+              {state.duplicate.name}”. Existing records are not overwritten.
+            </p>
+          ) : null}
+
+          <div class="popup__actions">
+            <button
+              type="button"
+              class="popup__primary"
+              disabled={Boolean(state.duplicate)}
+              onClick={() => void handleQuickSave(state.candidate, state.tabId)}
+            >
+              Quick Save
+            </button>
+            <button
+              type="button"
+              class="popup__secondary"
+              onClick={() => void handleAdvancedSave(state.candidate, state.tabId)}
+            >
+              Advanced Save
+            </button>
+          </div>
+          <p class="muted popup__hint">
+            Quick Save stores metadata and the primary image only. Advanced Save lets you edit
+            fields, choose up to two extra images and select documents.
+          </p>
+        </section>
+      ) : null}
+
+      {state.status === 'saving' ? (
+        <p class="popup__status" role="status">
+          Downloading selected media (if requested) and saving locally…
+        </p>
+      ) : null}
+
+      {state.status === 'saved' ? (
+        <section class="popup__preview" aria-label="Save complete">
+          <p class="popup__eyebrow">Saved</p>
+          <h2 class="popup__product-name">{state.result.product.name}</h2>
+          <p class="muted">
+            {state.result.imageCount} image{state.result.imageCount === 1 ? '' : 's'} and{' '}
+            {state.result.documentCount} document{state.result.documentCount === 1 ? '' : 's'}{' '}
+            stored locally offline.
+          </p>
+          <div class="popup__actions">
+            <button type="button" class="popup__primary" onClick={() => void handleOpenLibrary()}>
+              Open library preview
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {state.status === 'error' ? (
+        <section class="popup__preview" aria-label="Capture unavailable">
+          <p class="popup__notice popup__notice--warning" role="alert">
+            {state.message}
+          </p>
+          <div class="popup__actions">
+            <button
+              type="button"
+              class="popup__secondary"
+              onClick={() => void handleManualCapture(state.tabId, state.tabUrl, state.tabTitle)}
+            >
+              Manual capture
+            </button>
+            <button type="button" class="popup__secondary" onClick={() => void handleOpenLibrary()}>
+              Open library preview
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {state.status === 'save-error' ? (
+        <section class="popup__preview" aria-label="Save failed">
+          <p class="popup__notice popup__notice--warning" role="alert">
+            {state.message}
+          </p>
+          {state.failures && state.failures.length > 0 ? (
+            <ul class="popup__failures">
+              {state.failures.map((failure) => (
+                <li key={`${failure.kind}:${failure.url}`}>
+                  {failure.url}: {failure.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div class="popup__actions">
+            <button
+              type="button"
+              class="popup__primary"
+              onClick={() => void handleAdvancedSave(state.candidate, state.tabId)}
+            >
+              Open Advanced Save
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {state.status !== 'error' ? (
+        <button
+          type="button"
+          class="popup__link"
+          onClick={() => {
+            const tabId = 'tabId' in state ? state.tabId : null;
+            const tabUrl =
+              'candidate' in state ? state.candidate.sourceUrl : '';
+            const tabTitle =
+              'candidate' in state ? state.candidate.pageTitle : '';
+            void handleManualCapture(tabId, tabUrl, tabTitle);
+          }}
+        >
+          Capture manually instead
+        </button>
       ) : null}
 
       <footer class="popup__footer muted">Preserve what you discover.</footer>
