@@ -268,6 +268,61 @@ describe('universal page extraction', () => {
     expect(result.availability).toBe('outofstock');
   });
 
+  it('prioritises the displayed product image over promo banners and uses high-resolution image attributes', () => {
+    const result = extractFromHtml(
+      `<!doctype html><html><head><title>Product page</title></head><body>
+        <header>
+          <img src="/img/gift-banner.jpg" width="1200" height="200" alt="Last-Minute Gifts banner" />
+        </header>
+        <main>
+          <div id="main-image-container">
+            <img id="landingImage" src="/img/drill-small.jpg" data-old-hires="/img/drill-large.jpg" width="500" height="500" alt="Cordless Drill product photo" />
+          </div>
+          <div class="product-gallery">
+            <img src="/img/drill-detail.jpg" width="500" height="500" alt="Cordless Drill detail view" />
+            <img src="/img/dynamic-small.jpg" data-a-dynamic-image='{"https://www.example.test/img/dynamic-small.jpg":[300,300],"https://www.example.test/img/dynamic-large.jpg":[1200,1200]}' width="300" height="300" alt="Cordless Drill side view" />
+          </div>
+        </main>
+      </body></html>`,
+      'https://www.example.test/p/drill',
+    );
+
+    expect(result.images[0]?.url).toBe('https://www.example.test/img/drill-large.jpg');
+    expect(result.images[0]?.source).toBe('visible-dom');
+    expect(result.images.map((image) => image.url)).toEqual(
+      expect.arrayContaining([
+        'https://www.example.test/img/drill-detail.jpg',
+        'https://www.example.test/img/dynamic-large.jpg',
+      ]),
+    );
+    expect(result.images.findIndex((image) => image.url.includes('gift-banner'))).toBeGreaterThan(0);
+  });
+
+  it('ignores hidden and unrelated non-product variation controls', () => {
+    const result = extractFromHtml(
+      `<!doctype html><html><head>
+        <script type="application/ld+json">{"@type":"Product","name":"Player Test","sku":"PT-1"}</script>
+      </head><body>
+        <label for="font-size">Font Size</label>
+        <select id="font-size" name="fontSize">
+          <option selected>100%</option>
+          <option>200%</option>
+        </select>
+        <label for="edge-style">Text Edge Style</label>
+        <select id="edge-style" name="textEdgeStyle">
+          <option selected>None</option>
+        </select>
+        <label for="colour">Colour</label>
+        <select id="colour" name="colour">
+          <option value="black" selected>Black</option>
+        </select>
+      </body></html>`,
+      'https://www.example.test/p/player',
+    );
+
+    expect(result.selectedVariation).toEqual({ Colour: 'Black' });
+  });
+
   it('captures checked radio variation attributes and respects candidate limits', () => {
     const manyImages = Array.from(
       { length: 40 },

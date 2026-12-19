@@ -29,6 +29,10 @@ export function extractPageProduct(): ExtractedCandidate {
   const DOCUMENT_LABEL_PATTERN =
     /\b(datasheet|data sheet|manual|specification|spec sheet|drawing|user guide|installation|pdf)\b/i;
   const IMAGE_NOISE_PATTERN = /\b(logo|icon|sprite|avatar|placeholder|badge|pixel|spacer)\b/i;
+  const IMAGE_PROMO_PATTERN =
+    /\b(promo|promotion|banner|deal|deals|gift|gifts|campaign|advert|advertising|sponsor|sponsored|newsletter|cookie|voucher|coupon|hero)\b/i;
+  const VARIATION_CONTROL_EXCLUDE_PATTERN =
+    /\b(font|text edge|subtitle|caption|player|search|sort|currency|country|shipping|zoom)\b/i;
   const IDENTIFIER_PATTERN = /^(gtin\d*|ean\d*|upc|isbn\d*|productID)$/i;
 
   const pageUrl = location.href;
@@ -245,9 +249,16 @@ export function extractPageProduct(): ExtractedCandidate {
     if (selectCount >= 50) break;
     selectCount += 1;
     const label = controlLabel(select);
+    if (typeof select.checkVisibility === 'function' && !select.checkVisibility()) continue;
     const name = select.getAttribute('name') ?? '';
     const descriptor = `${label} ${name} ${select.id}`.trim();
-    if (!descriptor || !VARIANT_PARAM_PATTERN.test(descriptor)) continue;
+    if (
+      !descriptor ||
+      !VARIANT_PARAM_PATTERN.test(descriptor) ||
+      VARIATION_CONTROL_EXCLUDE_PATTERN.test(descriptor)
+    ) {
+      continue;
+    }
     const selected = select.selectedOptions[0];
     if (!selected) continue;
     const value = clean(selected.textContent, 120) || clean(selected.value, 120);
@@ -264,6 +275,7 @@ export function extractPageProduct(): ExtractedCandidate {
   )) {
     if (radioCount >= 100) break;
     radioCount += 1;
+    if (typeof input.checkVisibility === 'function' && !input.checkVisibility()) continue;
     const name = input.getAttribute('name') ?? '';
     const id = input.getAttribute('id');
     let value = '';
@@ -284,7 +296,13 @@ export function extractPageProduct(): ExtractedCandidate {
       120,
     );
     const descriptor = `${groupLabel} ${name}`.trim();
-    if (!descriptor || !VARIANT_PARAM_PATTERN.test(descriptor)) continue;
+    if (
+      !descriptor ||
+      !VARIANT_PARAM_PATTERN.test(descriptor) ||
+      VARIATION_CONTROL_EXCLUDE_PATTERN.test(descriptor)
+    ) {
+      continue;
+    }
     const key = groupLabel || name || 'Option';
     if (!hasVariationKey(key)) {
       selectedVariation[key] = value;
@@ -628,11 +646,101 @@ export function extractPageProduct(): ExtractedCandidate {
     }
   }
 
+  const bestImageSource = (image: Element): string => {
+    const dynamic = image.getAttribute('data-a-dynamic-image');
+    if (dynamic) {
+      try {
+        const parsed: unknown = JSON.parse(dynamic);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          let bestUrl = '';
+          let bestArea = -1;
+          for (const [url, dimensions] of Object.entries(parsed as Record<string, unknown>)) {
+            if (typeof url !== 'string') continue;
+            const dims = Array.isArray(dimensions) ? dimensions : [];
+            const area = (Number(dims[0]) || 0) * (Number(dims[1]) || 0);
+            if (area > bestArea) {
+              bestArea = area;
+              bestUrl = url;
+            }
+          }
+          if (bestUrl) return bestUrl;
+        }
+      } catch {
+        // Ignore malformed dynamic image metadata.
+      }
+    }
+    for (const attribute of [
+      'data-old-hires',
+      'data-zoom-image',
+      'data-large-image',
+      'data-super-image',
+      'data-src',
+    ]) {
+      const value = image.getAttribute(attribute);
+      if (value && !value.startsWith('data:')) return value;
+    }
+    const htmlImage = image as HTMLImageElement;
+    return htmlImage.currentSrc || image.getAttribute('src') || '';
+  };
+
+  const prioritizedImages = new Set<Element>();
+  const primaryImageSelectors = [
+    '#landingImage',
+    '#imgBlkFront',
+    '#main-image',
+    '#main-image-container img',
+    '[data-testid="main-image"]',
+    '[data-testid*="product-image" i]',
+    '[itemprop="image"]',
+    'img[data-old-hires]',
+    'img[data-zoom-image]',
+    'img[data-a-dynamic-image]',
+    '[class*="product-gallery" i] img',
+    '[class*="product-image" i] img',
+    '[class*="main-image" i] img',
+    '[id*="main-image" i] img',
+    '[class*="gallery" i] img',
+  ];
+  for (const selector of primaryImageSelectors) {
+    if (result.images.length >= MAX_IMAGES) break;
+    let elements: Element[] = [];
+    try {
+      elements = Array.from(document.querySelectorAll(selector)).slice(0, 20);
+    } catch {
+      continue;
+    }
+    for (const image of elements) {
+      if (prioritizedImages.has(image)) continue;
+      prioritizedImages.add(image);
+      const width = Number(image.getAttribute('width') ?? 0);
+      const height = Number(image.getAttribute('height') ?? 0);
+      if ((width > 0 && width < 120) || (height > 0 && height < 120)) continue;
+      const resolved = resolveImageUrl(bestImageSource(image));
+      const classText = typeof image.className === 'string' ? image.className : '';
+      if (!resolved || IMAGE_NOISE_PATTERN.test(resolved) || IMAGE_NOISE_PATTERN.test(classText)) {
+        continue;
+      }
+      addImage(resolved, 'visible-dom', image.getAttribute('alt') ?? '');
+    }
+  }
+
+  interface ScoredImage {
+    url: string;
+    score: number;
+    alt: string;
+  }
+  const scoredImages: ScoredImage[] = [];
+  const productTokens = (result.name || result.pageTitle || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 4)
+    .slice(0, 8);
   let imageElementCount = 0;
   for (const image of Array.from(document.querySelectorAll('img'))) {
     if (imageElementCount >= 200 || result.images.length >= MAX_IMAGES) break;
     imageElementCount += 1;
-    const rawUrl = image.currentSrc || image.getAttribute('src') || '';
+    if (prioritizedImages.has(image)) continue;
+    const rawUrl = bestImageSource(image);
     if (!rawUrl) continue;
     const width = Number(image.getAttribute('width') ?? 0);
     const height = Number(image.getAttribute('height') ?? 0);
@@ -640,7 +748,40 @@ export function extractPageProduct(): ExtractedCandidate {
     const resolved = resolveImageUrl(rawUrl);
     const classText = typeof image.className === 'string' ? image.className : '';
     if (!resolved || IMAGE_NOISE_PATTERN.test(resolved) || IMAGE_NOISE_PATTERN.test(classText)) continue;
-    addImage(resolved, 'visible-dom', image.getAttribute('alt') ?? '');
+    const alt = image.getAttribute('alt') ?? '';
+    const contextText = `${alt} ${resolved} ${classText} ${image.id}`;
+    let score = 0;
+    if (IMAGE_PROMO_PATTERN.test(contextText)) score -= 5;
+    const altLower = alt.toLowerCase();
+    if (productTokens.some((token) => altLower.includes(token) || resolved.toLowerCase().includes(token))) {
+      score += 3;
+    }
+    if (
+      image.closest(
+        '[itemtype*="product" i], [class*="product" i], [id*="product" i], [class*="gallery" i], [data-testid*="product" i], main, article',
+      )
+    ) {
+      score += 2;
+    }
+    if (image.closest('header, nav, footer, aside')) score -= 4;
+    if (width >= 400 && height >= 400) score += 1;
+    if (width > 0 && height > 0) {
+      const ratio = width / height;
+      if (ratio > 3 || ratio < 0.2) score -= 2;
+    }
+    if (
+      image.hasAttribute('data-old-hires') ||
+      image.hasAttribute('data-zoom-image') ||
+      image.hasAttribute('data-a-dynamic-image')
+    ) {
+      score += 2;
+    }
+    scoredImages.push({ url: resolved, score, alt });
+  }
+  scoredImages.sort((left, right) => right.score - left.score);
+  for (const entry of scoredImages) {
+    if (result.images.length >= MAX_IMAGES) break;
+    addImage(entry.url, 'visible-dom', entry.alt);
   }
 
   let anchorCount = 0;
