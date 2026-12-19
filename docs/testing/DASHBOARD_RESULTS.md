@@ -10,7 +10,10 @@
 - **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid** and **table** views with scroll windowing and thumbnail-cached primary image display. (The list view was removed at the project owner's request; see decision log.)
 - **Thumbnails:** grid cards and table-view Name cells use stored WebP thumbnails (max 480px) generated during capture; existing assets without thumbnails lazily generate and cache one in the background, falling back to the original Blob if generation is unavailable. Table thumbnails are 30px and fit inside the existing 46px row height.
 - **Storage visibility:** footer shows used bytes of reported quota and percentage, warns at ≥80% / ≥95% usage, and shows a persistent local-only backup reminder (browser profile removal/clearing deletes data; archive export planned for v0.7.0).
-- **Multi-select and bulk actions:** favourite, archive, move to trash, add to folder, restore and permanent delete (confirmation required); select all shown/clear selection; drag-and-drop product cards/table rows onto sidebar folders. Dragging from a folder view **moves** the product out of that folder into the target folder (preserving memberships in other folders); dragging from All/Unsorted/Favourites/Archive adds folder membership.
+- **Multi-select and bulk actions:** favourite/unfavourite, archive/unarchive, move to trash, add to folder, remove from folder, restore and permanent delete (confirmation required); select all shown/clear selection; drag-and-drop product cards/table rows onto sidebar folders. Dragging from a folder view **moves** the product out of that folder into the target folder (preserving memberships in other folders); dragging from All/Unsorted/Favourites/Archive adds folder membership.
+- **Trash:** when Trash is open, a **Delete all forever** button permanently deletes all trashed products (with confirmation and reference-safe media cleanup); disabled when Trash is empty.
+- **Table view:** Name column includes the 30px cached thumbnail (46px row height kept) and the last column shows product **rating and rating count** (e.g. `4.7/5 (1,234)`) instead of flags; products without rating show `—`.
+- **Dialog accessibility:** product detail dialog and folder modal trap Tab/Shift+Tab focus inside, autofocus a sensible control, close on Escape and restore focus to the previously focused element.
 - **Product detail dialog:** Overview (edit core fields, favourite/archive/trash/restore/permanent delete, folder membership, tag add/create/remove, captured metadata/completeness), Specifications (add/delete), Gallery (Blob preview, set primary, remove with reference-safe cleanup), Documents (local download/remove), Notes, Linked (open/unlink/link independent records) and Snapshot placeholder.
 - **Safe rich-text notes:** toolbar formatting plus HTML allowlist sanitisation (`src/dashboard/sanitize.ts`) that strips scripts/styles/iframes/media/forms, all attributes/event handlers, and only permits `http(s)`, `mailto` and `tel` links with `noopener noreferrer`; paste is inserted as plain text; saved preview renders only sanitised HTML.
 - **Storage indicator** in the dashboard footer using `navigator.storage.estimate()`; no network requests or telemetry.
@@ -18,10 +21,11 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **70 tests passed** (8 files)
+- `npm test` — **71 tests passed** (9 files)
   - `tests/dashboard.test.ts`: collection routing, counts, search across tags/notes/specs, multi-token search, filters, sorting, folder tree depths/orphans, virtual window bounds.
   - `tests/notes-sanitize.test.ts`: formatting preservation, XSS/script/event/iframe/media stripping, unknown-tag unwrapping, link protocol allowlist, plain-text conversion.
   - `tests/media-storage.test.ts`: thumbnail dimensions/failure handling, byte formatting, storage warning/critical/unknown thresholds and backup reminder.
+  - `tests/performance.test.ts`: 10,000-product search-index build, targeted/broad search, sort and virtual-window check (see `docs/testing/DASHBOARD_PERFORMANCE.md`; measured 35.7 ms index build, 6.5 ms targeted, 17.5 ms broad on 2026-12-19).
 - `npm run build` / `npm run build:brave` — passed (351 kB total extension).
 - `node scripts/dashboard/e2e-brave.mjs` — headless Brave production build with seeded IndexedDB records; all assertions passed:
   - Initial grid showed 3 active products with expected sidebar counts and a real Blob image loaded (1×1 PNG data).
@@ -30,6 +34,10 @@
   - Bulk **Favourite** on Multimeter updated the Favourites collection to 2 products.
   - Moving items out of **Unsorted** verified through all three paths: product-detail folder checkbox, bulk **Add to folder**, and drag-and-drop from a product card onto the Tools folder; Unsorted counts/listing updated immediately after each move.
   - Dragging `Old Clamp` from the parent folder **Tools** onto its subfolder **Cordless** moved it: Tools count dropped 3→2, Cordless became 1, Old Clamp disappeared from Tools and appeared in Cordless, and IndexedDB showed the `Tools` membership removed and `Cordless` membership added.
+  - Table view showed `Rating` header/cells (`4.7/5 (1,234)` for the rated item, `—` for unrated) and no `Flags` column/Archived text.
+  - Bulk **Unarchive**, **Unfavourite** and **Remove from folder** each updated collections/IndexedDB.
+  - Detail dialog and folder modal trapped Tab/Shift+Tab within the dialog, autofocused their controls, closed on Escape, and installed focus trapping without errors.
+  - **Delete all forever (4)** in Trash permanently removed all 4 products plus their assets, product-asset links, notes and specifications after confirmation; counts dropped to 0.
   - Created folder `Garden` through the modal.
   - Product detail opened with tabs; edited name saved and updated the dialog title.
   - Gallery image loaded from stored Blob; Documents tab listed `manual.pdf`; Linked tab showed linked `Workshop Lamp`.
@@ -43,4 +51,4 @@
 - 10,000-product search/dashboard performance budgets were not benchmarked in this pass (virtualisation and search-index helpers are in place; still unmeasured).
 - Gallery detail view intentionally displays original-quality images; cards use thumbnails. Thumbnail generation still needs a large-library benchmark before performance targets can be claimed.
 - No import/export, settings screen, backup workflow, comparison view, revisit-diff or snapshot capture in this milestone (later versions); the backup reminder is informational only until v0.7.0 archive work.
-- Accessibility smoke is semantic HTML/labels/focus styles only; full keyboard/screen-reader audit remains for hardening.
+- Dialog focus trapping/Escape handling was added; a full screen-reader and keyboard navigation audit of the rest of the dashboard remains for hardening.

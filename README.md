@@ -319,7 +319,8 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Performance requirements](docs/testing/PERFORMANCE_REQUIREMENTS.md) | Resource budgets |
 | [Feasibility results](docs/testing/FEASIBILITY_RESULTS.md) | v0.0.2 prototype measurements and findings |
 | [Capture results](docs/testing/CAPTURE_RESULTS.md) | v0.2.0 capture checks and limitations |
-| [Dashboard results](docs/testing/DASHBOARD_RESULTS.md) | v0.3.0 dashboard checks and limitations |
+| [Dashboard results](docs/testing/DASHBOARD_RESULTS.md) | v0.3.0+ dashboard checks and limitations |
+| [Dashboard performance](docs/testing/DASHBOARD_PERFORMANCE.md) | Focused 10k-product helper performance check |
 | [Amazon results](docs/testing/AMAZON_RESULTS.md) | v0.4.0 Amazon adapter checks and limitations |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CustodariumDatabase, ProductRecord, TagRecord } from '../../database';
 import { computeVirtualWindow } from '../../dashboard/virtual';
 import { AssetBlobImage } from './AssetBlobImage';
-import { formatDate, formatPrice } from './utils';
+import { formatDate, formatPrice, formatRating } from './utils';
 
 export type ViewMode = 'grid' | 'table';
 
@@ -88,7 +88,7 @@ export function ProductViews({
           <span role="columnheader">Retailer</span>
           <span role="columnheader">Price</span>
           <span role="columnheader">Captured</span>
-          <span role="columnheader">Flags</span>
+          <span role="columnheader">Rating</span>
         </div>
       ) : null}
       <div
@@ -234,10 +234,8 @@ export function ProductViews({
                   <span role="cell">{product.retailer}</span>
                   <span role="cell">{formatPrice(product)}</span>
                   <span role="cell">{formatDate(product.capturedAt)}</span>
-                  <span role="cell">
-                    {product.favourite ? '★ ' : ''}
-                    {product.archived ? 'Archived ' : ''}
-                    {product.status === 'trashed' ? 'Trash' : ''}
+                  <span role="cell" class="product-table__rating">
+                    {formatRating(product)}
                   </span>
                 </div>
               );

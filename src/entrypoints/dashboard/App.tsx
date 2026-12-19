@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BrandMark } from '../../components/BrandMark';
+import { useFocusTrap } from '../../components/useFocusTrap';
 import { getDatabase } from '../../database/client';
 import {
   addProductToFolder,
@@ -7,6 +8,7 @@ import {
   deleteFolder,
   deleteProductPermanently,
   moveProductFromFolderToFolder,
+  removeProductFromFolder,
   restoreProduct,
   trashProduct,
   updateFolder,
@@ -153,6 +155,8 @@ export function App() {
   const [folderModalError, setFolderModalError] = useState('');
   const [bulkFolderId, setBulkFolderId] = useState('');
   const [actionError, setActionError] = useState('');
+  const folderModalRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(folderModalRef, Boolean(folderModal), () => setFolderModal(null));
 
   async function refresh(): Promise<void> {
     const db = database ?? (await getDatabase());
@@ -310,7 +314,18 @@ export function App() {
     });
   }
 
-  async function runBulkAction(action: 'favourite' | 'archive' | 'trash' | 'restore' | 'delete' | 'addFolder'): Promise<void> {
+  async function runBulkAction(
+    action:
+      | 'favourite'
+      | 'unfavourite'
+      | 'archive'
+      | 'unarchive'
+      | 'trash'
+      | 'restore'
+      | 'delete'
+      | 'addFolder'
+      | 'removeFolder',
+  ): Promise<void> {
     if (!database || selectedIds.size === 0 || busy) return;
     const ids = [...selectedIds];
     if (
@@ -321,19 +336,23 @@ export function App() {
     ) {
       return;
     }
-    if (action === 'addFolder' && !bulkFolderId) return;
+    if ((action === 'addFolder' || action === 'removeFolder') && !bulkFolderId) return;
     setBusy(true);
     setActionError('');
     try {
       for (const id of ids) {
         if (action === 'favourite') await updateProduct(database, id, { favourite: true });
+        else if (action === 'unfavourite') await updateProduct(database, id, { favourite: false });
         else if (action === 'archive') await updateProduct(database, id, { archived: true });
+        else if (action === 'unarchive') await updateProduct(database, id, { archived: false });
         else if (action === 'trash') await trashProduct(database, id);
         else if (action === 'restore') await restoreProduct(database, id);
         else if (action === 'delete') await deleteProductPermanently(database, id);
         else if (action === 'addFolder' && bulkFolderId) {
           const exists = await database.product_folders.get([id, bulkFolderId]);
           if (!exists) await addProductToFolder(database, id, bulkFolderId);
+        } else if (action === 'removeFolder' && bulkFolderId) {
+          await removeProductFromFolder(database, id, bulkFolderId);
         }
       }
       setSelectedIds(new Set());
@@ -341,6 +360,39 @@ export function App() {
       await refresh();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Bulk action failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteAllTrash(): Promise<void> {
+    if (!database || !data || busy) return;
+    const trashIds = data.products
+      .filter((product) => product.status === 'trashed')
+      .map((product) => product.id);
+    if (trashIds.length === 0) return;
+    if (
+      !window.confirm(
+        `Permanently delete all ${trashIds.length} product${
+          trashIds.length === 1 ? '' : 's'
+        } in Trash and unreferenced media? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setActionError('');
+    try {
+      for (const id of trashIds) {
+        await deleteProductPermanently(database, id);
+      }
+      setSelectedIds(new Set());
+      if (openProductId && trashIds.includes(openProductId)) setOpenProductId(null);
+      await refresh();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not delete all trash items.',
+      );
     } finally {
       setBusy(false);
     }
@@ -607,6 +659,16 @@ export function App() {
                   Clear filters
                 </button>
               ) : null}
+              {collection === 'trash' ? (
+                <button
+                  type="button"
+                  class="capture__danger"
+                  disabled={busy || counts.trash === 0}
+                  onClick={() => void deleteAllTrash()}
+                >
+                  Delete all forever{counts.trash > 0 ? ` (${counts.trash})` : ''}
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -646,9 +708,25 @@ export function App() {
                     type="button"
                     class="capture__secondary"
                     disabled={busy}
+                    onClick={() => void runBulkAction('unfavourite')}
+                  >
+                    Unfavourite
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy}
                     onClick={() => void runBulkAction('archive')}
                   >
                     Archive
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy}
+                    onClick={() => void runBulkAction('unarchive')}
+                  >
+                    Unarchive
                   </button>
                   <button
                     type="button"
@@ -677,6 +755,14 @@ export function App() {
                     onClick={() => void runBulkAction('addFolder')}
                   >
                     Add to folder
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy || !bulkFolderId}
+                    onClick={() => void runBulkAction('removeFolder')}
+                  >
+                    Remove from folder
                   </button>
                 </>
               )}
@@ -757,10 +843,12 @@ export function App() {
           }}
         >
           <div
+            ref={folderModalRef}
             class="modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="folder-modal-title"
+            tabIndex={-1}
           >
             <form class="modal__form" onSubmit={(event) => void submitFolderModal(event)}>
               <h2 id="folder-modal-title">
@@ -769,6 +857,7 @@ export function App() {
               <label class="capture__field">
                 <span>Folder name</span>
                 <input
+                  data-autofocus
                   value={folderModal.name}
                   maxLength={120}
                   onInput={(event) =>

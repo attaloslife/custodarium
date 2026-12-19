@@ -48,6 +48,39 @@ async function clickButtonContaining(cdp, text) {
   );
 }
 
+async function clickBulkButton(cdp, text) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const button = Array.from(document.querySelectorAll('.bulk-bar button')).find(
+        (entry) => entry.textContent.trim() === ${JSON.stringify(text)} && !entry.disabled
+      );
+      if (!button) throw new Error('Bulk button not found: ' + ${JSON.stringify(text)});
+      button.click();
+      return true;
+    })()`,
+  );
+}
+
+async function selectBulkFolder(cdp, folderName) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const select = document.querySelector('.bulk-bar select');
+      if (!select) throw new Error('Bulk folder select missing');
+      const option = Array.from(select.options).find(
+        (entry) => entry.textContent.replace(/^[—\\s]+/, '').trim() === ${JSON.stringify(folderName)}
+      );
+      if (!option) throw new Error('Bulk folder option missing: ' + ${JSON.stringify(folderName)});
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      setter.call(select, option.value);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await sleep(120);
+}
+
 async function setInputValue(cdp, selector, value) {
   await evaluateJson(
     cdp,
@@ -91,6 +124,8 @@ async function seedDatabase(cdp) {
         brand: 'Acme', model: 'D-100', sku: 'SKU-100',
         price: { amount: '129.90', currency: 'EUR' },
         selectedVariation: { colour: 'Red' },
+        rating: { value: '4.7', scale: 5, source: 'amazon' },
+        ratingCount: 1234,
         favourite: true, favouriteKey: 1,
         completeness: { score: 0.9, missingFields: ['seller'] },
       });
@@ -273,6 +308,10 @@ async function main() {
           rowHeight: row?.getBoundingClientRect().height ?? 0,
           thumbWidth: thumb?.getBoundingClientRect().width ?? 0,
           thumbHeight: thumb?.getBoundingClientRect().height ?? 0,
+          ratings: Array.from(document.querySelectorAll('.product-table__row')).map(
+            (entry) => entry.querySelector('.product-table__rating')?.textContent ?? '',
+          ),
+          text: document.querySelector('.products-view__results')?.innerText ?? '',
         };
       })()`,
     );
@@ -667,6 +706,216 @@ async function main() {
       `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent)`,
     );
 
+    // Bulk Unarchive: move Workshop Lamp out of Archive.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Archive' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Workshop Lamp'))`,
+      'Archive view with Workshop Lamp',
+    );
+    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'archive bulk bar');
+    await clickBulkButton(cdp, 'Unarchive');
+    await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Archive empty after unarchive');
+    results.archiveCountAfterUnarchive = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive'))?.querySelector('.sidebar__count')?.textContent`,
+    );
+
+    // Bulk Favourite + Unfavourite on Workshop Lamp from Unsorted.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Unsorted' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Workshop Lamp'))`,
+      'Workshop Lamp in Unsorted after unarchive',
+    );
+    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'unsorted bulk bar for favourite');
+    await clickBulkButton(cdp, 'Favourite');
+    await waitFor(cdp, `!document.querySelector('.bulk-bar')`, 'favourite bulk complete');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Favourites')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Favourites' && Array.from(document.querySelectorAll('.product-card__name')).length === 3`,
+      'Favourites has three items',
+    );
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Workshop Lamp'));
+        card.querySelector('input[type="checkbox"]').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'favourites bulk bar');
+    await clickBulkButton(cdp, 'Unfavourite');
+    await waitFor(
+      cdp,
+      `document.querySelectorAll('.product-card__name').length === 2 && !Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Workshop Lamp')`,
+      'Unfavourite removed Workshop Lamp from Favourites',
+    );
+    results.favouritesAfterUnfavourite = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort()`,
+    );
+
+    // Bulk Remove from folder: move Old Clamp out of Cordless.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Cordless')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Cordless' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Old Clamp'))`,
+      'Cordless view before remove',
+    );
+    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'cordless bulk bar');
+    await selectBulkFolder(cdp, 'Cordless');
+    await clickBulkButton(cdp, 'Remove from folder');
+    await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Cordless empty after remove from folder');
+    results.cordlessCountAfterRemove = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Cordless'))?.querySelector('.sidebar__count')?.textContent`,
+    );
+
+    // Focus trapping: detail dialog and folder modal.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Unsorted' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Old Clamp'))`,
+      'Unsorted with Old Clamp for focus test',
+    );
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Old Clamp'));
+        card.querySelector('.product-card__button').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'detail for focus test');
+    await sleep(150);
+    results.detailFocus = await evaluateJson(
+      cdp,
+      `(() => {
+        const panel = document.querySelector('.detail-panel');
+        const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const focusables = Array.from(panel.querySelectorAll(selector)).filter((el) => !el.hasAttribute('hidden') && (typeof el.checkVisibility !== 'function' || el.checkVisibility()));
+        const initialInside = panel.contains(document.activeElement);
+        const initialIsClose = document.activeElement?.classList.contains('detail-panel__close');
+        focusables[focusables.length - 1].focus();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        const wrappedForward = document.activeElement === focusables[0];
+        focusables[0].focus();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+        const wrappedBackward = document.activeElement === focusables[focusables.length - 1];
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        return { initialInside, initialIsClose, wrappedForward, wrappedBackward };
+      })()`,
+    );
+    await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed by Escape');
+
+    await clickButtonContaining(cdp, '+ New');
+    await waitFor(cdp, `Boolean(document.querySelector('.modal'))`, 'folder modal for focus test');
+    await sleep(100);
+    results.modalFocus = await evaluateJson(
+      cdp,
+      `(() => {
+        const modal = document.querySelector('.modal');
+        const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const focusables = Array.from(modal.querySelectorAll(selector)).filter((el) => !el.hasAttribute('hidden') && (typeof el.checkVisibility !== 'function' || el.checkVisibility()));
+        const activeIsInput = document.activeElement === modal.querySelector('input[data-autofocus]');
+        focusables[focusables.length - 1].focus();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        const wrappedForward = document.activeElement === focusables[0];
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        return { activeIsInput, wrappedForward };
+      })()`,
+    );
+    await waitFor(cdp, `!document.querySelector('.modal')`, 'folder modal closed by Escape');
+
+    // Delete all forever in Trash.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products')).click()`,
+    );
+    await waitFor(cdp, `document.querySelectorAll('.product-card').length === 4`, 'all four before trash all');
+    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'select one before select all');
+    await clickBulkButton(cdp, 'Select all shown (4)');
+    await waitFor(cdp, `document.querySelector('.bulk-bar__count')?.textContent.includes('4 selected')`, 'all four selected');
+    await clickBulkButton(cdp, 'Move to trash');
+    await waitFor(cdp, `!document.querySelector('.bulk-bar')`, 'move all to trash complete');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Trash')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Trash' && document.querySelectorAll('.product-card').length === 4`,
+      'trash shows four products',
+    );
+    results.deleteAllButtonText = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.library__filters button')).find((el) => el.textContent.includes('Delete all forever'))?.textContent ?? ''`,
+    );
+    await evaluateJson(
+      cdp,
+      `(() => { window.confirm = () => true; return true; })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.library__filters button')).find((el) => el.textContent.includes('Delete all forever'));
+        if (!button || button.disabled) throw new Error('Delete all forever button missing/disabled');
+        button.click();
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__count')?.textContent.includes('0 products') && (document.body.innerText.includes('Your product library is empty.') || document.body.innerText.includes('Trash is empty.')) && Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products'))?.querySelector('.sidebar__count')?.textContent === '0'`,
+      'trash deleted forever',
+    );
+    results.afterDeleteAll = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const countStore = (name) => new Promise((resolve, reject) => {
+          const tx = db.transaction(name, 'readonly');
+          const req = tx.objectStore(name).count();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        const counts = {
+          products: await countStore('products'),
+          assets: await countStore('assets'),
+          productAssets: await countStore('product_assets'),
+          notes: await countStore('notes'),
+          specifications: await countStore('specifications'),
+        };
+        db.close();
+        return counts;
+      })()`,
+    );
+
     results.consoleErrors = errors;
     // The notes sanitisation test intentionally injects hostile markup into the editor;
     // Chrome logs its CSP blocking of the inline handler and missing image before save.
@@ -685,10 +934,16 @@ async function main() {
       tableView:
         results.tableView.rows === 3 &&
         results.tableView.header.includes('Retailer') &&
+        results.tableView.header.includes('Rating') &&
+        !results.tableView.header.includes('Flags') &&
         results.tableView.thumbs === 3 &&
         results.tableView.rowHeight <= 48 &&
         results.tableView.thumbWidth <= 32 &&
         results.tableView.thumbHeight <= 32,
+      tableRating:
+        results.tableView.ratings.some((text) => /4\.7\/5 \(1,?234\)/.test(text)) &&
+        results.tableView.ratings.filter((text) => text === '—').length >= 1 &&
+        !results.tableView.text.includes('Archived'),
       viewToggleHasNoList:
         results.viewToggleLabels.length === 2 &&
         results.viewToggleLabels.includes('Grid') &&
@@ -740,6 +995,26 @@ async function main() {
       storageFooter:
         results.storageFooter.includes('used of') &&
         results.storageFooter.includes('clearing browser data'),
+      bulkUnarchive: results.archiveCountAfterUnarchive === '0',
+      bulkUnfavourite:
+        results.favouritesAfterUnfavourite.length === 2 &&
+        results.favouritesAfterUnfavourite.includes('Cordless Drill Pro') &&
+        results.favouritesAfterUnfavourite.includes('Multimeter'),
+      bulkRemoveFromFolder: results.cordlessCountAfterRemove === '0',
+      detailFocusTrap:
+        results.detailFocus.initialInside &&
+        results.detailFocus.initialIsClose &&
+        results.detailFocus.wrappedForward &&
+        results.detailFocus.wrappedBackward,
+      modalFocusTrap:
+        results.modalFocus.activeIsInput && results.modalFocus.wrappedForward,
+      deleteAllForever:
+        results.deleteAllButtonText.includes('Delete all forever (4)') &&
+        results.afterDeleteAll.products === 0 &&
+        results.afterDeleteAll.assets === 0 &&
+        results.afterDeleteAll.productAssets === 0 &&
+        results.afterDeleteAll.notes === 0 &&
+        results.afterDeleteAll.specifications === 0,
       noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
     };
 

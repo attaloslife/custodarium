@@ -652,7 +652,7 @@ button:disabled {
 .product-table__header,
 .product-table__row {
   display: grid;
-  grid-template-columns: 56px minmax(180px, 2fr) minmax(120px, 1fr) 120px 110px 120px;
+  grid-template-columns: 56px minmax(180px, 2fr) minmax(120px, 1fr) 120px 110px 132px;
   align-items: center;
   gap: 0.5rem;
   padding: 0 0.5rem;

@@ -18,6 +18,20 @@ export function formatPrice(product: ProductRecord): string {
   return `${product.price.amount} ${product.price.currency}`;
 }
 
+export function formatRating(product: ProductRecord): string {
+  const rating = product.rating
+    ? `${product.rating.value}/${product.rating.scale}`
+    : '';
+  const count =
+    product.ratingCount !== undefined
+      ? `(${product.ratingCount.toLocaleString()})`
+      : '';
+  if (rating && count) return `${rating} ${count}`;
+  if (rating) return rating;
+  if (count) return `— ${count}`;
+  return '—';
+}
+
 export async function downloadAsset(
   db: CustodariumDatabase,
   assetId: string,

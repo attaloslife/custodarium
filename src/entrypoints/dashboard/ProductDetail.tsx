@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useFocusTrap } from '../../components/useFocusTrap';
 import type {
   CustodariumDatabase,
   ProductAssetRecord,
@@ -103,18 +104,12 @@ export function ProductDetail({
   const [tagToAdd, setTagToAdd] = useState('');
   const [newTagName, setNewTagName] = useState('');
   const [linkTargetId, setLinkTargetId] = useState('');
+  const panelRef = useRef<HTMLElement>(null);
+  useFocusTrap(panelRef, true, onClose);
 
   useEffect(() => {
     setDraft(draftFromProduct(product));
   }, [product.id, product.updatedAt]);
-
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
 
   const productAssets = useMemo(
     () =>
@@ -270,7 +265,14 @@ export function ProductDetail({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <section
+        ref={panelRef}
+        class="detail-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="detail-title"
+        tabIndex={-1}
+      >
         <header class="detail-panel__header">
           <div>
             <p class="detail-panel__eyebrow muted">
@@ -285,7 +287,12 @@ export function ProductDetail({
               {product.status === 'trashed' ? ' · In trash' : ''}
             </p>
           </div>
-          <button type="button" class="detail-panel__close" onClick={onClose}>
+          <button
+            type="button"
+            class="detail-panel__close"
+            data-autofocus
+            onClick={onClose}
+          >
             Close
           </button>
         </header>
