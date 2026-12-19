@@ -1,0 +1,40 @@
+# Dashboard results — v0.3.0 offline library dashboard
+
+**Date:** 2026-12-19
+**Status:** unit tests and headless Brave dashboard smoke test passed; large-library performance targets remain unbenchmarked.
+
+## Implemented scope
+
+- Dedicated full-tab dashboard (`dashboard.html`) reading/writing only local IndexedDB (`src/entrypoints/dashboard/`, helpers in `src/dashboard/`).
+- **Sidebar:** collapsible nested folder tree, counts, system collections (All products, Favourites, Unsorted, Archive, Trash), resizable sidebar with pointer/keyboard separator, create/rename/delete folders (deleting moves children up and keeps products).
+- **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid**, **list** and **table** views with scroll windowing and Blob-backed primary image display.
+- **Multi-select and bulk actions:** favourite, archive, move to trash, add to folder, restore and permanent delete (confirmation required); select all shown/clear selection.
+- **Product detail dialog:** Overview (edit core fields, favourite/archive/trash/restore/permanent delete, folder membership, tag add/create/remove, captured metadata/completeness), Specifications (add/delete), Gallery (Blob preview, set primary, remove with reference-safe cleanup), Documents (local download/remove), Notes, Linked (open/unlink/link independent records) and Snapshot placeholder.
+- **Safe rich-text notes:** toolbar formatting plus HTML allowlist sanitisation (`src/dashboard/sanitize.ts`) that strips scripts/styles/iframes/media/forms, all attributes/event handlers, and only permits `http(s)`, `mailto` and `tel` links with `noopener noreferrer`; paste is inserted as plain text; saved preview renders only sanitised HTML.
+- **Storage indicator** in the dashboard footer using `navigator.storage.estimate()`; no network requests or telemetry.
+
+## Automated checks actually run
+
+- `npm run typecheck` — passed
+- `npm test` — **52 tests passed** (6 files)
+  - `tests/dashboard.test.ts`: collection routing, counts, search across tags/notes/specs, multi-token search, filters, sorting, folder tree depths/orphans, virtual window bounds.
+  - `tests/notes-sanitize.test.ts`: formatting preservation, XSS/script/event/iframe/media stripping, unknown-tag unwrapping, link protocol allowlist, plain-text conversion.
+- `npm run build` / `npm run build:brave` — passed (351 kB total extension).
+- `node scripts/dashboard/e2e-brave.mjs` — headless Brave production build with seeded IndexedDB records; all assertions passed:
+  - Initial grid showed 3 active products with expected sidebar counts and a real Blob image loaded (1×1 PNG data).
+  - Search for note text (`dimmable`) narrowed to 1 product; clearing restored 3.
+  - Tools folder filtered to its 1 assigned product; Grid/List/Table toggles rendered 3 rows/items.
+  - Bulk **Favourite** on Multimeter updated the Favourites collection to 2 products.
+  - Created folder `Garden` through the modal.
+  - Product detail opened with tabs; edited name saved and updated the dialog title.
+  - Gallery image loaded from stored Blob; Documents tab listed `manual.pdf`; Linked tab showed linked `Workshop Lamp`.
+  - Saved a hostile note payload (`<script>`, `<img onerror>`, `javascript:` link); preview contained `<strong>note</strong>` with no script/img/javascript and `window.__xss` undefined. Chrome logged only the expected CSP blocking of the intentionally injected editor markup before saving; no unexpected console errors.
+  - Created/added tag `testing`; restored trashed `Old Clamp` from Trash; All products count became 4 and Trash 0.
+- Regression: `node scripts/capture/e2e-brave.mjs` — see `docs/testing/CAPTURE_RESULTS.md`; re-run after final v0.3.0 build.
+
+## Not verified yet / known limitations
+
+- 10,000-product search/dashboard performance budgets were not benchmarked in this pass (virtualisation and search-index helpers are in place; still unmeasured).
+- Dashboard currently displays original asset Blobs in cards/gallery; dedicated thumbnail generation/cache from the `thumbnails` store is not wired into the UI yet.
+- No import/export, settings screen, backup workflow, comparison view, revisit-diff or snapshot capture in this milestone (later versions).
+- Accessibility smoke is semantic HTML/labels/focus styles only; full keyboard/screen-reader audit remains for hardening.

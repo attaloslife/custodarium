@@ -1,0 +1,448 @@
+/**
+ * Headless Brave smoke test for the v0.3.0 library dashboard.
+ * Seeds local IndexedDB records through the page, then exercises search, folders,
+ * grid/list/table views, bulk actions, product detail tabs, sanitised notes, tags,
+ * linked products and trash/restore.
+ *
+ * Requires Brave; run after: npm run build:brave
+ *   node scripts/dashboard/e2e-brave.mjs
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  connectToPage,
+  discoverExtensionId,
+  evaluateJson,
+  launchBrave,
+  navigateToExtensionPage,
+  sleep,
+} from '../feasibility/lib/cdp.mjs';
+
+const OUT_DIR = join(tmpdir(), 'custodarium-dashboard-e2e');
+mkdirSync(OUT_DIR, { recursive: true });
+
+async function waitFor(cdp, predicateExpression, label, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastValue;
+  while (Date.now() < deadline) {
+    lastValue = await evaluateJson(cdp, `Boolean(${predicateExpression})`);
+    if (lastValue) return;
+    await sleep(150);
+  }
+  const body = await evaluateJson(cdp, 'document.body.innerText.slice(0, 1500)');
+  throw new Error(`Timed out waiting for ${label}. Last=${lastValue}. Body: ${body}`);
+}
+
+async function clickButtonContaining(cdp, text) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const button = Array.from(document.querySelectorAll('button')).find(
+        (entry) => entry.textContent.toLowerCase().includes(${JSON.stringify(text.toLowerCase())}) && !entry.disabled
+      );
+      if (!button) throw new Error('Button not found: ' + ${JSON.stringify(text)});
+      button.click();
+      return true;
+    })()`,
+  );
+}
+
+async function setInputValue(cdp, selector, value) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      if (!input) throw new Error('Input not found: ' + ${JSON.stringify(selector)});
+      const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+  );
+}
+
+const TINY_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X4kqWQAAAABJRU5ErkJggg==';
+
+async function seedDatabase(cdp) {
+  return evaluateJson(
+    cdp,
+    `(async () => {
+      const now = '2026-12-19T10:00:00.000Z';
+      const openDb = () => new Promise((resolve, reject) => {
+        const request = indexedDB.open('custodarium');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const db = await openDb();
+      const storeNames = ['products', 'folders', 'product_folders', 'tags', 'product_tags', 'notes', 'specifications', 'assets', 'product_assets', 'product_links'];
+      const tx = db.transaction(storeNames, 'readwrite');
+      const store = (name) => tx.objectStore(name);
+      const baseProduct = {
+        status: 'active', favourite: false, favouriteKey: 0, archived: false, archivedKey: 0,
+        capturedAt: now, updatedAt: now,
+      };
+      store('products').put({
+        ...baseProduct, id: 'p1', name: 'Cordless Drill', retailer: 'shop.example.test',
+        sourceUrl: 'https://shop.example.test/p/drill', canonicalUrl: 'https://shop.example.test/p/drill',
+        brand: 'Acme', model: 'D-100', sku: 'SKU-100',
+        price: { amount: '129.90', currency: 'EUR' },
+        selectedVariation: { colour: 'Red' },
+        favourite: true, favouriteKey: 1,
+        completeness: { score: 0.9, missingFields: ['seller'] },
+      });
+      store('products').put({
+        ...baseProduct, id: 'p2', name: 'Workshop Lamp', retailer: 'shop2.example.test',
+        sourceUrl: 'https://shop2.example.test/p/lamp',
+        price: { amount: '49.99', currency: 'EUR' },
+        archived: true, archivedKey: 1,
+      });
+      store('products').put({
+        ...baseProduct, id: 'p3', name: 'Multimeter', retailer: 'other.example.test',
+        sourceUrl: 'https://other.example.test/p/meter',
+        price: { amount: '79.00', currency: 'EUR' },
+      });
+      store('products').put({
+        ...baseProduct, id: 'p4', name: 'Old Clamp', retailer: 'other.example.test',
+        sourceUrl: 'https://other.example.test/p/clamp',
+        status: 'trashed', deletedAt: now,
+      });
+      store('folders').put({ id: 'f1', parentId: null, name: 'Tools', displayOrder: 0, createdAt: now, updatedAt: now });
+      store('folders').put({ id: 'f2', parentId: 'f1', name: 'Cordless', displayOrder: 0, createdAt: now, updatedAt: now });
+      store('product_folders').put({ productId: 'p1', folderId: 'f1', addedAt: now });
+      store('tags').put({ id: 't1', name: 'woodworking', createdAt: now });
+      store('product_tags').put({ productId: 'p1', tagId: 't1' });
+      store('specifications').put({ id: 's1', productId: 'p1', section: 'Battery', name: 'Voltage', value: '18', unit: 'V', displayOrder: 0 });
+      store('notes').put({
+        id: 'n1', productId: 'p1', format: 'html',
+        content: '<p>Safe <strong>note</strong> and dimmable reminder</p>',
+        createdAt: now, updatedAt: now,
+      });
+      const pngBytes = Uint8Array.from(atob(${JSON.stringify(TINY_PNG_BASE64)}), (char) => char.charCodeAt(0));
+      const imageBlob = new Blob([pngBytes], { type: 'image/png' });
+      const pdfBlob = new Blob(['%PDF-1.4 manual'], { type: 'application/pdf' });
+      store('assets').put({ id: 'a1', sha256: '1'.repeat(64), mimeType: 'image/png', fileSize: imageBlob.size, originalBlob: imageBlob, createdAt: now });
+      store('assets').put({ id: 'a2', sha256: '2'.repeat(64), mimeType: 'application/pdf', fileSize: pdfBlob.size, originalBlob: pdfBlob, createdAt: now });
+      store('product_assets').put({ id: 'pa1', productId: 'p1', assetId: 'a1', type: 'image', fileName: 'drill.png', sourceUrl: 'https://shop.example.test/img/drill.png', isPrimary: true, isPrimaryKey: 1, displayOrder: 0, capturedAt: now });
+      store('product_assets').put({ id: 'pa2', productId: 'p1', assetId: 'a2', type: 'document', fileName: 'manual.pdf', sourceUrl: 'https://shop.example.test/docs/manual.pdf', isPrimary: false, isPrimaryKey: 0, displayOrder: 1, capturedAt: now });
+      store('product_links').put({ id: 'l1', productIdA: 'p1', productIdB: 'p2', relationshipType: 'same_product', createdAt: now });
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+      return true;
+    })()`,
+  );
+}
+
+async function main() {
+  const brave = await launchBrave({ port: 9353 });
+  const results = {};
+  try {
+    const extensionId = await discoverExtensionId(brave.port);
+    const cdp = await connectToPage(brave.port);
+    await cdp.send('Runtime.enable');
+    await cdp.send('Page.enable');
+    const errors = [];
+    cdp.on('Runtime.exceptionThrown', (params) => {
+      errors.push(params.exceptionDetails?.text ?? 'exception');
+    });
+    cdp.on('Log.entryAdded', (params) => {
+      if (params.entry.level === 'error') errors.push(params.entry.text);
+    });
+    await cdp.send('Log.enable');
+
+    await navigateToExtensionPage(cdp, extensionId, '/dashboard.html');
+    await waitFor(cdp, `document.body.innerText.includes('Your product library is empty')`, 'empty dashboard');
+    await seedDatabase(cdp);
+    const reloaded = cdp.waitForEvent('Page.loadEventFired', 12000).catch(() => undefined);
+    await cdp.send('Page.reload');
+    await reloaded;
+    await waitFor(cdp, `document.body.innerText.includes('Cordless Drill')`, 'seeded dashboard');
+
+    results.initial = await evaluateJson(
+      cdp,
+      `(() => {
+        const resultsEl = document.querySelector('.products-view__results');
+        const mainEl = document.querySelector('.library__main');
+        const bodyEl = document.querySelector('.library__body');
+        const virtualEl = document.querySelector('.virtual-window');
+        return {
+          countText: document.querySelector('.library__count')?.textContent,
+          cards: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent),
+          sidebar: Array.from(document.querySelectorAll('.sidebar__item')).map((el) => el.textContent.trim()),
+          title: document.querySelector('.library__title')?.textContent,
+          layout: {
+            resultsWidth: resultsEl?.clientWidth,
+            resultsHeight: resultsEl?.clientHeight,
+            mainHeight: mainEl?.clientHeight,
+            bodyHeight: bodyEl?.clientHeight,
+            virtualHeight: resultsEl?.querySelector('.virtual-canvas')?.style.height,
+            gridColumns: virtualEl ? getComputedStyle(virtualEl).gridTemplateColumns : null,
+            cardCount: document.querySelectorAll('.product-card').length,
+          },
+        };
+      })()`,
+    );
+    console.log('INITIAL', JSON.stringify(results.initial));
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.product-card__image')).some((img) => img.complete && img.naturalWidth > 0)`,
+      'primary blob image rendered',
+    );
+
+    // Search across note content.
+    await setInputValue(cdp, '#library-search', 'dimmable');
+    await waitFor(cdp, `document.querySelector('.library__count')?.textContent.includes('1 product')`, 'search result count');
+    results.search = await evaluateJson(
+      cdp,
+      `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent) })`,
+    );
+    await setInputValue(cdp, '#library-search', '');
+    await waitFor(cdp, `document.querySelector('.library__count')?.textContent.includes('3 products')`, 'search cleared');
+
+    // Folder collection.
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const folder = Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools'));
+        folder.click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'Tools'`, 'Tools folder selected');
+    results.folderView = await evaluateJson(
+      cdp,
+      `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent) })`,
+    );
+
+    // Back to all + view modes.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products')).click()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'All products'`, 'All products');
+    await clickButtonContaining(cdp, 'Table');
+    await waitFor(cdp, `document.querySelectorAll('.product-table__row').length === 3`, 'table rows');
+    results.tableView = await evaluateJson(
+      cdp,
+      `({ rows: document.querySelectorAll('.product-table__row').length, header: document.querySelector('.product-table__header')?.textContent })`,
+    );
+    await clickButtonContaining(cdp, 'List');
+    await waitFor(cdp, `document.querySelectorAll('.product-row').length === 3`, 'list rows');
+    results.listView = await evaluateJson(cdp, `document.querySelectorAll('.product-row').length`);
+    await clickButtonContaining(cdp, 'Grid');
+    await waitFor(cdp, `document.querySelectorAll('.product-card').length === 3`, 'grid cards');
+
+    // Bulk favourite on Multimeter.
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Multimeter'));
+        card.querySelector('input[type="checkbox"]').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `document.querySelector('.bulk-bar__count')?.textContent.includes('1 selected')`, 'bulk bar');
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.bulk-bar button')).find((entry) => entry.textContent.trim() === 'Favourite');
+        if (!button) throw new Error('Bulk Favourite button missing');
+        button.click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `!document.querySelector('.bulk-bar')`, 'bulk action complete');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Favourites')).click()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'Favourites'`, 'Favourites');
+    results.favouritesAfterBulk = await evaluateJson(
+      cdp,
+      `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort() })`,
+    );
+
+    // New folder modal.
+    await clickButtonContaining(cdp, '+ New');
+    await waitFor(cdp, `Boolean(document.querySelector('.modal'))`, 'folder modal');
+    await setInputValue(cdp, '.modal input', 'Garden');
+    await clickButtonContaining(cdp, 'Create folder');
+    await waitFor(cdp, `document.body.innerText.includes('Garden') && !document.querySelector('.modal')`, 'folder created');
+    results.folderCreated = await evaluateJson(
+      cdp,
+      `({ title: document.querySelector('.library__title')?.textContent, hasGarden: document.body.innerText.includes('Garden') })`,
+    );
+
+    // Back to all, open detail.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products')).click()`,
+    );
+    await waitFor(cdp, `document.querySelectorAll('.product-card').length === 3`, 'all products restored');
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Cordless Drill'));
+        card.querySelector('.product-card__button').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'detail panel');
+    await sleep(250);
+    results.detailInitial = await evaluateJson(
+      cdp,
+      `({ title: document.querySelector('#detail-title')?.textContent, tabs: Array.from(document.querySelectorAll('.detail-tab')).map((el) => el.textContent) })`,
+    );
+
+    // Edit name.
+    await setInputValue(cdp, '.detail-form input', 'Cordless Drill Pro');
+    await clickButtonContaining(cdp, 'Save details');
+    await waitFor(cdp, `document.querySelector('#detail-title')?.textContent === 'Cordless Drill Pro'`, 'detail name saved');
+
+    // Gallery tab image loads from Blob.
+    await clickButtonContaining(cdp, 'Gallery (1)');
+    await waitFor(cdp, `Boolean(document.querySelector('.gallery-card__image'))`, 'gallery image');
+    await waitFor(
+      cdp,
+      `(() => { const img = document.querySelector('.gallery-card__image'); return img && img.complete && img.naturalWidth > 0; })()`,
+      'gallery blob image loaded',
+    );
+    results.gallery = await evaluateJson(
+      cdp,
+      `({ cards: document.querySelectorAll('.gallery-card').length, fileName: document.querySelector('.gallery-card__name')?.textContent })`,
+    );
+
+    // Documents tab.
+    await clickButtonContaining(cdp, 'Documents (1)');
+    await waitFor(cdp, `Boolean(document.querySelector('.document-item'))`, 'document item');
+    results.documents = await evaluateJson(
+      cdp,
+      `({ items: document.querySelectorAll('.document-item').length, text: document.querySelector('.document-item')?.textContent })`,
+    );
+
+    // Linked tab.
+    await clickButtonContaining(cdp, 'Linked (1)');
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-link-item'))`, 'linked item');
+    results.linked = await evaluateJson(
+      cdp,
+      `({ count: document.querySelectorAll('.detail-link-item').length, text: document.querySelector('.detail-link-item')?.textContent })`,
+    );
+
+    // Notes tab: sanitise XSS payload on save.
+    await clickButtonContaining(cdp, 'Notes');
+    await waitFor(cdp, `Boolean(document.querySelector('#note-editor'))`, 'notes editor');
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const editor = document.querySelector('#note-editor');
+        editor.innerHTML = '<p>Safe <strong>note</strong><script>window.__xss = "script"<\\/script><img src=x onerror="window.__xss = \\'img\\'"><a href="javascript:alert(1)">bad</a></p>';
+        return true;
+      })()`,
+    );
+    await clickButtonContaining(cdp, 'Save note');
+    await waitFor(cdp, `document.body.innerText.includes('Note saved locally.')`, 'note saved');
+    results.notes = await evaluateJson(
+      cdp,
+      `({
+        preview: document.querySelector('.notes-preview__content')?.innerHTML ?? '',
+        xss: typeof window.__xss === 'undefined' ? null : window.__xss,
+      })`,
+    );
+
+    // Back to overview: create and add a new tag.
+    await clickButtonContaining(cdp, 'Overview');
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-tags'))`, 'overview tags');
+    await setInputValue(cdp, 'input[aria-label="New tag name"]', 'testing');
+    await clickButtonContaining(cdp, 'Create & add');
+    await waitFor(cdp, `Array.from(document.querySelectorAll('.detail-tags .tag-chip')).some((el) => el.textContent.includes('testing'))`, 'tag added');
+    results.tags = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.detail-tags .tag-chip')).map((el) => el.textContent.replace('×', '').trim()).sort()`,
+    );
+
+    // Close detail, restore trashed product.
+    await clickButtonContaining(cdp, 'Close');
+    await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Trash')).click()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'Trash'`, 'trash view');
+    await waitFor(cdp, `Boolean(document.querySelector('.product-card'))`, 'trashed card');
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.product-card input[type="checkbox"]').click()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'trash bulk bar');
+    await clickButtonContaining(cdp, 'Restore');
+    await waitFor(cdp, `document.body.innerText.includes('Trash is empty.')`, 'trash empty after restore');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products')).click()`,
+    );
+    await waitFor(cdp, `document.querySelectorAll('.product-card').length === 4`, 'all products after restore');
+
+    results.finalCounts = await evaluateJson(
+      cdp,
+      `Object.fromEntries(Array.from(document.querySelectorAll('.sidebar__item')).map((el) => [el.querySelector('.sidebar__label')?.textContent, el.querySelector('.sidebar__count')?.textContent]))`,
+    );
+    results.consoleErrors = errors;
+    // The notes sanitisation test intentionally injects hostile markup into the editor;
+    // Chrome logs its CSP blocking of the inline handler and missing image before save.
+    results.unexpectedConsoleErrors = errors.filter(
+      (entry) =>
+        !entry.startsWith('Executing inline event handler violates') &&
+        !entry.includes('net::ERR_FILE_NOT_FOUND'),
+    );
+    results.assertions = {
+      initialCards: results.initial.cards.length === 3,
+      initialCounts:
+        results.initial.sidebar.some((text) => text.includes('All products') && text.includes('3')) &&
+        results.initial.sidebar.some((text) => text.includes('Trash') && text.includes('1')),
+      searchNotes: results.search.count.includes('1 product') && results.search.names[0] === 'Cordless Drill',
+      folderView: results.folderView.count.includes('1 product') && results.folderView.names[0] === 'Cordless Drill',
+      tableView: results.tableView.rows === 3 && results.tableView.header.includes('Retailer'),
+      listView: results.listView === 3,
+      bulkFavourite: results.favouritesAfterBulk.names.length === 2 && results.favouritesAfterBulk.names.includes('Multimeter'),
+      folderCreated: results.folderCreated.hasGarden,
+      detailTabs:
+        results.detailInitial.tabs.some((tab) => tab.startsWith('Specifications')) &&
+        results.detailInitial.tabs.some((tab) => tab.startsWith('Gallery')) &&
+        results.detailInitial.tabs.some((tab) => tab.startsWith('Documents')) &&
+        results.detailInitial.tabs.some((tab) => tab.startsWith('Linked')),
+      galleryLoaded: results.gallery.cards === 1 && results.gallery.fileName.includes('drill.png'),
+      documents: results.documents.items === 1 && results.documents.text.includes('manual.pdf'),
+      linked: results.linked.count === 1 && results.linked.text.includes('Workshop Lamp'),
+      notesSanitised:
+        results.notes.preview.includes('<strong>note</strong>') &&
+        !results.notes.preview.includes('script') &&
+        !results.notes.preview.includes('<img') &&
+        !results.notes.preview.includes('javascript:') &&
+        results.notes.xss === null,
+      tags: results.tags.includes('testing') && results.tags.includes('woodworking'),
+      restored: results.finalCounts['All products'] === '4' && results.finalCounts['Trash'] === '0',
+      noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
+    };
+
+    writeFileSync(join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2));
+    console.log(JSON.stringify(results, null, 2));
+    const failed = Object.entries(results.assertions).filter(([, value]) => !value);
+    if (failed.length > 0) {
+      throw new Error(`Dashboard e2e assertions failed: ${failed.map(([key]) => key).join(', ')}`);
+    }
+    cdp.close();
+  } finally {
+    await brave.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

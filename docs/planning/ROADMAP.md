@@ -5,7 +5,7 @@
 | Feasibility | v0.0.2 | Prototype results recorded 2026-12-19 (headed/live retailer checks pending) |
 | Local data engine | v0.1.0 | Core database engine implemented (unreleased) |
 | Universal/manual capture | v0.2.0 | Universal/manual capture implemented (unreleased) |
-| Library dashboard | v0.3.0 | Pending |
+| Library dashboard | v0.3.0 | Offline dashboard implemented (unreleased) |
 | Amazon | v0.4.0 | Pending |
 | Bulk importer | v0.5.0 | Pending |
 | AliExpress/eBay | v0.6.0 | Pending |

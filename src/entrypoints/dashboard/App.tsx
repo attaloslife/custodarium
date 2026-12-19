@@ -1,41 +1,778 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BrandMark } from '../../components/BrandMark';
-import { getAppVersion } from '../../utils/extension';
+import { getDatabase } from '../../database/client';
+import {
+  addProductToFolder,
+  createFolder,
+  deleteFolder,
+  deleteProductPermanently,
+  restoreProduct,
+  trashProduct,
+  updateFolder,
+  updateProduct,
+  type CustodariumDatabase,
+  type FolderRecord,
+  type TagRecord,
+  type ProductRecord,
+} from '../../database';
+import {
+  buildFolderTree,
+  buildSearchIndex,
+  collectFolderIdsByProduct,
+  computeCollectionCounts,
+  filterProducts,
+  folderIdFromCollection,
+  inCollection,
+  sortProducts,
+  type CollectionCounts,
+  type CollectionKey,
+  type SortKey,
+} from '../../dashboard/filters';
+import type { DashboardData } from '../../dashboard/types';
+import { ProductDetail } from './ProductDetail';
+import { ProductViews, type ViewMode } from './ProductViews';
+import { Sidebar } from './Sidebar';
+
+interface StorageInfo {
+  usage: number | null;
+  quota: number | null;
+}
+
+interface FolderModalState {
+  mode: 'create' | 'rename';
+  folderId?: string;
+  name: string;
+  parentId: string;
+}
+
+const EMPTY_COUNTS: CollectionCounts = {
+  all: 0,
+  favourites: 0,
+  unsorted: 0,
+  archived: 0,
+  trash: 0,
+  folders: {},
+};
+
+async function loadDashboardData(database: CustodariumDatabase): Promise<DashboardData> {
+  const [
+    products,
+    folders,
+    tags,
+    productTags,
+    notes,
+    specifications,
+    productAssets,
+    productFolders,
+    productLinks,
+  ] = await Promise.all([
+    database.products.toArray(),
+    database.folders.toArray(),
+    database.tags.toArray(),
+    database.product_tags.toArray(),
+    database.notes.toArray(),
+    database.specifications.toArray(),
+    database.product_assets.toArray(),
+    database.product_folders.toArray(),
+    database.product_links.toArray(),
+  ]);
+  return {
+    products,
+    folders,
+    tags,
+    productTags,
+    notes,
+    specifications,
+    productAssets,
+    productFolders,
+    productLinks,
+  };
+}
+
+function folderOptionsWithDepth(folders: FolderRecord[]): Array<{ id: string; label: string }> {
+  const result: Array<{ id: string; label: string }> = [];
+  const visit = (
+    nodes: ReturnType<typeof buildFolderTree>,
+  ) => {
+    for (const node of nodes) {
+      result.push({
+        id: node.folder.id,
+        label: `${'— '.repeat(node.depth)}${node.folder.name}`,
+      });
+      visit(node.children);
+    }
+  };
+  visit(buildFolderTree(folders));
+  return result;
+}
+
+function collectionTitle(collection: CollectionKey, folders: FolderRecord[]): string {
+  switch (collection) {
+    case 'all':
+      return 'All products';
+    case 'favourites':
+      return 'Favourites';
+    case 'unsorted':
+      return 'Unsorted';
+    case 'archived':
+      return 'Archive';
+    case 'trash':
+      return 'Trash';
+    default: {
+      const folderId = folderIdFromCollection(collection);
+      return folders.find((folder) => folder.id === folderId)?.name ?? 'Folder';
+    }
+  }
+}
 
 export function App() {
+  const [database, setDatabase] = useState<CustodariumDatabase | null>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [storage, setStorage] = useState<StorageInfo>({ usage: null, quota: null });
+  const [collection, setCollection] = useState<CollectionKey>('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<SortKey>('newest');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    const stored = localStorage.getItem('custodarium.dashboard.view');
+    return stored === 'grid' || stored === 'list' || stored === 'table' ? stored : 'grid';
+  });
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const stored = Number(localStorage.getItem('custodarium.dashboard.sidebarWidth'));
+    return Number.isFinite(stored) && stored >= 190 && stored <= 360 ? stored : 240;
+  });
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
+  const [retailerFilter, setRetailerFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [openProductId, setOpenProductId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [folderModal, setFolderModal] = useState<FolderModalState | null>(null);
+  const [folderModalError, setFolderModalError] = useState('');
+  const [bulkFolderId, setBulkFolderId] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  async function refresh(): Promise<void> {
+    const db = database ?? (await getDatabase());
+    const loaded = await loadDashboardData(db);
+    setDatabase(db);
+    setData(loaded);
+    try {
+      const estimate = await navigator.storage.estimate();
+      setStorage({ usage: estimate.usage ?? null, quota: estimate.quota ?? null });
+    } catch {
+      setStorage({ usage: null, quota: null });
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const db = await getDatabase();
+        const loaded = await loadDashboardData(db);
+        if (cancelled) return;
+        setDatabase(db);
+        setData(loaded);
+        try {
+          const estimate = await navigator.storage.estimate();
+          setStorage({ usage: estimate.usage ?? null, quota: estimate.quota ?? null });
+        } catch {
+          setStorage({ usage: null, quota: null });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : 'Could not open the local library.');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('custodarium.dashboard.view', viewMode);
+  }, [viewMode]);
+
+  useEffect(() => {
+    localStorage.setItem('custodarium.dashboard.sidebarWidth', String(Math.round(sidebarWidth)));
+  }, [sidebarWidth]);
+
+  const folderIdsByProduct = useMemo(
+    () => collectFolderIdsByProduct(data?.productFolders ?? []),
+    [data?.productFolders],
+  );
+  const counts = useMemo(
+    () => (data ? computeCollectionCounts(data.products, folderIdsByProduct) : EMPTY_COUNTS),
+    [data, folderIdsByProduct],
+  );
+  const searchIndex = useMemo(
+    () =>
+      data
+        ? buildSearchIndex(
+            data.products,
+            data.tags,
+            data.productTags,
+            data.notes,
+            data.specifications,
+          )
+        : new Map<string, string>(),
+    [data],
+  );
+  const collectionProducts = useMemo(() => {
+    if (!data) return [];
+    const selectedFolderId = folderIdFromCollection(collection);
+    const membership = selectedFolderId
+      ? new Set(
+          data.productFolders
+            .filter((entry) => entry.folderId === selectedFolderId)
+            .map((entry) => entry.productId),
+        )
+      : new Set(folderIdsByProduct.keys());
+    return data.products.filter((product) => inCollection(product, collection, membership));
+  }, [data, collection, folderIdsByProduct]);
+
+  const tagProductIds = useMemo(() => {
+    if (!data || !tagFilter) return null;
+    return new Set(
+      data.productTags
+        .filter((membership) => membership.tagId === tagFilter)
+        .map((membership) => membership.productId),
+    );
+  }, [data, tagFilter]);
+
+  const filteredProducts = useMemo(
+    () =>
+      sortProducts(
+        filterProducts(collectionProducts, {
+          search,
+          retailer: retailerFilter || undefined,
+          tagProductIds,
+          searchIndex,
+        }),
+        sort,
+      ),
+    [collectionProducts, search, retailerFilter, tagProductIds, searchIndex, sort],
+  );
+
+  const retailers = useMemo(
+    () =>
+      Array.from(new Set((data?.products ?? []).map((product) => product.retailer))).sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    [data?.products],
+  );
+  const sortedTags = useMemo(
+    () => [...(data?.tags ?? [])].sort((left, right) => left.name.localeCompare(right.name)),
+    [data?.tags],
+  );
+  const tagsByProduct = useMemo(() => {
+    const tagsById = new Map((data?.tags ?? []).map((tag) => [tag.id, tag]));
+    const result = new Map<string, TagRecord[]>();
+    for (const membership of data?.productTags ?? []) {
+      const tag = tagsById.get(membership.tagId);
+      if (!tag) continue;
+      const list = result.get(membership.productId) ?? [];
+      list.push(tag);
+      result.set(membership.productId, list);
+    }
+    return result;
+  }, [data?.tags, data?.productTags]);
+  const primaryAssetByProduct = useMemo(() => {
+    const primary = new Map<string, string>();
+    const fallback = new Map<string, string>();
+    const links = [...(data?.productAssets ?? [])]
+      .filter((link) => link.type === 'image')
+      .sort((left, right) => left.displayOrder - right.displayOrder);
+    for (const link of links) {
+      if (link.isPrimary && !primary.has(link.productId)) primary.set(link.productId, link.assetId);
+      if (!fallback.has(link.productId)) fallback.set(link.productId, link.assetId);
+    }
+    const result = new Map(fallback);
+    for (const [productId, assetId] of primary) result.set(productId, assetId);
+    return result;
+  }, [data?.productAssets]);
+
+  const openProduct: ProductRecord | null =
+    data?.products.find((product) => product.id === openProductId) ?? null;
+  const folderOptions = folderOptionsWithDepth(data?.folders ?? []);
+
+  async function toggleSelect(productId: string): Promise<void> {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  }
+
+  async function runBulkAction(action: 'favourite' | 'archive' | 'trash' | 'restore' | 'delete' | 'addFolder'): Promise<void> {
+    if (!database || selectedIds.size === 0 || busy) return;
+    const ids = [...selectedIds];
+    if (
+      action === 'delete' &&
+      !window.confirm(
+        `Permanently delete ${ids.length} product${ids.length === 1 ? '' : 's'} and unreferenced media? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    if (action === 'addFolder' && !bulkFolderId) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      for (const id of ids) {
+        if (action === 'favourite') await updateProduct(database, id, { favourite: true });
+        else if (action === 'archive') await updateProduct(database, id, { archived: true });
+        else if (action === 'trash') await trashProduct(database, id);
+        else if (action === 'restore') await restoreProduct(database, id);
+        else if (action === 'delete') await deleteProductPermanently(database, id);
+        else if (action === 'addFolder' && bulkFolderId) {
+          const exists = await database.product_folders.get([id, bulkFolderId]);
+          if (!exists) await addProductToFolder(database, id, bulkFolderId);
+        }
+      }
+      setSelectedIds(new Set());
+      setBulkFolderId('');
+      await refresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Bulk action failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteFolder(folder: FolderRecord): Promise<void> {
+    if (!database) return;
+    if (
+      !window.confirm(
+        `Delete folder “${folder.name}”? Products are not deleted; child folders move up one level.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteFolder(database, folder.id);
+      if (collection === `folder:${folder.id}`) {
+        setCollection('all');
+        setSelectedIds(new Set());
+      }
+      await refresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not delete folder.');
+    }
+  }
+
+  async function submitFolderModal(event: Event): Promise<void> {
+    event.preventDefault();
+    if (!database || !folderModal || busy) return;
+    const name = folderModal.name.trim();
+    if (!name) {
+      setFolderModalError('Folder name is required.');
+      return;
+    }
+    setBusy(true);
+    setFolderModalError('');
+    try {
+      if (folderModal.mode === 'create') {
+        const created = await createFolder(database, {
+          name,
+          parentId: folderModal.parentId || null,
+        });
+        setCollection(`folder:${created.id}`);
+      } else if (folderModal.folderId) {
+        await updateFolder(database, folderModal.folderId, { name });
+      }
+      setFolderModal(null);
+      await refresh();
+    } catch (error) {
+      setFolderModalError(error instanceof Error ? error.message : 'Could not save folder.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const hasActiveFilters = Boolean(search.trim() || retailerFilter || tagFilter);
+  const emptyMessage = !data || data.products.length === 0
+    ? 'Open a product page and use the Custodarium toolbar icon to capture your first product.'
+    : hasActiveFilters
+      ? 'Try clearing the search or filters.'
+      : collection === 'trash'
+        ? 'Trash is empty.'
+        : collection === 'favourites'
+          ? 'Mark products as favourites in product details to see them here.'
+          : collection === 'archived'
+            ? 'Archived products will appear here.'
+            : collection === 'unsorted'
+              ? 'Products not assigned to any folder appear here.'
+              : 'Capture or move products into this folder to see them here.';
+
+  if (loadError) {
+    return (
+      <div class="library library--message">
+        <BrandMark variant="horizontal" class="library__logo" />
+        <p class="detail-notice detail-notice--error" role="alert">
+          {loadError}
+        </p>
+      </div>
+    );
+  }
+
+  if (!data || !database) {
+    return (
+      <div class="library library--message">
+        <BrandMark variant="horizontal" class="library__logo" />
+        <p role="status">Loading your local library…</p>
+      </div>
+    );
+  }
+
   return (
-    <div class="dashboard">
-      <header class="dashboard__header">
-        <BrandMark variant="horizontal" class="dashboard__logo" />
-        <p class="dashboard__badge">Foundation build · v{getAppVersion()}</p>
+    <div class="library">
+      <header class="library__top">
+        <BrandMark variant="horizontal" class="library__logo" />
+        <div class="library__search">
+          <label class="sr-only" for="library-search">
+            Search library
+          </label>
+          <input
+            id="library-search"
+            type="search"
+            placeholder="Search products, notes, tags, specs…"
+            value={search}
+            onInput={(event) => {
+              setSearch(event.currentTarget.value);
+              setSelectedIds(new Set());
+            }}
+          />
+        </div>
+        <div class="library__top-actions">
+          <label class="library__control">
+            <span>Sort</span>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.currentTarget.value as SortKey)}
+            >
+              <option value="newest">Recently added</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name-asc">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+              <option value="retailer-asc">Retailer A–Z</option>
+              <option value="updated-desc">Recently updated</option>
+            </select>
+          </label>
+          <div class="view-toggle" role="group" aria-label="View mode">
+            {(['grid', 'list', 'table'] as ViewMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                class={`view-toggle__button ${viewMode === mode ? 'is-active' : ''}`}
+                aria-pressed={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+              >
+                {mode === 'grid' ? 'Grid' : mode === 'list' ? 'List' : 'Table'}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
 
-      <main class="dashboard__main">
-        <section class="dashboard__card" aria-labelledby="empty-title">
-          <h1 id="empty-title">Your product library is not here yet</h1>
-          <p>
-            This foundation build confirms the extension shell, branding and local-only
-            configuration. Saving products, offline storage and library views arrive in
-            later milestones.
-          </p>
+      <div
+        class="library__body"
+        style={{ gridTemplateColumns: `${Math.round(sidebarWidth)}px minmax(0, 1fr)` }}
+      >
+        <Sidebar
+          folders={data.folders}
+          counts={counts}
+          collection={collection}
+          collapsedFolders={collapsedFolders}
+          onSelect={(next) => {
+            setCollection(next);
+            setSelectedIds(new Set());
+          }}
+          onToggleFolder={(folderId) =>
+            setCollapsedFolders((previous) => {
+              const next = new Set(previous);
+              if (next.has(folderId)) next.delete(folderId);
+              else next.add(folderId);
+              return next;
+            })
+          }
+          onNewFolder={(parentId) => {
+            setFolderModalError('');
+            setFolderModal({
+              mode: 'create',
+              name: '',
+              parentId: parentId ?? '',
+            });
+          }}
+          onRenameFolder={(folder) => {
+            setFolderModalError('');
+            setFolderModal({ mode: 'rename', folderId: folder.id, name: folder.name, parentId: '' });
+          }}
+          onDeleteFolder={(folder) => void handleDeleteFolder(folder)}
+          width={sidebarWidth}
+          onWidthChange={setSidebarWidth}
+        />
 
-          <h2>What this build includes</h2>
-          <ul>
-            <li>Minimal toolbar popup and this dedicated library tab.</li>
-            <li>Event-driven background worker with no polling or timers.</li>
-            <li>No browser permissions, host access or telemetry.</li>
-            <li>Strict content security policy with no remote code.</li>
-          </ul>
+        <main class="library__main">
+          <div class="library__toolbar">
+            <div>
+              <h1 class="library__title">{collectionTitle(collection, data.folders)}</h1>
+              <p class="muted library__count">
+                {filteredProducts.length} product{filteredProducts.length === 1 ? '' : 's'}
+                {selectedIds.size > 0 ? ` · ${selectedIds.size} selected` : ''}
+              </p>
+            </div>
+            <div class="library__filters">
+              <label class="library__control">
+                <span>Retailer</span>
+                <select
+                  value={retailerFilter}
+                  onChange={(event) => {
+                    setRetailerFilter(event.currentTarget.value);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  <option value="">All retailers</option>
+                  {retailers.map((retailer) => (
+                    <option key={retailer} value={retailer}>
+                      {retailer}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label class="library__control">
+                <span>Tag</span>
+                <select
+                  value={tagFilter}
+                  onChange={(event) => {
+                    setTagFilter(event.currentTarget.value);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  <option value="">All tags</option>
+                  {sortedTags.map((tag) => (
+                    <option key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  class="capture__secondary library__clear-filters"
+                  onClick={() => {
+                    setSearch('');
+                    setRetailerFilter('');
+                    setTagFilter('');
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  Clear filters
+                </button>
+              ) : null}
+            </div>
+          </div>
 
-          <p class="muted dashboard__next">
-            Next milestones: v0.0.2 technical feasibility prototypes, then v0.1.0 local
-            data engine.
-          </p>
-        </section>
-      </main>
+          {selectedIds.size > 0 ? (
+            <div class="bulk-bar" role="region" aria-label="Bulk actions">
+              <span class="bulk-bar__count">{selectedIds.size} selected</span>
+              {collection === 'trash' ? (
+                <>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy}
+                    onClick={() => void runBulkAction('restore')}
+                  >
+                    Restore
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__danger"
+                    disabled={busy}
+                    onClick={() => void runBulkAction('delete')}
+                  >
+                    Delete permanently
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy}
+                    onClick={() => void runBulkAction('favourite')}
+                  >
+                    Favourite
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy}
+                    onClick={() => void runBulkAction('archive')}
+                  >
+                    Archive
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy}
+                    onClick={() => void runBulkAction('trash')}
+                  >
+                    Move to trash
+                  </button>
+                  <select
+                    aria-label="Folder for selected products"
+                    value={bulkFolderId}
+                    onChange={(event) => setBulkFolderId(event.currentTarget.value)}
+                  >
+                    <option value="">Choose folder…</option>
+                    {folderOptions.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={busy || !bulkFolderId}
+                    onClick={() => void runBulkAction('addFolder')}
+                  >
+                    Add to folder
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                class="capture__secondary"
+                disabled={busy}
+                onClick={() => setSelectedIds(new Set(filteredProducts.map((p) => p.id)))}
+              >
+                Select all shown ({filteredProducts.length})
+              </button>
+              <button
+                type="button"
+                class="capture__link-button"
+                disabled={busy}
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear selection
+              </button>
+            </div>
+          ) : null}
 
-      <footer class="dashboard__footer muted">
-        Custodarium by Attalos — Preserve what you discover.
+          {actionError ? (
+            <p class="detail-notice detail-notice--error" role="alert">
+              {actionError}
+            </p>
+          ) : null}
+
+          <ProductViews
+            db={database}
+            products={filteredProducts}
+            viewMode={viewMode}
+            selectedIds={selectedIds}
+            onToggleSelect={(productId) => void toggleSelect(productId)}
+            onOpen={(productId) => setOpenProductId(productId)}
+            primaryAssetByProduct={primaryAssetByProduct}
+            tagsByProduct={tagsByProduct}
+            emptyMessage={emptyMessage}
+            hasAnyProducts={data.products.length > 0}
+          />
+        </main>
+      </div>
+
+      <footer class="library__footer muted">
+        <span>Local-first library · data stays in this browser profile</span>
+        <span>
+          {storage.usage !== null
+            ? `Local storage: ${(storage.usage / (1024 * 1024)).toFixed(1)} MB used`
+            : 'Local storage information unavailable'}
+        </span>
       </footer>
+
+      {folderModal ? (
+        <div
+          class="modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setFolderModal(null);
+          }}
+        >
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="folder-modal-title"
+          >
+            <form class="modal__form" onSubmit={(event) => void submitFolderModal(event)}>
+              <h2 id="folder-modal-title">
+                {folderModal.mode === 'create' ? 'New folder' : 'Rename folder'}
+              </h2>
+              <label class="capture__field">
+                <span>Folder name</span>
+                <input
+                  value={folderModal.name}
+                  maxLength={120}
+                  onInput={(event) =>
+                    setFolderModal({ ...folderModal, name: event.currentTarget.value })
+                  }
+                />
+              </label>
+              {folderModal.mode === 'create' ? (
+                <label class="capture__field">
+                  <span>Parent folder</span>
+                  <select
+                    value={folderModal.parentId}
+                    onChange={(event) =>
+                      setFolderModal({ ...folderModal, parentId: event.currentTarget.value })
+                    }
+                  >
+                    <option value="">None (top level)</option>
+                    {folderOptions.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {folderModalError ? (
+                <p class="detail-notice detail-notice--error" role="alert">
+                  {folderModalError}
+                </p>
+              ) : null}
+              <div class="modal__actions">
+                <button type="submit" class="capture__primary" disabled={busy}>
+                  {folderModal.mode === 'create' ? 'Create folder' : 'Save name'}
+                </button>
+                <button
+                  type="button"
+                  class="capture__secondary"
+                  onClick={() => setFolderModal(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {openProduct ? (
+        <ProductDetail
+          db={database}
+          product={openProduct}
+          data={data}
+          onClose={() => setOpenProductId(null)}
+          onChanged={refresh}
+          onOpenProduct={(productId) => setOpenProductId(productId)}
+        />
+      ) : null}
     </div>
   );
 }
