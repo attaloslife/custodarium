@@ -7,7 +7,7 @@
 
 - Dedicated full-tab dashboard (`dashboard.html`) reading/writing only local IndexedDB (`src/entrypoints/dashboard/`, helpers in `src/dashboard/`).
 - **Sidebar:** collapsible nested folder tree, counts, system collections (All products, Favourites, Unsorted, Archive, Trash), resizable sidebar with pointer/keyboard separator, create/rename/delete folders (deleting moves children up and keeps products).
-- **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid**, **list** and **table** views with scroll windowing and Blob-backed primary image display.
+- **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid** and **table** views with scroll windowing and Blob-backed primary image display. (The list view was removed at the project owner's request; see decision log.)
 - **Multi-select and bulk actions:** favourite, archive, move to trash, add to folder, restore and permanent delete (confirmation required); select all shown/clear selection.
 - **Product detail dialog:** Overview (edit core fields, favourite/archive/trash/restore/permanent delete, folder membership, tag add/create/remove, captured metadata/completeness), Specifications (add/delete), Gallery (Blob preview, set primary, remove with reference-safe cleanup), Documents (local download/remove), Notes, Linked (open/unlink/link independent records) and Snapshot placeholder.
 - **Safe rich-text notes:** toolbar formatting plus HTML allowlist sanitisation (`src/dashboard/sanitize.ts`) that strips scripts/styles/iframes/media/forms, all attributes/event handlers, and only permits `http(s)`, `mailto` and `tel` links with `noopener noreferrer`; paste is inserted as plain text; saved preview renders only sanitised HTML.
@@ -23,8 +23,9 @@
 - `node scripts/dashboard/e2e-brave.mjs` — headless Brave production build with seeded IndexedDB records; all assertions passed:
   - Initial grid showed 3 active products with expected sidebar counts and a real Blob image loaded (1×1 PNG data).
   - Search for note text (`dimmable`) narrowed to 1 product; clearing restored 3.
-  - Tools folder filtered to its 1 assigned product; Grid/List/Table toggles rendered 3 rows/items.
+  - Tools folder filtered to its 1 assigned product; Grid and Table toggles rendered 3 cards/rows and no List toggle remains.
   - Bulk **Favourite** on Multimeter updated the Favourites collection to 2 products.
+  - Moving items out of **Unsorted** verified through all three paths: product-detail folder checkbox, bulk **Add to folder**, and drag-and-drop from a product card onto the Tools folder; Unsorted counts/listing updated immediately after each move.
   - Created folder `Garden` through the modal.
   - Product detail opened with tabs; edited name saved and updated the dialog title.
   - Gallery image loaded from stored Blob; Documents tab listed `manual.pdf`; Linked tab showed linked `Workshop Lamp`.

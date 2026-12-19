@@ -101,7 +101,7 @@ Retailer access will be read-only and use the user's existing authorised browser
 
 ### Personal library and organisation
 
-The main library will open in a dedicated browser tab, with grid, list and table views, a hierarchical folder sidebar and searchable product details.
+The main library will open in a dedicated browser tab, with grid and table views, a hierarchical folder sidebar and searchable product details.
 
 Users will be able to create their own folder structure, place products in multiple folders without duplicating their data, assign tags and favourites, maintain rich-text notes, filter and sort records, and move unwanted products to Trash before permanent deletion.
 

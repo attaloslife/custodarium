@@ -23,3 +23,7 @@ Changes to approved scope require a new documented decision and acceptance-test 
 - Implemented the Amazon adapter for the 14 approved marketplace domains with synthetic-fixture tests only; **no live compatibility claim** until regional/authenticated pages are manually verified. Uses the existing `activeTab` + `scripting` capture permissions and optional media-origin requests; no new permissions or host access added.
 - Selected-variation identity records the base ASIN (`retailerProductId`, `identifiers.asin`), selected variant ASIN when exposed (`retailerVariantId`, `identifiers.variantAsin`) and visible selected variation attributes. Extracted specifications are saved into the existing `specifications` store.
 - List discovery foundation for wishlist/cart/Saved for Later is read-only and returns visible items only; no automatic pagination, clicks, account changes or CAPTCHA/auth bypass. Bulk import workflow remains v0.5.0.
+
+## 2026-12-19 — dashboard view simplification and folder move UX
+- Removed the dashboard **list view** at the project owner's request; the library offers **grid** and **table** views. UX/FUNCTIONAL_REQUIREMENTS/README/roadmap wording updated accordingly.
+- Added drag-and-drop from product cards/table rows onto sidebar folder rows to add the product to that folder; verified that moving an item out of **Unsorted** works via detail folder checkboxes, bulk Add to folder and drag-and-drop, with collection counts updating immediately.

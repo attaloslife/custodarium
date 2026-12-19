@@ -4,7 +4,7 @@ import { computeVirtualWindow } from '../../dashboard/virtual';
 import { AssetBlobImage } from './AssetBlobImage';
 import { formatDate, formatPrice } from './utils';
 
-export type ViewMode = 'grid' | 'list' | 'table';
+export type ViewMode = 'grid' | 'table';
 
 interface ProductViewsProps {
   db: CustodariumDatabase;
@@ -22,7 +22,6 @@ interface ProductViewsProps {
 const GRID_MIN_CARD_WIDTH = 238;
 const GRID_GAP = 14;
 const GRID_ROW_HEIGHT = 314;
-const LIST_ROW_HEIGHT = 92;
 const TABLE_ROW_HEIGHT = 46;
 
 function useElementSize<T extends HTMLElement>() {
@@ -64,8 +63,7 @@ export function ProductViews({
     viewMode === 'grid'
       ? Math.max(1, Math.floor((size.width + GRID_GAP) / (GRID_MIN_CARD_WIDTH + GRID_GAP)))
       : 1;
-  const rowHeight =
-    viewMode === 'grid' ? GRID_ROW_HEIGHT : viewMode === 'list' ? LIST_ROW_HEIGHT : TABLE_ROW_HEIGHT;
+  const rowHeight = viewMode === 'grid' ? GRID_ROW_HEIGHT : TABLE_ROW_HEIGHT;
 
   const windowed = useMemo(
     () =>
@@ -128,6 +126,14 @@ export function ProductViews({
                   <article
                     key={product.id}
                     class={`product-card ${selected ? 'is-selected' : ''}`}
+                    draggable
+                    onDragStart={(event) => {
+                      event.dataTransfer?.setData(
+                        'application/x-custodarium-product',
+                        product.id,
+                      );
+                      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+                    }}
                   >
                     <label class="product-card__select">
                       <input
@@ -185,55 +191,19 @@ export function ProductViews({
                   </article>
                 );
               }
-              if (viewMode === 'list') {
-                return (
-                  <article
-                    key={product.id}
-                    class={`product-row ${selected ? 'is-selected' : ''}`}
-                  >
-                    <label class="product-row__select">
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        aria-label={`Select ${product.name}`}
-                        onChange={() => onToggleSelect(product.id)}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      class="product-row__button"
-                      onClick={() => onOpen(product.id)}
-                      aria-label={`Open details for ${product.name}`}
-                    >
-                      <div class="product-row__thumb">
-                        <AssetBlobImage
-                          db={db}
-                          assetId={primaryAssetId}
-                          alt=""
-                          class="product-row__image"
-                        />
-                      </div>
-                      <div class="product-row__info">
-                        <span class="product-row__name">{product.name}</span>
-                        <span class="product-row__meta muted">
-                          {product.retailer} · {formatPrice(product)}
-                          {product.favourite ? ' · ★' : ''}
-                          {product.archived ? ' · Archived' : ''}
-                          {product.status === 'trashed' ? ' · Trash' : ''}
-                        </span>
-                      </div>
-                      <span class="product-row__date muted">
-                        {formatDate(product.capturedAt)}
-                      </span>
-                    </button>
-                  </article>
-                );
-              }
               return (
                 <div
                   key={product.id}
                   role="row"
                   class={`product-table__row ${selected ? 'is-selected' : ''}`}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer?.setData(
+                      'application/x-custodarium-product',
+                      product.id,
+                    );
+                    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+                  }}
                 >
                   <span role="cell">
                     <input

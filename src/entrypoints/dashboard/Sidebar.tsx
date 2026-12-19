@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { FolderRecord } from '../../database';
 import type { CollectionCounts, CollectionKey, SystemCollection } from '../../dashboard/filters';
 import { buildFolderTree, type FolderTreeNode } from '../../dashboard/filters';
@@ -12,6 +13,7 @@ interface SidebarProps {
   onNewFolder: (parentId: string | null) => void;
   onRenameFolder: (folder: FolderRecord) => void;
   onDeleteFolder: (folder: FolderRecord) => void;
+  onDropProductOnFolder: (productId: string, folderId: string) => void;
   width: number;
   onWidthChange: (width: number) => void;
 }
@@ -37,9 +39,11 @@ export function Sidebar({
   onNewFolder,
   onRenameFolder,
   onDeleteFolder,
+  onDropProductOnFolder,
   width,
   onWidthChange,
 }: SidebarProps) {
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
   const tree = buildFolderTree(folders);
   const selectedFolderId = collection.startsWith('folder:')
     ? collection.slice('folder:'.length)
@@ -81,8 +85,32 @@ export function Sidebar({
     return (
       <li key={folder.id}>
         <div
-          class={`sidebar__folder-row ${active ? 'is-active' : ''}`}
+          class={`sidebar__folder-row ${active ? 'is-active' : ''} ${
+            dragOverFolderId === folder.id ? 'is-drop-target' : ''
+          }`}
           style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
+          onDragOver={(event) => {
+            if (!event.dataTransfer?.types.includes('application/x-custodarium-product')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            if (dragOverFolderId !== folder.id) setDragOverFolderId(folder.id);
+          }}
+          onDragLeave={(event) => {
+            if (
+              event.relatedTarget instanceof Node &&
+              event.currentTarget.contains(event.relatedTarget)
+            ) {
+              return;
+            }
+            if (dragOverFolderId === folder.id) setDragOverFolderId(null);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragOverFolderId(null);
+            const productId =
+              event.dataTransfer?.getData('application/x-custodarium-product') || '';
+            if (productId) onDropProductOnFolder(productId, folder.id);
+          }}
         >
           {hasChildren ? (
             <button

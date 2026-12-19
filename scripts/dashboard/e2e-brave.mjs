@@ -1,8 +1,8 @@
 /**
- * Headless Brave smoke test for the v0.3.0 library dashboard.
+ * Headless Brave smoke test for the library dashboard.
  * Seeds local IndexedDB records through the page, then exercises search, folders,
- * grid/list/table views, bulk actions, product detail tabs, sanitised notes, tags,
- * linked products and trash/restore.
+ * grid/table views, bulk actions, product detail tabs, sanitised notes, tags,
+ * linked products, trash/restore and moving items out of Unsorted.
  *
  * Requires Brave; run after: npm run build:brave
  *   node scripts/dashboard/e2e-brave.mjs
@@ -232,9 +232,10 @@ async function main() {
       cdp,
       `({ rows: document.querySelectorAll('.product-table__row').length, header: document.querySelector('.product-table__header')?.textContent })`,
     );
-    await clickButtonContaining(cdp, 'List');
-    await waitFor(cdp, `document.querySelectorAll('.product-row').length === 3`, 'list rows');
-    results.listView = await evaluateJson(cdp, `document.querySelectorAll('.product-row').length`);
+    results.viewToggleLabels = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.view-toggle__button')).map((button) => button.textContent.trim())`,
+    );
     await clickButtonContaining(cdp, 'Grid');
     await waitFor(cdp, `document.querySelectorAll('.product-card').length === 3`, 'grid cards');
 
@@ -392,6 +393,176 @@ async function main() {
       cdp,
       `Object.fromEntries(Array.from(document.querySelectorAll('.sidebar__item')).map((el) => [el.querySelector('.sidebar__label')?.textContent, el.querySelector('.sidebar__count')?.textContent]))`,
     );
+
+    // Moving products out of Unsorted via detail checkbox and via bulk Add to folder.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'Unsorted'`, 'Unsorted view');
+    await waitFor(cdp, `document.querySelectorAll('.product-card').length === 2`, 'two unsorted products');
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Multimeter'));
+        card.querySelector('.product-card__button').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'unsorted detail open');
+    await sleep(250);
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
+        if (!label) throw new Error('Tools folder checkbox not found');
+        label.querySelector('input[type="checkbox"]').click();
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
+        return Boolean(label && label.querySelector('input[type="checkbox"]')?.checked);
+      })()`,
+      'folder checkbox checked',
+    );
+    results.unsortedAfterDetailMove = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const memberships = await new Promise((resolve, reject) => {
+          const tx = db.transaction('product_folders', 'readonly');
+          const req = tx.objectStore('product_folders').getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return memberships;
+      })()`,
+    );
+    await clickButtonContaining(cdp, 'Close');
+    await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed after folder move');
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__count')?.textContent.includes('1 product') && !Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Multimeter')`,
+      'Multimeter removed from Unsorted',
+    );
+    results.unsortedAfterDetailMoveNames = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent)`,
+    );
+
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.product-card input[type="checkbox"]').click()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'unsorted bulk bar');
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const select = document.querySelector('.bulk-bar select');
+        if (!select) throw new Error('Bulk folder select missing');
+        const option = Array.from(select.options).find((entry) => entry.textContent.trim() === 'Tools');
+        if (!option) throw new Error('Tools option missing');
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        setter.call(select, option.value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`,
+    );
+    await sleep(150);
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.bulk-bar button')).find((entry) => entry.textContent.trim() === 'Add to folder');
+        if (!button || button.disabled) throw new Error('Bulk Add to folder button unavailable');
+        button.click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Unsorted empty after bulk move');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools')).click()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'Tools'`, 'Tools folder after moves');
+    results.toolsAfterMoves = await evaluateJson(
+      cdp,
+      `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort(), unsortedCount: Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted'))?.querySelector('.sidebar__count')?.textContent })`,
+    );
+
+    // Remove Old Clamp from Tools, then drag it back onto Tools from Unsorted.
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Old Clamp'));
+        card.querySelector('.product-card__button').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'Old Clamp detail open');
+    await sleep(250);
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
+        label.querySelector('input[type="checkbox"]').click();
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((el) => el.textContent.trim() === 'Tools');
+        return Boolean(label && !label.querySelector('input[type="checkbox"]')?.checked);
+      })()`,
+      'Tools checkbox unchecked',
+    );
+    await clickButtonContaining(cdp, 'Close');
+    await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed before drag');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Unsorted' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Old Clamp'))`,
+      'Old Clamp back in Unsorted',
+    );
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Old Clamp'));
+        const folderRow = Array.from(document.querySelectorAll('.sidebar__folder-row')).find((el) => el.textContent.includes('Tools'));
+        if (!card || !folderRow) throw new Error('Drag source or folder target missing');
+        const dataTransfer = new DataTransfer();
+        card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }));
+        folderRow.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+        folderRow.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `document.body.innerText.includes('No products match this view.') && Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted'))?.querySelector('.sidebar__count')?.textContent === '0'`,
+      'drag move removed Old Clamp from Unsorted',
+    );
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools')).click()`,
+    );
+    await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'Tools'`, 'Tools after drag move');
+    results.toolsAfterDrag = await evaluateJson(
+      cdp,
+      `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort() })`,
+    );
+
     results.consoleErrors = errors;
     // The notes sanitisation test intentionally injects hostile markup into the editor;
     // Chrome logs its CSP blocking of the inline handler and missing image before save.
@@ -408,7 +579,11 @@ async function main() {
       searchNotes: results.search.count.includes('1 product') && results.search.names[0] === 'Cordless Drill',
       folderView: results.folderView.count.includes('1 product') && results.folderView.names[0] === 'Cordless Drill',
       tableView: results.tableView.rows === 3 && results.tableView.header.includes('Retailer'),
-      listView: results.listView === 3,
+      viewToggleHasNoList:
+        results.viewToggleLabels.length === 2 &&
+        results.viewToggleLabels.includes('Grid') &&
+        results.viewToggleLabels.includes('Table') &&
+        !results.viewToggleLabels.includes('List'),
       bulkFavourite: results.favouritesAfterBulk.names.length === 2 && results.favouritesAfterBulk.names.includes('Multimeter'),
       folderCreated: results.folderCreated.hasGarden,
       detailTabs:
@@ -427,6 +602,19 @@ async function main() {
         results.notes.xss === null,
       tags: results.tags.includes('testing') && results.tags.includes('woodworking'),
       restored: results.finalCounts['All products'] === '4' && results.finalCounts['Trash'] === '0',
+      detailFolderMove:
+        results.unsortedAfterDetailMoveNames.length === 1 &&
+        results.unsortedAfterDetailMoveNames[0] === 'Old Clamp' &&
+        results.unsortedAfterDetailMove.some(
+          (entry) => entry.productId === 'p3' && entry.folderId === 'f1',
+        ),
+      bulkFolderMove:
+        results.toolsAfterMoves.count.includes('3 products') &&
+        results.toolsAfterMoves.names.join(',') === 'Cordless Drill Pro,Multimeter,Old Clamp' &&
+        results.toolsAfterMoves.unsortedCount === '0',
+      dragDropFolderMove:
+        results.toolsAfterDrag.count.includes('3 products') &&
+        results.toolsAfterDrag.names.join(',') === 'Cordless Drill Pro,Multimeter,Old Clamp',
       noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
     };
 

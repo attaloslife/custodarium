@@ -11,7 +11,7 @@ An independent, offline-capable universal product preservation library for shops
 | 01 Feasibility | 0.0.2 | Validate Blob/IndexedDB quota, ZIP64 incremental GB archives, authenticated collection access, permissions, idle resources |
 | 02 Database | 0.1.0 | 14 versioned stores, migrations, CRUD, reference-safe assets, indexing |
 | 03 Capture | 0.2.0 | Universal structured/DOM and manual capture, variants, images and docs |
-| 04 Dashboard | 0.3.0 | Offline grid/list/table, nested folders, notes, tags, search, trash |
+| 04 Dashboard | 0.3.0 | Offline grid/table, nested folders, notes, tags, search, trash |
 | 05 Amazon | 0.4.0 | Product, regional marketplace and list discovery adapter |
 | 06 Bulk import | 0.5.0 | Preview, persistent queue, progress/pause/resume/cancel, failure report |
 | 07 AliExpress/eBay | 0.6.0 | Dedicated tested adapters and list import |

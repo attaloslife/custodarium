@@ -135,7 +135,7 @@ export function App() {
   const [sort, setSort] = useState<SortKey>('newest');
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     const stored = localStorage.getItem('custodarium.dashboard.view');
-    return stored === 'grid' || stored === 'list' || stored === 'table' ? stored : 'grid';
+    return stored === 'grid' || stored === 'table' ? stored : 'grid';
   });
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const stored = Number(localStorage.getItem('custodarium.dashboard.sidebarWidth'));
@@ -343,6 +343,26 @@ export function App() {
     }
   }
 
+  async function handleDropProductOnFolder(
+    productId: string,
+    folderId: string,
+  ): Promise<void> {
+    if (!database || busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      const exists = await database.product_folders.get([productId, folderId]);
+      if (!exists) await addProductToFolder(database, productId, folderId);
+      await refresh();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not move product to folder.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleDeleteFolder(folder: FolderRecord): Promise<void> {
     if (!database) return;
     if (
@@ -463,7 +483,7 @@ export function App() {
             </select>
           </label>
           <div class="view-toggle" role="group" aria-label="View mode">
-            {(['grid', 'list', 'table'] as ViewMode[]).map((mode) => (
+            {(['grid', 'table'] as ViewMode[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -471,7 +491,7 @@ export function App() {
                 aria-pressed={viewMode === mode}
                 onClick={() => setViewMode(mode)}
               >
-                {mode === 'grid' ? 'Grid' : mode === 'list' ? 'List' : 'Table'}
+                {mode === 'grid' ? 'Grid' : 'Table'}
               </button>
             ))}
           </div>
@@ -512,6 +532,9 @@ export function App() {
             setFolderModal({ mode: 'rename', folderId: folder.id, name: folder.name, parentId: '' });
           }}
           onDeleteFolder={(folder) => void handleDeleteFolder(folder)}
+          onDropProductOnFolder={(productId, folderId) =>
+            void handleDropProductOnFolder(productId, folderId)
+          }
           width={sidebarWidth}
           onWidthChange={setSidebarWidth}
         />

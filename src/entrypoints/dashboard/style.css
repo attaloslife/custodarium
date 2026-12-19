@@ -240,6 +240,12 @@ body {
   box-shadow: inset 3px 0 0 var(--brand-turquoise);
 }
 
+.sidebar__folder-row.is-drop-target {
+  outline: 2px dashed var(--brand-turquoise);
+  outline-offset: -2px;
+  background: var(--surface);
+}
+
 .sidebar__folder-row.is-active .sidebar__item.is-active {
   box-shadow: none;
 }
@@ -491,10 +497,10 @@ button:disabled {
   border-radius: 12px;
   background: var(--surface-muted);
   overflow: hidden;
+  cursor: grab;
 }
 
 .product-card.is-selected,
-.product-row.is-selected,
 .product-table__row.is-selected {
   outline: 2px solid var(--brand-turquoise);
   outline-offset: -2px;
@@ -627,91 +633,6 @@ button:disabled {
   border: 1px solid var(--border);
 }
 
-.product-row {
-  height: 78px;
-  margin-bottom: 14px;
-  display: flex;
-  align-items: stretch;
-  gap: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-muted);
-  overflow: hidden;
-}
-
-.product-row__select {
-  display: flex;
-  align-items: center;
-  padding: 0 0.6rem;
-}
-
-.product-row__select input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--brand-turquoise);
-}
-
-.product-row__button {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.45rem 0.65rem 0.45rem 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-
-.product-row__button:hover {
-  background: transparent;
-}
-
-.product-row__thumb {
-  width: 78px;
-  height: 60px;
-  flex: none;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.product-row__image {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.product-row__info {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 0.2rem;
-}
-
-.product-row__name {
-  font-weight: 700;
-  font-size: 0.9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.product-row__meta,
-.product-row__date {
-  font-size: 0.78rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.product-row__date {
-  flex: none;
-  padding-right: 0.75rem;
-}
-
 .product-table__header,
 .product-table__row {
   display: grid;
@@ -736,6 +657,7 @@ button:disabled {
 .product-table__row {
   height: 46px;
   border-bottom: 1px solid var(--border);
+  cursor: grab;
 }
 
 .product-table__row span {

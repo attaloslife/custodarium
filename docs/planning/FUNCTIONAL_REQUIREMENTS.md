@@ -15,7 +15,7 @@ Edit/archive, rich-text notes (bold/italic/underline/strike/headings/lists/links
 ## FR-07 Offline discovery
 Global/folder search name/description/specs/notes/tags/model, combined filters (retailer/brand/price/currency/date/status/completeness), sorts, saved filter presets where practical; no implicit currency conversion.
 ## FR-08 Dashboard
-Dedicated tab, folder sidebar, default grid plus list/table, multi-select, full product detail tabs, compare, keyboard/context operations, resizable cards/columns, light/dark/system, settings/backup/storage. No new-tab page replacement or always-on sidebar.
+Dedicated tab, folder sidebar, default grid plus table view, multi-select, full product detail tabs, compare, keyboard/context operations, resizable cards/columns, light/dark/system, settings/backup/storage. No new-tab page replacement or always-on sidebar.
 ## FR-09 Portability
 Full/folder/selected records `.custodarium` with local original images/docs, notes, tags, folders, product links and settings for full backup; merge/replace/import into folder, conflict resolution, checksums, cross-browser/OS and open readable JSON/ZIP format. CSV/JSON simple exports supplementary.
 ## FR-10 Offline/storage

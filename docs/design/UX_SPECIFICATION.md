@@ -1,7 +1,7 @@
 # UX Specification — approved baseline
 **Popup:** Quick Save, Advanced Save, already-archived/diff notice, shopping-list import, actionable failures; no heavy app loading.
 **Advanced Save:** editable product preview, selected variation, destination folder, **1 primary image default + user selection for maximum 2 extra**, separate document selector, duplicate/completeness indicators.
-**Library dashboard:** dedicated tab (not browser new-tab replacement), collapsible/resizable nested folders, default grid, list/table toggle, search/filters/sort, multi-select, favorites/unsorted/archive/trash, import/export/settings, local storage.
+**Library dashboard:** dedicated tab (not browser new-tab replacement), collapsible/resizable nested folders, default grid, table view toggle, search/filters/sort, multi-select, favorites/unsorted/archive/trash, import/export/settings, local storage.
 **Product detail:** Overview, Specifications, Gallery, Documents, Notes (safe rich text), Linked, optional Snapshot; original source and captured timestamp.
 **Bulk wizard:** Discover → Select → Destination/dedup → Queue progress/pause/cancel/resume → Report/retry. Import is always read-only to retailer collections.
 **Compare:** side-by-side offline archived products/linked stores, difference highlights, original-currency price/shipping, transparently sourced aggregate rating.
