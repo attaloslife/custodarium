@@ -65,6 +65,7 @@ export function sanitizeCandidate(value: unknown): ExtractedCandidate {
     sources: recordValue(record.sources, 40, 40, 40),
     images: [],
     documents: [],
+    specifications: [],
   };
 
   if (Array.isArray(record.images)) {
@@ -90,6 +91,22 @@ export function sanitizeCandidate(value: unknown): ExtractedCandidate {
         url,
         label: stringValue(document.label, 300),
         source: stringValue(document.source, 40) || 'manual',
+      });
+    }
+  }
+  if (Array.isArray(record.specifications)) {
+    for (const entry of record.specifications.slice(0, 100)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const spec = entry as Record<string, unknown>;
+      const name = stringValue(spec.name, 200);
+      const value = stringValue(spec.value, 1000);
+      if (!name || !value) continue;
+      const unit = stringValue(spec.unit, 80);
+      candidate.specifications.push({
+        section: stringValue(spec.section, 120) || 'Specifications',
+        name,
+        value,
+        ...(unit ? { unit } : {}),
       });
     }
   }

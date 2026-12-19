@@ -1,0 +1,35 @@
+# Amazon adapter results — v0.4.0
+
+**Date:** 2026-12-19
+**Status:** adapter implementation and synthetic-fixture tests passed; **live Amazon verification across regional marketplaces is pending** (requires user testing in a normal browser session).
+
+## Implemented scope
+
+- **Regional domain detection** (`src/retailers/amazon/detect.ts`): the 14 approved Amazon marketplace domains (`.com`, `.de`, `.co.uk`, `.fr`, `.it`, `.es`, `.com.tr`, `.ca`, `.co.jp`, `.com.au`, `.nl`, `.pl`, `.com.be`, `.se`) with currency/language metadata, ASIN extraction from `/dp/`, `/gp/product/`, `/gp/aw/d/`, `/product/`, `/gp/offer-listing/` and `asin=` query parameters, page-type detection (`product`, `wishlist`, `cart`, `search`, `unknown`) and URL normalisation that removes tracking parameters while preserving `th`, `psc`, `smid` and `m` variant parameters.
+- **Product-page extraction** (`src/retailers/amazon/extract-page.ts`, self-contained for `activeTab` + `scripting.executeScript` after a toolbar click):
+  - Title (`#productTitle`), brand (`#bylineInfo` / details), description (product description or feature bullets).
+  - Base ASIN and selected-variation ASIN from URL/canonical, hidden `ASIN` inputs and selected swatch metadata; `identifiers` include `asin`, `variantAsin` and detail-table EAN/UPC/GTIN/ISBN values.
+  - Selected variation from `[id^="variation_"]` selection labels/swatches and dropdown selects (e.g. Colour/Size).
+  - Price parsing with locale-aware decimal/thousand separators and currency symbols/codes plus marketplace fallback; original-currency decimal strings.
+  - Rating value/5 scale and rating count from `#acrPopover`/`#acrCustomerReviewText`; availability, seller and clearly indicated free/fixed delivery shipping when exposed.
+  - Specifications from product overview/technical/detail tables and detail bullets (bounded to 100), stored with the captured product via the v0.1.0 specifications store.
+  - Original-quality image candidates prioritising `#landingImage`/`#imgBlkFront` high-resolution attributes (`data-old-hires`, zoom/dynamic metadata) before gallery thumbnails; video content excluded; bounded candidate limit.
+  - Datasheet/manual/drawing links collected separately as document candidates; videos excluded.
+- **List discovery foundation** (`src/retailers/amazon/discover-page.ts`): read-only in-page discovery for wishlist and cart pages, distinguishing Saved for Later items (`listType: 'saved-for-later'`), extracting ASIN/title/URL/image/price and an optional next-page link without clicking, mutating, auto-paginating or bypassing authentication/CAPTCHA. The bulk-import workflow UI/queue remains v0.5.0.
+- **Capture integration:** popup selects the Amazon adapter for Amazon product URLs and falls back to the universal extractor if the dedicated adapter cannot read a valid product page; extracted specifications are sanitised, previewed/editable-for-removal in Advanced Save and saved transactionally with the product.
+
+## Automated checks actually run
+
+- `npm run typecheck` — passed
+- `npm test` — **63 tests passed** (7 files)
+  - `tests/amazon.test.ts` (8 tests, synthetic JSDOM fixtures only): domain/currency whitelist, ASIN/page-type/URL normalisation, adapter selection, full product fixture extraction (selected variation, parent/variant ASIN, price/shipping, specs, rating, seller, images high-res, document, video exclusion), US/JP price/rating formats, missing optional fields left absent, wishlist discovery with next page, cart vs Saved for Later discovery, non-Amazon rejection.
+  - Capture tests cover specification sanitisation/save with product and existing regression suites (database, dashboard, notes sanitisation, extraction, capture).
+- `npm run build` / `npm run build:brave` — passed; popup bundle includes Amazon adapter and self-contained extraction functions.
+- Capture and dashboard Brave e2e scripts re-run after final build.
+
+## Not verified yet / limitations
+
+- **No live Amazon page verification was performed** (no private retailer pages, credentials or cookies used; only synthetic fixtures modelled on public page structure). Live selector/regional variation checks across the 14 domains, authenticated wishlist/cart pages, CAPTCHA/blocked-page handling and real image CDN origins require manual testing in a normal signed-in browser session.
+- Amazon list discovery is implemented as adapter foundation only; bulk import preview/queue/UI is v0.5.0.
+- Product `reviewCount` may remain absent where Amazon does not expose a separate review count distinct from ratings; no value is invented.
+- Dedicated Amazon image original-quality retrieval should be validated against live `data-old-hires`/dynamic-image formats before making compatibility claims in v1 documentation.

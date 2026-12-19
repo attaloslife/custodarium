@@ -20,6 +20,7 @@ import {
 } from '../../capture/save';
 import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
 import { getAppVersion, openDashboard } from '../../utils/extension';
+import { captureAdapterForUrl } from '../../retailers/registry';
 import { extractPageProduct } from '../../retailers/universal/extract-page';
 
 type PopupState =
@@ -84,15 +85,29 @@ export function App() {
         if (!tab?.id) {
           throw new Error('No active tab is available.');
         }
-        const injection = await browser.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: extractPageProduct,
-        });
-        const extracted = injection[0]?.result as ExtractedCandidate | undefined;
+        const adapter = captureAdapterForUrl(tab.url);
+        const runExtractor = async (func: () => ExtractedCandidate) => {
+          const injection = await browser.scripting.executeScript({
+            target: { tabId: tab!.id! },
+            func,
+          });
+          return injection[0]?.result as ExtractedCandidate | undefined;
+        };
+        const extracted = await runExtractor(adapter.extract);
         if (!extracted) {
           throw new Error('No product information could be read from this page.');
         }
-        const candidate = normalizeCandidate(extracted);
+        let candidate: ExtractedCandidate;
+        try {
+          candidate = normalizeCandidate(extracted);
+        } catch (adapterError) {
+          if (adapter.id === 'universal') throw adapterError;
+          // If a dedicated adapter cannot read a product page (layout change/not a product),
+          // fall back to the universal extractor without inventing fields.
+          const fallback = await runExtractor(extractPageProduct);
+          if (!fallback) throw adapterError;
+          candidate = normalizeCandidate(fallback);
+        }
         let duplicate: ProductRecord | undefined;
         try {
           const db = await getDatabase();
@@ -231,6 +246,9 @@ export function App() {
               : 'No image candidates detected'}
             {state.candidate.documents.length > 0
               ? ` · ${state.candidate.documents.length} document candidate${state.candidate.documents.length === 1 ? '' : 's'}`
+              : ''}
+            {state.candidate.specifications.length > 0
+              ? ` · ${state.candidate.specifications.length} specification${state.candidate.specifications.length === 1 ? '' : 's'}`
               : ''}
           </p>
 

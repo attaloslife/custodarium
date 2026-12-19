@@ -10,6 +10,13 @@ export interface ExtractedDocumentCandidate {
   source: string;
 }
 
+export interface ExtractedSpecification {
+  section: string;
+  name: string;
+  value: string;
+  unit?: string;
+}
+
 export interface ExtractedCandidate {
   sourceUrl: string;
   canonicalUrl: string;
@@ -38,6 +45,7 @@ export interface ExtractedCandidate {
   selectedVariation: Record<string, string>;
   images: ExtractedImageCandidate[];
   documents: ExtractedDocumentCandidate[];
+  specifications: ExtractedSpecification[];
   sources: Record<string, string>;
   language: string;
 }
@@ -85,6 +93,7 @@ export function createEmptyCandidate(pageUrl = '', pageTitle = ''): ExtractedCan
     selectedVariation: {},
     images: [],
     documents: [],
+    specifications: [],
     sources: {},
     language: '',
   };

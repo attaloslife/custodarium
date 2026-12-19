@@ -14,4 +14,6 @@
 - Added v0.3.0 offline library dashboard: virtualised grid/list/table views, nested collapsible/resizable folder sidebar, system collections, offline search/filter/sort, multi-select bulk actions, product detail tabs (overview editing, specifications, gallery, documents, safe rich-text notes, linked records, snapshot placeholder), tags/folders management and trash/restore/permanent delete.
 - Added dashboard helper tests and headless Brave dashboard smoke test `scripts/dashboard/e2e-brave.mjs`; 52 tests total; recorded results in `docs/testing/DASHBOARD_RESULTS.md`.
 - Improved universal image extraction to prioritise the displayed main product image (Amazon-style `#landingImage`/`data-old-hires`, zoom/dynamic image metadata and product-context scoring) over header/promo banners, and ignored unrelated player/font variation controls.
-- **No store release yet** (retailer adapters, bulk import, archive and later milestones are not implemented).
+- Added v0.4.0 Amazon adapter: 14 regional marketplace domains, ASIN/page-type detection and URL normalisation, selected variation/ASIN/price/rating/seller/shipping extraction, specifications extraction and persistence with capture, original-quality image prioritisation, document links, and read-only wishlist/cart/Saved-for-Later discovery foundation.
+- Added synthetic Amazon fixture tests and live-verification caveats in `docs/testing/AMAZON_RESULTS.md`; 63 tests total.
+- **No store release yet** (AliExpress/eBay adapters, bulk import UI, archive and later milestones are not implemented).

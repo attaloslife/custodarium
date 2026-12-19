@@ -291,7 +291,13 @@ export function App() {
             <strong>{saveState.result.product.name}</strong> was saved with{' '}
             {saveState.result.imageCount} image{saveState.result.imageCount === 1 ? '' : 's'} and{' '}
             {saveState.result.documentCount} document
-            {saveState.result.documentCount === 1 ? '' : 's'} (
+            {saveState.result.documentCount === 1 ? '' : 's'}
+            {saveState.result.specificationCount > 0
+              ? ` and ${saveState.result.specificationCount} specification${
+                  saveState.result.specificationCount === 1 ? '' : 's'
+                }`
+              : ''}{' '}
+            (
             {saveState.result.totalAssetBytes >= 1024
               ? `${(saveState.result.totalAssetBytes / 1024).toFixed(1)} KB`
               : `${saveState.result.totalAssetBytes} bytes`}{' '}
@@ -496,6 +502,43 @@ export function App() {
                   </div>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section class="capture__card" aria-labelledby="specs-heading">
+            <h2 id="specs-heading">Specifications ({draft.specifications.length})</h2>
+            <p class="muted capture__hint">
+              Extracted specifications are saved with the product. You can edit or delete them
+              later in the library dashboard.
+            </p>
+            {draft.specifications.length === 0 ? (
+              <p class="muted">No specifications detected.</p>
+            ) : (
+              <ul class="capture__spec-list">
+                {draft.specifications.map((spec, index) => (
+                  <li class="capture__spec-item" key={`${spec.name}-${index}`}>
+                    <span>
+                      <strong>{spec.name}</strong>: {spec.value}
+                      {spec.unit ? ` ${spec.unit}` : ''}
+                      <span class="muted"> ({spec.section})</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="capture__link-button"
+                      onClick={() =>
+                        setDraft((previous) => ({
+                          ...previous,
+                          specifications: previous.specifications.filter(
+                            (_, specIndex) => specIndex !== index,
+                          ),
+                        }))
+                      }
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
 

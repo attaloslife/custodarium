@@ -17,7 +17,7 @@ import {
   type AssetFetchFailure,
 } from './errors';
 import { fetchOriginalAsset, type FetchedAsset, type FetchAssetOptions } from './fetch-asset';
-import { candidateToProductInput } from './normalize';
+import { candidateToProductInput, normalizeCandidate } from './normalize';
 import type { ExtractedCandidate } from './types';
 
 export const MAX_DOCUMENTS_PER_CAPTURE = 20;
@@ -39,6 +39,7 @@ export interface SavedCaptureResult {
   product: ProductRecord;
   imageCount: number;
   documentCount: number;
+  specificationCount: number;
   totalAssetBytes: number;
   deduplicatedAssetCount: number;
 }
@@ -273,6 +274,7 @@ export async function saveCapturedProduct(
     });
   }
 
+  const normalizedCandidate = normalizeCandidate(rawCandidate);
   const productInput = candidateToProductInput(
     rawCandidate,
     selection.imageUrls.length,
@@ -282,7 +284,7 @@ export async function saveCapturedProduct(
   try {
     return await db.transaction(
       'rw',
-      [db.products, db.assets, db.product_assets],
+      [db.products, db.assets, db.product_assets, db.specifications],
       async () => {
         const duplicate = await findDuplicate(db, rawCandidate);
         if (duplicate) throw new DuplicateProductError(duplicate);
@@ -294,6 +296,20 @@ export async function saveCapturedProduct(
         let imageCount = 0;
         let documentCount = 0;
         let totalAssetBytes = 0;
+        let specificationCount = 0;
+
+        for (const spec of normalizedCandidate.specifications.slice(0, 100)) {
+          await db.specifications.add({
+            id: createId(),
+            productId: product.id,
+            section: spec.section,
+            name: spec.name,
+            value: spec.value,
+            unit: spec.unit,
+            displayOrder: specificationCount,
+          });
+          specificationCount += 1;
+        }
 
         for (const media of prepared) {
           let asset = await db.assets.where('sha256').equals(media.sha256).first();
@@ -359,7 +375,14 @@ export async function saveCapturedProduct(
           throw new CaptureValidationError('Selected image capture mismatch.');
         }
 
-        return { product, imageCount, documentCount, totalAssetBytes, deduplicatedAssetCount };
+        return {
+          product,
+          imageCount,
+          documentCount,
+          specificationCount,
+          totalAssetBytes,
+          deduplicatedAssetCount,
+        };
       },
     );
   } catch (error) {

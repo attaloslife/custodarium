@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — v0.0.1 foundation, v0.0.2 feasibility, v0.1.0 database engine, v0.2.0 universal/manual capture and v0.3.0 offline library dashboard (unreleased) |
+| Development status | Pre-alpha — up to v0.4.0 Amazon adapter with universal/manual capture, offline dashboard and database engine (unreleased; live Amazon verification pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.3.0 build can capture products from universal product pages or manually, download selected original images/documents, store them locally in IndexedDB and browse/organise them offline in the library dashboard (folders, search, tags, notes, trash, grid/list/table views). Retailer-specific adapters, bulk import, archive export/import, comparison and revisit updates described below represent the approved product design and are not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.4.0 build adds an Amazon product adapter (14 approved marketplace domains, fixture-tested; live regional verification pending) alongside universal/manual capture, local original image/document storage and the offline library dashboard. AliExpress/eBay adapters, bulk import UI, archive export/import, comparison and revisit updates described below represent the approved product design and are not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -320,6 +320,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Feasibility results](docs/testing/FEASIBILITY_RESULTS.md) | v0.0.2 prototype measurements and findings |
 | [Capture results](docs/testing/CAPTURE_RESULTS.md) | v0.2.0 capture checks and limitations |
 | [Dashboard results](docs/testing/DASHBOARD_RESULTS.md) | v0.3.0 dashboard checks and limitations |
+| [Amazon results](docs/testing/AMAZON_RESULTS.md) | v0.4.0 Amazon adapter checks and limitations |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |

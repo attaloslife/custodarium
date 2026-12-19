@@ -64,6 +64,7 @@ export function extractPageProduct(): ExtractedCandidate {
     selectedVariation: {},
     images: [],
     documents: [],
+    specifications: [],
     sources: {},
     language: '',
   };
@@ -120,7 +121,7 @@ export function extractPageProduct(): ExtractedCandidate {
   };
 
   const assignField = (
-    key: Exclude<keyof ExtractedCandidate, 'images' | 'documents' | 'sources' | 'identifiers' | 'selectedVariation'>,
+    key: Exclude<keyof ExtractedCandidate, 'images' | 'documents' | 'specifications' | 'sources' | 'identifiers' | 'selectedVariation'>,
     value: unknown,
     source: string,
     maxLength = MAX_TEXT_LENGTH,

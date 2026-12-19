@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CustodariumDatabase,
   listProductAssets,
+  listSpecifications,
   openDatabase,
   type ProductRecord,
 } from '../src/database';
@@ -524,6 +525,56 @@ describe('capture selection and saving', () => {
     expect(await db.products.count()).toBe(0);
     expect(await db.assets.count()).toBe(0);
     expect(await db.product_assets.count()).toBe(0);
+  });
+
+  it('sanitises and saves extracted specifications with the product', async () => {
+    const normalized = normalizeCandidate(
+      sampleCandidate({
+        specifications: [
+          { section: '  Technical  ', name: ' Weight ', value: ' 141 ', unit: ' g ' },
+          { section: '', name: 'Battery Life', value: '70 Days' },
+          { section: 'Technical', name: '   ', value: 'ignored' },
+        ],
+      }),
+    );
+    expect(normalized.specifications).toEqual([
+      { section: 'Technical', name: 'Weight', value: '141', unit: 'g' },
+      { section: 'Specifications', name: 'Battery Life', value: '70 Days', unit: undefined },
+    ]);
+
+    const db = await freshDatabase();
+    const result = await saveCapturedProduct(
+      db,
+      sampleCandidate({
+        specifications: [
+          { section: 'Technical details', name: 'Weight', value: '141 g' },
+          { section: 'Additional details', name: 'ASIN', value: 'B0PARENT01' },
+        ],
+      }),
+      {
+        selectedImageUrls: [],
+        selectedDocumentUrls: [],
+        fetchAsset: fakeFetchAsset(),
+      },
+    );
+    expect(result.specificationCount).toBe(2);
+    const stored = await listSpecifications(db, result.product.id);
+    expect(stored.map((spec) => `${spec.section}:${spec.name}=${spec.value}`)).toEqual([
+      'Technical details:Weight=141 g',
+      'Additional details:ASIN=B0PARENT01',
+    ]);
+
+    const duplicate = await saveCapturedProduct(
+      db,
+      sampleCandidate({
+        retailerProductId: 'PID-300',
+        sku: 'SKU-300',
+        sourceUrl: 'https://shop.example.test/p/other',
+        canonicalUrl: 'https://shop.example.test/p/other',
+      }),
+      { selectedImageUrls: [], selectedDocumentUrls: [], fetchAsset: fakeFetchAsset() },
+    );
+    expect(await listSpecifications(db, duplicate.product.id)).toEqual([]);
   });
 
   it('allows metadata-only capture when no media is selected', async () => {

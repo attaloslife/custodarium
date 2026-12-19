@@ -130,6 +130,15 @@ export function normalizeCandidate(candidate: ExtractedCandidate): NormalizedCan
       label: clean(document.label, 300),
       source: clean(document.source, 40) || 'manual',
     }));
+  const specifications = (candidate.specifications ?? [])
+    .slice(0, 100)
+    .map((spec) => ({
+      section: clean(spec.section, 120) || 'Specifications',
+      name: clean(spec.name, 200),
+      value: clean(spec.value, 1000),
+      unit: clean(spec.unit, 80) || undefined,
+    }))
+    .filter((spec) => spec.name && spec.value);
 
   return {
     ...candidate,
@@ -159,6 +168,7 @@ export function normalizeCandidate(candidate: ExtractedCandidate): NormalizedCan
     selectedVariation: sanitizeRecord(candidate.selectedVariation, 20, 60, 200),
     images,
     documents,
+    specifications,
     sources: candidate.sources ?? {},
     language: clean(candidate.language, 20).toLowerCase(),
   };

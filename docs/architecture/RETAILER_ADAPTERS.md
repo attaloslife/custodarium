@@ -12,3 +12,7 @@ Three-level strategy: dedicated retailer adapter → universal structured/meta/v
 **Lifecycle:** lazy adapters, authorised host access, no idle polling, bundled code only, sanitised fixtures, per-retailer regression suite, local known-capability status. Canonical URL must preserve variation-defining query parameters.
 
 **Future dedicated adapters (14):** Temu, Etsy, Alibaba, Banggood, Skroutz, Trendyol, Hepsiburada, DigiKey, Mouser, RS Components, Farnell, McMaster-Carr, MISUMI and Conrad.
+
+## v0.4.0 implementation notes
+- Amazon adapter modules live under `src/retailers/amazon/` (`detect.ts` for 14 marketplace domains, URL/ASIN normalisation and page-type detection; `extract-page.ts` as a self-contained user-initiated page extractor; `discover-page.ts` as read-only wishlist/cart/Saved-for-Later discovery foundation). `src/retailers/registry.ts` selects Amazon for Amazon product URLs and falls back to the universal extractor if dedicated extraction yields no valid product.
+- No credentials/cookies are collected and no automatic account or cart actions exist. Live regional/authenticated validation is tracked separately from synthetic fixture tests; compatibility is not claimed until tested.
