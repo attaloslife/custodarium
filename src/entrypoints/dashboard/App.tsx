@@ -6,6 +6,7 @@ import {
   createFolder,
   deleteFolder,
   deleteProductPermanently,
+  moveProductFromFolderToFolder,
   restoreProduct,
   trashProduct,
   updateFolder,
@@ -353,8 +354,15 @@ export function App() {
     setBusy(true);
     setActionError('');
     try {
-      const exists = await database.product_folders.get([productId, folderId]);
-      if (!exists) await addProductToFolder(database, productId, folderId);
+      const sourceFolderId = folderIdFromCollection(collection);
+      if (sourceFolderId && sourceFolderId !== folderId) {
+        // Dragging from a folder view moves the product out of that folder and into the target,
+        // leaving memberships in other folders untouched.
+        await moveProductFromFolderToFolder(database, productId, sourceFolderId, folderId);
+      } else {
+        const exists = await database.product_folders.get([productId, folderId]);
+        if (!exists) await addProductToFolder(database, productId, folderId);
+      }
       await refresh();
     } catch (error) {
       setActionError(

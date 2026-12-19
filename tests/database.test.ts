@@ -46,6 +46,7 @@ import {
   listSpecifications,
   listTags,
   listTagsForProduct,
+  moveProductFromFolderToFolder,
   openDatabase,
   removeProductAsset,
   removeProductFromFolder,
@@ -578,6 +579,39 @@ describe('folders, memberships and hierarchy safety', () => {
     expect(await getFolder(db, child.id)).toBeUndefined();
     expect((await getFolder(db, grandchild.id))?.parentId).toBe(root.id);
     expect(await listFoldersForProduct(db, product.id)).toEqual([]);
+  });
+
+  it('moves a product from a folder to a subfolder while preserving other memberships', async () => {
+    const db = await freshDatabase();
+    const parent = await createFolder(db, { name: 'Parent' });
+    const child = await createFolder(db, { parentId: parent.id, name: 'Child' });
+    const other = await createFolder(db, { name: 'Other' });
+    const product = await createProduct(db, productInput({ id: 'move-product' }));
+    await addProductToFolder(db, product.id, parent.id);
+    await addProductToFolder(db, product.id, other.id);
+
+    expect(
+      await moveProductFromFolderToFolder(db, product.id, parent.id, child.id),
+    ).toEqual({ moved: true });
+    expect(await db.product_folders.get([product.id, parent.id])).toBeUndefined();
+    expect(await db.product_folders.get([product.id, child.id])).toBeDefined();
+    expect(await db.product_folders.get([product.id, other.id])).toBeDefined();
+    expect((await listProducts(db, { folderId: parent.id })).map((p) => p.id)).not.toContain(
+      product.id,
+    );
+    expect((await listProducts(db, { folderId: child.id })).map((p) => p.id)).toEqual([
+      product.id,
+    ]);
+
+    // Moving into a folder that already has the product removes only the source membership.
+    await addProductToFolder(db, product.id, parent.id);
+    await moveProductFromFolderToFolder(db, product.id, parent.id, child.id);
+    expect(await db.product_folders.get([product.id, parent.id])).toBeUndefined();
+    expect(await db.product_folders.get([product.id, child.id])).toBeDefined();
+
+    expect(
+      await moveProductFromFolderToFolder(db, product.id, child.id, child.id),
+    ).toEqual({ moved: false });
   });
 });
 

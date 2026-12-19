@@ -26,4 +26,4 @@ Changes to approved scope require a new documented decision and acceptance-test 
 
 ## 2026-12-19 — dashboard view simplification and folder move UX
 - Removed the dashboard **list view** at the project owner's request; the library offers **grid** and **table** views. UX/FUNCTIONAL_REQUIREMENTS/README/roadmap wording updated accordingly.
-- Added drag-and-drop from product cards/table rows onto sidebar folder rows to add the product to that folder; verified that moving an item out of **Unsorted** works via detail folder checkboxes, bulk Add to folder and drag-and-drop, with collection counts updating immediately.
+- Added drag-and-drop from product cards/table rows onto sidebar folder rows. Dragging while viewing a **folder** moves the product out of that source folder into the target folder (transactional, preserving memberships in other folders); dragging from All/Unsorted/Favourites/Archive adds folder membership. Detail checkboxes and bulk Add to folder retain multi-folder membership semantics. Moving out of **Unsorted** works in all three paths with immediate collection count updates.

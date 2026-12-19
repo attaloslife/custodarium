@@ -607,6 +607,66 @@ async function main() {
       `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort() })`,
     );
 
+    // Drag from folder Tools onto its subfolder Cordless: this must move, leaving Tools.
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Old Clamp'));
+        const folderRow = Array.from(document.querySelectorAll('.sidebar__folder-row')).find((el) => el.textContent.includes('Cordless'));
+        if (!card || !folderRow) throw new Error('Nested folder drag source/target missing');
+        const dataTransfer = new DataTransfer();
+        card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }));
+        folderRow.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+        folderRow.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__count')?.textContent.includes('2 products') && !Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Old Clamp')`,
+      'Old Clamp moved out of parent folder Tools',
+    );
+    results.afterNestedMove = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const memberships = await new Promise((resolve, reject) => {
+          const tx = db.transaction('product_folders', 'readonly');
+          const req = tx.objectStore('product_folders').getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        const counts = Object.fromEntries(
+          Array.from(document.querySelectorAll('.sidebar__folder-button')).map((el) => [
+            el.querySelector('.sidebar__label')?.textContent,
+            el.querySelector('.sidebar__count')?.textContent,
+          ]),
+        );
+        return {
+          memberships: memberships.map((m) => ({ productId: m.productId, folderId: m.folderId })),
+          counts,
+        };
+      })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Cordless')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Cordless' && document.querySelector('.library__count')?.textContent.includes('1 product') && Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Old Clamp')`,
+      'Cordless subfolder contains Old Clamp',
+    );
+    results.cordlessFolderNames = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent)`,
+    );
+
     results.consoleErrors = errors;
     // The notes sanitisation test intentionally injects hostile markup into the editor;
     // Chrome logs its CSP blocking of the inline handler and missing image before save.
@@ -665,6 +725,17 @@ async function main() {
       dragDropFolderMove:
         results.toolsAfterDrag.count.includes('3 products') &&
         results.toolsAfterDrag.names.join(',') === 'Cordless Drill Pro,Multimeter,Old Clamp',
+      nestedFolderMove:
+        !results.afterNestedMove.memberships.some(
+          (m) => m.productId === 'p4' && m.folderId === 'f1',
+        ) &&
+        results.afterNestedMove.memberships.some(
+          (m) => m.productId === 'p4' && m.folderId === 'f2',
+        ) &&
+        results.afterNestedMove.counts.Tools === '2' &&
+        results.afterNestedMove.counts.Cordless === '1' &&
+        results.cordlessFolderNames.length === 1 &&
+        results.cordlessFolderNames[0] === 'Old Clamp',
       lazyThumbnailGenerated: results.lazyThumbnailCount >= 1,
       storageFooter:
         results.storageFooter.includes('used of') &&

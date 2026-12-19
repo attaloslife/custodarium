@@ -16,7 +16,8 @@
 - Added dashboard helper tests and headless Brave dashboard smoke test `scripts/dashboard/e2e-brave.mjs`; 52 tests total; recorded results in `docs/testing/DASHBOARD_RESULTS.md`.
 - Improved universal image extraction to prioritise the displayed main product image (Amazon-style `#landingImage`/`data-old-hires`, zoom/dynamic image metadata and product-context scoring) over header/promo banners, and ignored unrelated player/font variation controls.
 - Added v0.4.0 Amazon adapter: 14 regional marketplace domains, ASIN/page-type detection and URL normalisation, selected variation/ASIN/price/rating/seller/shipping extraction, specifications extraction and persistence with capture, original-quality image prioritisation, document links, and read-only wishlist/cart/Saved-for-Later discovery foundation.
-- Added synthetic Amazon fixture tests and live-verification caveats in `docs/testing/AMAZON_RESULTS.md`; 69 tests total.
+- Added synthetic Amazon fixture tests and live-verification caveats in `docs/testing/AMAZON_RESULTS.md`; 70 tests total.
 - Pre-v0.5.0 polish: Advanced Save destination folder selector, local max-480px WebP image thumbnails generated on capture with lazy dashboard caching, footer storage used/quota with ≥80%/≥95% warnings and a backup reminder, and production builds now exclude the internal feasibility lab page.
 - Added 30px thumbnails inside the table-view Name column while keeping the existing 46px row height.
+- Fixed folder drag-and-drop: dragging a product from a folder view onto another folder/subfolder now moves it (removes the source folder membership and adds the target, preserving other memberships) instead of duplicating it into both folders.
 - **No store release yet** (AliExpress/eBay adapters, bulk import UI, archive and later milestones are not implemented).

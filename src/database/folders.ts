@@ -209,6 +209,36 @@ export async function addProductToFolder(
   }));
 }
 
+export async function moveProductFromFolderToFolder(
+  db: CustodariumDatabase,
+  productId: string,
+  fromFolderId: string,
+  toFolderId: string,
+): Promise<{ moved: boolean }> {
+  if (fromFolderId === toFolderId) return { moved: false };
+  return withUnwrappedErrors(
+    db.transaction('rw', db.products, db.folders, db.product_folders, async () => {
+      if (!(await db.products.get(productId))) throw new NotFoundError('Product', productId);
+      if (!(await db.folders.get(fromFolderId))) throw new NotFoundError('Folder', fromFolderId);
+      if (!(await db.folders.get(toFolderId))) throw new NotFoundError('Folder', toFolderId);
+
+      const sourceMembership = await db.product_folders.get([productId, fromFolderId]);
+      if (sourceMembership) {
+        await db.product_folders.delete([productId, fromFolderId]);
+      }
+      const targetMembership = await db.product_folders.get([productId, toFolderId]);
+      if (!targetMembership) {
+        await db.product_folders.add({
+          productId,
+          folderId: toFolderId,
+          addedAt: nowIso(),
+        });
+      }
+      return { moved: Boolean(sourceMembership) };
+    }),
+  );
+}
+
 export async function removeProductFromFolder(
   db: CustodariumDatabase,
   productId: string,
