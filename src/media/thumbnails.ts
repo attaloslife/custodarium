@@ -1,6 +1,6 @@
 import { getAsset, getThumbnail, setThumbnail, type CustodariumDatabase } from '../database';
 
-export const THUMBNAIL_MAX_DIMENSION = 480;
+export const THUMBNAIL_MAX_DIMENSION = 360;
 
 export interface GeneratedThumbnail {
   blob: Blob;
@@ -79,10 +79,10 @@ export async function generateThumbnail(
       canvas instanceof OffscreenCanvas &&
       typeof canvas.convertToBlob === 'function'
     ) {
-      output = await canvas.convertToBlob({ type: 'image/webp', quality: 0.82 });
+      output = await canvas.convertToBlob({ type: 'image/webp', quality: 0.78 });
     } else if ('toBlob' in canvas) {
       output = await new Promise<Blob | null>((resolve) => {
-        (canvas as HTMLCanvasElement).toBlob((result) => resolve(result), 'image/webp', 0.82);
+        (canvas as HTMLCanvasElement).toBlob((result) => resolve(result), 'image/webp', 0.78);
       });
     }
     if (!output || output.size === 0) return null;

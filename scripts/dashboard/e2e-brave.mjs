@@ -397,14 +397,16 @@ async function main() {
       `(() => { const img = document.querySelector('.gallery-card__image'); return img && img.complete && img.naturalWidth > 0; })()`,
       'gallery blob image loaded',
     );
+    await waitFor(cdp, `Boolean(document.querySelector('.gallery-card .asset-size'))`, 'gallery file size');
     results.gallery = await evaluateJson(
       cdp,
-      `({ cards: document.querySelectorAll('.gallery-card').length, fileName: document.querySelector('.gallery-card__name')?.textContent })`,
+      `({ cards: document.querySelectorAll('.gallery-card').length, fileName: document.querySelector('.gallery-card__name')?.textContent, sizeText: document.querySelector('.gallery-card .asset-size')?.textContent ?? '' })`,
     );
 
     // Documents tab.
     await clickButtonContaining(cdp, 'Documents (1)');
     await waitFor(cdp, `Boolean(document.querySelector('.document-item'))`, 'document item');
+    await waitFor(cdp, `Boolean(document.querySelector('.document-item .asset-size'))`, 'document file size');
     results.documents = await evaluateJson(
       cdp,
       `({ items: document.querySelectorAll('.document-item').length, text: document.querySelector('.document-item')?.textContent })`,
@@ -706,68 +708,6 @@ async function main() {
       `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent)`,
     );
 
-    // Bulk Unarchive: move Workshop Lamp out of Archive.
-    await evaluateJson(
-      cdp,
-      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive')).click()`,
-    );
-    await waitFor(
-      cdp,
-      `document.querySelector('.library__title')?.textContent === 'Archive' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Workshop Lamp'))`,
-      'Archive view with Workshop Lamp',
-    );
-    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
-    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'archive bulk bar');
-    await clickBulkButton(cdp, 'Unarchive');
-    await waitFor(cdp, `document.body.innerText.includes('No products match this view.')`, 'Archive empty after unarchive');
-    results.archiveCountAfterUnarchive = await evaluateJson(
-      cdp,
-      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive'))?.querySelector('.sidebar__count')?.textContent`,
-    );
-
-    // Bulk Favourite + Unfavourite on Workshop Lamp from Unsorted.
-    await evaluateJson(
-      cdp,
-      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
-    );
-    await waitFor(
-      cdp,
-      `document.querySelector('.library__title')?.textContent === 'Unsorted' && Boolean(Array.from(document.querySelectorAll('.product-card__name')).find((el) => el.textContent === 'Workshop Lamp'))`,
-      'Workshop Lamp in Unsorted after unarchive',
-    );
-    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
-    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'unsorted bulk bar for favourite');
-    await clickBulkButton(cdp, 'Favourite');
-    await waitFor(cdp, `!document.querySelector('.bulk-bar')`, 'favourite bulk complete');
-    await evaluateJson(
-      cdp,
-      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Favourites')).click()`,
-    );
-    await waitFor(
-      cdp,
-      `document.querySelector('.library__title')?.textContent === 'Favourites' && Array.from(document.querySelectorAll('.product-card__name')).length === 3`,
-      'Favourites has three items',
-    );
-    await evaluateJson(
-      cdp,
-      `(() => {
-        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Workshop Lamp'));
-        card.querySelector('input[type="checkbox"]').click();
-        return true;
-      })()`,
-    );
-    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'favourites bulk bar');
-    await clickBulkButton(cdp, 'Unfavourite');
-    await waitFor(
-      cdp,
-      `document.querySelectorAll('.product-card__name').length === 2 && !Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Workshop Lamp')`,
-      'Unfavourite removed Workshop Lamp from Favourites',
-    );
-    results.favouritesAfterUnfavourite = await evaluateJson(
-      cdp,
-      `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort()`,
-    );
-
     // Bulk Remove from folder: move Old Clamp out of Cordless.
     await evaluateJson(
       cdp,
@@ -855,6 +795,10 @@ async function main() {
     await waitFor(cdp, `document.querySelectorAll('.product-card').length === 4`, 'all four before trash all');
     await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
     await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'select one before select all');
+    results.bulkButtonLabels = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.bulk-bar button')).map((el) => el.textContent.trim())`,
+    );
     await clickBulkButton(cdp, 'Select all shown (4)');
     await waitFor(cdp, `document.querySelector('.bulk-bar__count')?.textContent.includes('4 selected')`, 'all four selected');
     await clickBulkButton(cdp, 'Move to trash');
@@ -936,6 +880,8 @@ async function main() {
         results.tableView.header.includes('Retailer') &&
         results.tableView.header.includes('Rating') &&
         !results.tableView.header.includes('Flags') &&
+        results.tableView.header.indexOf('Rating') > results.tableView.header.indexOf('Price') &&
+        results.tableView.header.indexOf('Captured') > results.tableView.header.indexOf('Rating') &&
         results.tableView.thumbs === 3 &&
         results.tableView.rowHeight <= 48 &&
         results.tableView.thumbWidth <= 32 &&
@@ -956,8 +902,14 @@ async function main() {
         results.detailInitial.tabs.some((tab) => tab.startsWith('Gallery')) &&
         results.detailInitial.tabs.some((tab) => tab.startsWith('Documents')) &&
         results.detailInitial.tabs.some((tab) => tab.startsWith('Linked')),
-      galleryLoaded: results.gallery.cards === 1 && results.gallery.fileName.includes('drill.png'),
-      documents: results.documents.items === 1 && results.documents.text.includes('manual.pdf'),
+      galleryLoaded:
+        results.gallery.cards === 1 &&
+        results.gallery.fileName.includes('drill.png') &&
+        results.gallery.sizeText.startsWith('Original file:'),
+      documents:
+        results.documents.items === 1 &&
+        results.documents.text.includes('manual.pdf') &&
+        results.documents.text.includes('File size:'),
       linked: results.linked.count === 1 && results.linked.text.includes('Workshop Lamp'),
       notesSanitised:
         results.notes.preview.includes('<strong>note</strong>') &&
@@ -995,11 +947,11 @@ async function main() {
       storageFooter:
         results.storageFooter.includes('used of') &&
         results.storageFooter.includes('clearing browser data'),
-      bulkUnarchive: results.archiveCountAfterUnarchive === '0',
-      bulkUnfavourite:
-        results.favouritesAfterUnfavourite.length === 2 &&
-        results.favouritesAfterUnfavourite.includes('Cordless Drill Pro') &&
-        results.favouritesAfterUnfavourite.includes('Multimeter'),
+      bulkUnfavouriteUnarchiveRemoved:
+        !results.bulkButtonLabels.includes('Unfavourite') &&
+        !results.bulkButtonLabels.includes('Unarchive') &&
+        results.bulkButtonLabels.includes('Favourite') &&
+        results.bulkButtonLabels.includes('Archive'),
       bulkRemoveFromFolder: results.cordlessCountAfterRemove === '0',
       detailFocusTrap:
         results.detailFocus.initialInside &&

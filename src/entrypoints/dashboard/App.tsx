@@ -317,9 +317,7 @@ export function App() {
   async function runBulkAction(
     action:
       | 'favourite'
-      | 'unfavourite'
       | 'archive'
-      | 'unarchive'
       | 'trash'
       | 'restore'
       | 'delete'
@@ -342,9 +340,7 @@ export function App() {
     try {
       for (const id of ids) {
         if (action === 'favourite') await updateProduct(database, id, { favourite: true });
-        else if (action === 'unfavourite') await updateProduct(database, id, { favourite: false });
         else if (action === 'archive') await updateProduct(database, id, { archived: true });
-        else if (action === 'unarchive') await updateProduct(database, id, { archived: false });
         else if (action === 'trash') await trashProduct(database, id);
         else if (action === 'restore') await restoreProduct(database, id);
         else if (action === 'delete') await deleteProductPermanently(database, id);
@@ -708,25 +704,9 @@ export function App() {
                     type="button"
                     class="capture__secondary"
                     disabled={busy}
-                    onClick={() => void runBulkAction('unfavourite')}
-                  >
-                    Unfavourite
-                  </button>
-                  <button
-                    type="button"
-                    class="capture__secondary"
-                    disabled={busy}
                     onClick={() => void runBulkAction('archive')}
                   >
                     Archive
-                  </button>
-                  <button
-                    type="button"
-                    class="capture__secondary"
-                    disabled={busy}
-                    onClick={() => void runBulkAction('unarchive')}
-                  >
-                    Unarchive
                   </button>
                   <button
                     type="button"
@@ -816,6 +796,7 @@ export function App() {
         <span>Local-first library · data stays in this browser profile</span>
         <span
           class={`storage-status storage-status--${storageStatus.level}`}
+          title="Includes original-quality images/documents, local thumbnails and browser IndexedDB overhead. Original files are intentionally not recompressed."
           role={
             storageStatus.level === 'warning' || storageStatus.level === 'critical'
               ? 'status'

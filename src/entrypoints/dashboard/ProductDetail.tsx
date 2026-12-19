@@ -27,6 +27,7 @@ import {
 import { buildFolderTree, type FolderTreeNode } from '../../dashboard/filters';
 import type { DashboardData } from '../../dashboard/types';
 import { AssetBlobImage } from './AssetBlobImage';
+import { AssetSize } from './AssetSize';
 import { NotesEditor } from './NotesEditor';
 import { downloadAsset, formatDate, formatPrice } from './utils';
 
@@ -955,6 +956,7 @@ function GalleryPanel({
                   {link.fileName ?? 'Image'}
                   {link.isPrimary ? <span class="flag flag--favourite">Primary</span> : null}
                 </p>
+                <AssetSize db={db} assetId={link.assetId} />
                 <p class="muted gallery-card__source">{link.sourceUrl ?? ''}</p>
                 <div class="detail-inline-form">
                   {!link.isPrimary ? (
@@ -1016,7 +1018,8 @@ function DocumentsPanel({
               <div>
                 <strong>{link.fileName ?? link.type}</strong>
                 <p class="muted">
-                  {link.type} · {link.sourceUrl ?? 'No source URL'}
+                  {link.type} · <AssetSize db={db} assetId={link.assetId} label="File size" /> ·{' '}
+                  {link.sourceUrl ?? 'No source URL'}
                 </p>
               </div>
               <div class="detail-inline-form">

@@ -87,8 +87,8 @@ export function ProductViews({
           <span role="columnheader">Name</span>
           <span role="columnheader">Retailer</span>
           <span role="columnheader">Price</span>
-          <span role="columnheader">Captured</span>
           <span role="columnheader">Rating</span>
+          <span role="columnheader">Captured</span>
         </div>
       ) : null}
       <div
@@ -233,10 +233,10 @@ export function ProductViews({
                   </span>
                   <span role="cell">{product.retailer}</span>
                   <span role="cell">{formatPrice(product)}</span>
-                  <span role="cell">{formatDate(product.capturedAt)}</span>
                   <span role="cell" class="product-table__rating">
                     {formatRating(product)}
                   </span>
+                  <span role="cell">{formatDate(product.capturedAt)}</span>
                 </div>
               );
             })}

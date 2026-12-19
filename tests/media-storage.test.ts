@@ -8,6 +8,7 @@ import {
 
 describe('thumbnail generation helpers', () => {
   it('fits dimensions inside the maximum while preserving aspect ratio', () => {
+    expect(computeThumbnailDimensions(1600, 1200)).toEqual({ width: 360, height: 270 });
     expect(computeThumbnailDimensions(1600, 1200, 480)).toEqual({ width: 480, height: 360 });
     expect(computeThumbnailDimensions(800, 2000, 480)).toEqual({ width: 192, height: 480 });
     expect(computeThumbnailDimensions(120, 80, 480)).toEqual({ width: 120, height: 80 });
