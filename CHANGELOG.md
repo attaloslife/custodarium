@@ -18,4 +18,5 @@
 - Added v0.4.0 Amazon adapter: 14 regional marketplace domains, ASIN/page-type detection and URL normalisation, selected variation/ASIN/price/rating/seller/shipping extraction, specifications extraction and persistence with capture, original-quality image prioritisation, document links, and read-only wishlist/cart/Saved-for-Later discovery foundation.
 - Added synthetic Amazon fixture tests and live-verification caveats in `docs/testing/AMAZON_RESULTS.md`; 69 tests total.
 - Pre-v0.5.0 polish: Advanced Save destination folder selector, local max-480px WebP image thumbnails generated on capture with lazy dashboard caching, footer storage used/quota with ≥80%/≥95% warnings and a backup reminder, and production builds now exclude the internal feasibility lab page.
+- Added 30px thumbnails inside the table-view Name column while keeping the existing 46px row height.
 - **No store release yet** (AliExpress/eBay adapters, bulk import UI, archive and later milestones are not implemented).

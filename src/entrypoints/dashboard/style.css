@@ -683,6 +683,11 @@ button:disabled {
 }
 
 .table-link {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
   background: transparent;
   color: var(--text);
   border: 0;
@@ -690,11 +695,30 @@ button:disabled {
   font: inherit;
   font-weight: 700;
   text-align: left;
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .table-link:hover {
   background: transparent;
+}
+
+.product-table__name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline;
+}
+
+.product-table__row .product-table__thumb {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  object-fit: contain;
+  font-size: 0;
+  color: transparent;
 }
 
 /* Product detail overlay */

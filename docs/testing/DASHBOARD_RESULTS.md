@@ -8,7 +8,7 @@
 - Dedicated full-tab dashboard (`dashboard.html`) reading/writing only local IndexedDB (`src/entrypoints/dashboard/`, helpers in `src/dashboard/`).
 - **Sidebar:** collapsible nested folder tree, counts, system collections (All products, Favourites, Unsorted, Archive, Trash), resizable sidebar with pointer/keyboard separator, create/rename/delete folders (deleting moves children up and keeps products).
 - **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid** and **table** views with scroll windowing and thumbnail-cached primary image display. (The list view was removed at the project owner's request; see decision log.)
-- **Thumbnails:** grid cards use stored WebP thumbnails (max 480px) generated during capture; existing assets without thumbnails lazily generate and cache one in the background, falling back to the original Blob if generation is unavailable.
+- **Thumbnails:** grid cards and table-view Name cells use stored WebP thumbnails (max 480px) generated during capture; existing assets without thumbnails lazily generate and cache one in the background, falling back to the original Blob if generation is unavailable. Table thumbnails are 30px and fit inside the existing 46px row height.
 - **Storage visibility:** footer shows used bytes of reported quota and percentage, warns at ≥80% / ≥95% usage, and shows a persistent local-only backup reminder (browser profile removal/clearing deletes data; archive export planned for v0.7.0).
 - **Multi-select and bulk actions:** favourite, archive, move to trash, add to folder, restore and permanent delete (confirmation required); select all shown/clear selection; drag-and-drop product cards/table rows onto sidebar folders to add them to folders.
 - **Product detail dialog:** Overview (edit core fields, favourite/archive/trash/restore/permanent delete, folder membership, tag add/create/remove, captured metadata/completeness), Specifications (add/delete), Gallery (Blob preview, set primary, remove with reference-safe cleanup), Documents (local download/remove), Notes, Linked (open/unlink/link independent records) and Snapshot placeholder.
@@ -34,7 +34,7 @@
   - Gallery image loaded from stored Blob; Documents tab listed `manual.pdf`; Linked tab showed linked `Workshop Lamp`.
   - Saved a hostile note payload (`<script>`, `<img onerror>`, `javascript:` link); preview contained `<strong>note</strong>` with no script/img/javascript and `window.__xss` undefined. Chrome logged only the expected CSP blocking of the intentionally injected editor markup before saving; no unexpected console errors.
   - Created/added tag `testing`; restored trashed `Old Clamp` from Trash; All products count became 4 and Trash 0.
-  - Verified lazy real-browser thumbnail generation from a seeded PNG into the `thumbnails` store, and footer text showing `used of <quota>` plus the backup reminder.
+  - Verified lazy real-browser thumbnail generation from a seeded PNG into the `thumbnails` store, 30px thumbnails rendered in all 3 table rows without increasing the 46px row height, and footer text showing `used of <quota>` plus the backup reminder.
 - Regression: `node scripts/capture/e2e-brave.mjs` — see `docs/testing/CAPTURE_RESULTS.md`; re-run after final v0.3.0 build.
 
 ## Not verified yet / known limitations

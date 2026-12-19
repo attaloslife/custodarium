@@ -219,8 +219,16 @@ export function ProductViews({
                       type="button"
                       class="table-link"
                       onClick={() => onOpen(product.id)}
+                      aria-label={`Open details for ${product.name}`}
                     >
-                      {product.name}
+                      <AssetBlobImage
+                        db={db}
+                        assetId={primaryAssetId}
+                        alt=""
+                        class="product-table__thumb"
+                        thumbnail
+                      />
+                      <span class="product-table__name-text">{product.name}</span>
                     </button>
                   </span>
                   <span role="cell">{product.retailer}</span>

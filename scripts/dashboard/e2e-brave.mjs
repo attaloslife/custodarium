@@ -256,9 +256,25 @@ async function main() {
     await waitFor(cdp, `document.querySelector('.library__title')?.textContent === 'All products'`, 'All products');
     await clickButtonContaining(cdp, 'Table');
     await waitFor(cdp, `document.querySelectorAll('.product-table__row').length === 3`, 'table rows');
+    await waitFor(
+      cdp,
+      `(() => { const img = document.querySelector('img.product-table__thumb'); return img && img.complete && img.naturalWidth > 0; })()`,
+      'table thumbnail rendered',
+    );
     results.tableView = await evaluateJson(
       cdp,
-      `({ rows: document.querySelectorAll('.product-table__row').length, header: document.querySelector('.product-table__header')?.textContent })`,
+      `(() => {
+        const row = document.querySelector('.product-table__row');
+        const thumb = document.querySelector('img.product-table__thumb');
+        return {
+          rows: document.querySelectorAll('.product-table__row').length,
+          header: document.querySelector('.product-table__header')?.textContent,
+          thumbs: document.querySelectorAll('.product-table__thumb').length,
+          rowHeight: row?.getBoundingClientRect().height ?? 0,
+          thumbWidth: thumb?.getBoundingClientRect().width ?? 0,
+          thumbHeight: thumb?.getBoundingClientRect().height ?? 0,
+        };
+      })()`,
     );
     results.viewToggleLabels = await evaluateJson(
       cdp,
@@ -606,7 +622,13 @@ async function main() {
         results.initial.sidebar.some((text) => text.includes('Trash') && text.includes('1')),
       searchNotes: results.search.count.includes('1 product') && results.search.names[0] === 'Cordless Drill',
       folderView: results.folderView.count.includes('1 product') && results.folderView.names[0] === 'Cordless Drill',
-      tableView: results.tableView.rows === 3 && results.tableView.header.includes('Retailer'),
+      tableView:
+        results.tableView.rows === 3 &&
+        results.tableView.header.includes('Retailer') &&
+        results.tableView.thumbs === 3 &&
+        results.tableView.rowHeight <= 48 &&
+        results.tableView.thumbWidth <= 32 &&
+        results.tableView.thumbHeight <= 32,
       viewToggleHasNoList:
         results.viewToggleLabels.length === 2 &&
         results.viewToggleLabels.includes('Grid') &&
