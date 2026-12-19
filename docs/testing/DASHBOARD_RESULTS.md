@@ -7,8 +7,10 @@
 
 - Dedicated full-tab dashboard (`dashboard.html`) reading/writing only local IndexedDB (`src/entrypoints/dashboard/`, helpers in `src/dashboard/`).
 - **Sidebar:** collapsible nested folder tree, counts, system collections (All products, Favourites, Unsorted, Archive, Trash), resizable sidebar with pointer/keyboard separator, create/rename/delete folders (deleting moves children up and keeps products).
-- **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid** and **table** views with scroll windowing and Blob-backed primary image display. (The list view was removed at the project owner's request; see decision log.)
-- **Multi-select and bulk actions:** favourite, archive, move to trash, add to folder, restore and permanent delete (confirmation required); select all shown/clear selection.
+- **Collections and discovery:** offline token search across product fields, tags, notes and specifications; retailer/tag filters; sorting by newest/oldest/name/retailer/updated; virtualised **grid** and **table** views with scroll windowing and thumbnail-cached primary image display. (The list view was removed at the project owner's request; see decision log.)
+- **Thumbnails:** grid cards use stored WebP thumbnails (max 480px) generated during capture; existing assets without thumbnails lazily generate and cache one in the background, falling back to the original Blob if generation is unavailable.
+- **Storage visibility:** footer shows used bytes of reported quota and percentage, warns at ≥80% / ≥95% usage, and shows a persistent local-only backup reminder (browser profile removal/clearing deletes data; archive export planned for v0.7.0).
+- **Multi-select and bulk actions:** favourite, archive, move to trash, add to folder, restore and permanent delete (confirmation required); select all shown/clear selection; drag-and-drop product cards/table rows onto sidebar folders to add them to folders.
 - **Product detail dialog:** Overview (edit core fields, favourite/archive/trash/restore/permanent delete, folder membership, tag add/create/remove, captured metadata/completeness), Specifications (add/delete), Gallery (Blob preview, set primary, remove with reference-safe cleanup), Documents (local download/remove), Notes, Linked (open/unlink/link independent records) and Snapshot placeholder.
 - **Safe rich-text notes:** toolbar formatting plus HTML allowlist sanitisation (`src/dashboard/sanitize.ts`) that strips scripts/styles/iframes/media/forms, all attributes/event handlers, and only permits `http(s)`, `mailto` and `tel` links with `noopener noreferrer`; paste is inserted as plain text; saved preview renders only sanitised HTML.
 - **Storage indicator** in the dashboard footer using `navigator.storage.estimate()`; no network requests or telemetry.
@@ -16,9 +18,10 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **52 tests passed** (6 files)
+- `npm test` — **69 tests passed** (8 files)
   - `tests/dashboard.test.ts`: collection routing, counts, search across tags/notes/specs, multi-token search, filters, sorting, folder tree depths/orphans, virtual window bounds.
   - `tests/notes-sanitize.test.ts`: formatting preservation, XSS/script/event/iframe/media stripping, unknown-tag unwrapping, link protocol allowlist, plain-text conversion.
+  - `tests/media-storage.test.ts`: thumbnail dimensions/failure handling, byte formatting, storage warning/critical/unknown thresholds and backup reminder.
 - `npm run build` / `npm run build:brave` — passed (351 kB total extension).
 - `node scripts/dashboard/e2e-brave.mjs` — headless Brave production build with seeded IndexedDB records; all assertions passed:
   - Initial grid showed 3 active products with expected sidebar counts and a real Blob image loaded (1×1 PNG data).
@@ -31,11 +34,12 @@
   - Gallery image loaded from stored Blob; Documents tab listed `manual.pdf`; Linked tab showed linked `Workshop Lamp`.
   - Saved a hostile note payload (`<script>`, `<img onerror>`, `javascript:` link); preview contained `<strong>note</strong>` with no script/img/javascript and `window.__xss` undefined. Chrome logged only the expected CSP blocking of the intentionally injected editor markup before saving; no unexpected console errors.
   - Created/added tag `testing`; restored trashed `Old Clamp` from Trash; All products count became 4 and Trash 0.
+  - Verified lazy real-browser thumbnail generation from a seeded PNG into the `thumbnails` store, and footer text showing `used of <quota>` plus the backup reminder.
 - Regression: `node scripts/capture/e2e-brave.mjs` — see `docs/testing/CAPTURE_RESULTS.md`; re-run after final v0.3.0 build.
 
 ## Not verified yet / known limitations
 
 - 10,000-product search/dashboard performance budgets were not benchmarked in this pass (virtualisation and search-index helpers are in place; still unmeasured).
-- Dashboard currently displays original asset Blobs in cards/gallery; dedicated thumbnail generation/cache from the `thumbnails` store is not wired into the UI yet.
-- No import/export, settings screen, backup workflow, comparison view, revisit-diff or snapshot capture in this milestone (later versions).
+- Gallery detail view intentionally displays original-quality images; cards use thumbnails. Thumbnail generation still needs a large-library benchmark before performance targets can be claimed.
+- No import/export, settings screen, backup workflow, comparison view, revisit-diff or snapshot capture in this milestone (later versions); the backup reminder is informational only until v0.7.0 archive work.
 - Accessibility smoke is semantic HTML/labels/focus styles only; full keyboard/screen-reader audit remains for hardening.

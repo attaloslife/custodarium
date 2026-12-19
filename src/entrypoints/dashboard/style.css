@@ -364,11 +364,27 @@ body {
   flex: none;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.3rem 1rem;
   padding: 0.45rem 1.1rem;
   border-top: 1px solid var(--border);
   font-size: 0.75rem;
+}
+
+.library__footer .backup-reminder {
+  flex-basis: 100%;
+  font-size: 0.72rem;
+}
+
+.library__footer--alert {
+  border-top-color: var(--brand-orange);
+}
+
+.storage-status--warning,
+.storage-status--critical {
+  color: var(--brand-orange);
+  font-weight: 700;
 }
 
 /* Shared button/field classes used by detail and modal components. */

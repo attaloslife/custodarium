@@ -8,7 +8,7 @@
 - Windows (`win32`), Node.js `v26.15.1`
 - Brave Browser `159.1.101.63` (Chromium 159), headless (`--headless=new`) with fresh temporary profiles
 - Extension loaded unpacked from `dist/brave-mv3` (production build)
-- Internal unlisted extension page `feasibility.html`, invoked by scripts in `scripts/feasibility/`
+- Internal unlisted extension page `feasibility.html` (development/non-production builds only; **excluded from production builds** since the v0.5.0 pre-work polish), invoked by scripts in `scripts/feasibility/`
 - External ZIP implementation: PowerShell/.NET `System.IO.Compression.ZipArchive`; listing also checked with `bsdtar 3.8.9`
 - No browser permissions were added to the production manifest during these tests
 
@@ -16,12 +16,16 @@ Reproduce (Windows, Brave and PowerShell installed):
 
 ```bash
 npm ci
-npm run build:brave
+# The feasibility lab is stripped from production builds; build a development-mode artifact for it:
+npx wxt build -b brave --mode development
+export CUSTODARIUM_EXTENSION_DIR=dist/brave-mv3-dev   # PowerShell: $env:CUSTODARIUM_EXTENSION_DIR = 'dist/brave-mv3-dev'
 node scripts/feasibility/run-storage-zip64.mjs
 node scripts/feasibility/run-large-archive.mjs
 node scripts/feasibility/run-permissions.mjs
 node scripts/feasibility/run-idle-worker.mjs
 ```
+
+Production builds (`npm run build`, `npm run build:brave`, `npm run zip:brave`) contain only popup, dashboard, capture and background entrypoints.
 
 Each runner accepts an optional output directory; otherwise it writes JSON under the system temp directory. The large-archive runner temporarily uses about 4.3 GB of disk for the archive and download and removes the archive afterwards.
 

@@ -48,6 +48,10 @@ export function buildManifest(mode: string): UserManifest {
   };
 }
 
+export function shouldIncludeEntrypoint(name: string, mode: string | undefined): boolean {
+  return !(mode === 'production' && name === 'feasibility');
+}
+
 export default defineConfig({
   srcDir: 'src',
   outDir: 'dist',
@@ -55,4 +59,15 @@ export default defineConfig({
     plugins: [preact()],
   }),
   manifest: ({ mode }) => buildManifest(mode),
+  hooks: {
+    'entrypoints:found': (wxt, infos) => {
+      if (wxt.config.mode !== 'production') return;
+      for (let index = infos.length - 1; index >= 0; index -= 1) {
+        const info = infos[index];
+        if (info && !shouldIncludeEntrypoint(info.name, wxt.config.mode)) {
+          infos.splice(index, 1);
+        }
+      }
+    },
+  },
 });

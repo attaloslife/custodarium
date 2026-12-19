@@ -80,6 +80,7 @@ body {
 }
 
 .capture__field input,
+.capture__field select,
 .capture__field textarea,
 .capture__row input,
 .capture__add-row input {

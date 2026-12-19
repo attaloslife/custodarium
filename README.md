@@ -296,7 +296,7 @@ npm run build:brave
 
 The Brave MV3 build is written to `dist/brave-mv3`. To load it, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3`. Reload the extension after rebuilding. Open a product page, click the Custodarium toolbar icon, review the preview and use **Quick Save** or **Advanced Save**; saving media prompts only for the selected media origins. `npm run build` produces the Chrome MV3 build in `dist/chrome-mv3`, and `npm run dev:brave` starts the WXT development server. `npm run verify` runs typechecking, unit tests and the default build.
 
-Capture smoke test (Windows with Brave): `node scripts/capture/e2e-brave.mjs` after `npm run build:brave`. Dashboard smoke test: `node scripts/dashboard/e2e-brave.mjs`. Feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md`.
+Capture smoke test (Windows with Brave): `node scripts/capture/e2e-brave.mjs` after `npm run build:brave`. Dashboard smoke test: `node scripts/dashboard/e2e-brave.mjs`. The internal feasibility lab page is development-only and excluded from production builds; feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md`.
 
 GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `main` and pull requests; the build is uploaded as the `custodarium-brave-mv3` artifact.
 

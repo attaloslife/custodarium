@@ -2,7 +2,10 @@ import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CustodariumDatabase,
+  createFolder,
+  getThumbnail,
   listProductAssets,
+  listProducts,
   listSpecifications,
   openDatabase,
   type ProductRecord,
@@ -575,6 +578,65 @@ describe('capture selection and saving', () => {
       { selectedImageUrls: [], selectedDocumentUrls: [], fetchAsset: fakeFetchAsset() },
     );
     expect(await listSpecifications(db, duplicate.product.id)).toEqual([]);
+  });
+
+  it('saves into a destination folder and stores image thumbnails before the transaction', async () => {
+    const db = await freshDatabase();
+    const folder = await createFolder(db, { name: 'Tools' });
+    const candidate = sampleCandidate();
+    const thumbBlob = new Blob(['thumb-bytes'], { type: 'image/webp' });
+    const result = await saveCapturedProduct(db, candidate, {
+      selectedImageUrls: [candidate.images[0]!.url, candidate.images[1]!.url],
+      primaryImageUrl: candidate.images[0]!.url,
+      selectedDocumentUrls: [candidate.documents[0]!.url],
+      destinationFolderId: folder.id,
+      fetchAsset: fakeFetchAsset(),
+      generateThumbnailImpl: async () => ({
+        blob: thumbBlob,
+        width: 120,
+        height: 90,
+        mimeType: 'image/webp',
+      }),
+    });
+
+    expect(result.folderId).toBe(folder.id);
+    expect(await db.product_folders.get([result.product.id, folder.id])).toBeDefined();
+    expect((await listProducts(db, { folderId: folder.id })).map((p) => p.id)).toEqual([
+      result.product.id,
+    ]);
+
+    const images = await listProductAssets(db, result.product.id, 'image');
+    expect(images).toHaveLength(2);
+    for (const image of images) {
+      const thumbnail = await getThumbnail(db, image.assetId);
+      expect(thumbnail).toBeDefined();
+      expect(thumbnail?.width).toBe(120);
+      expect(thumbnail?.height).toBe(90);
+      expect(thumbnail?.mimeType).toBe('image/webp');
+      expect(thumbnail?.blob.size).toBe(thumbBlob.size);
+    }
+    const documents = await listProductAssets(db, result.product.id, 'document');
+    expect(await getThumbnail(db, documents[0]!.assetId)).toBeUndefined();
+
+    const countBefore = await db.products.count();
+    await expect(
+      saveCapturedProduct(
+        db,
+        sampleCandidate({
+          retailerProductId: 'PID-INVALID-FOLDER',
+          sku: 'SKU-INVALID-FOLDER',
+          sourceUrl: 'https://shop.example.test/p/invalid-folder',
+          canonicalUrl: 'https://shop.example.test/p/invalid-folder',
+        }),
+        {
+          selectedImageUrls: [],
+          selectedDocumentUrls: [],
+          destinationFolderId: 'missing-folder',
+          fetchAsset: fakeFetchAsset(),
+        },
+      ),
+    ).rejects.toThrow(/Folder not found/);
+    expect(await db.products.count()).toBe(countBefore);
   });
 
   it('allows metadata-only capture when no media is selected', async () => {

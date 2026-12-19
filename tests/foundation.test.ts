@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildManifest } from '../wxt.config';
+import { buildManifest, shouldIncludeEntrypoint } from '../wxt.config';
 
 const manifest = buildManifest('production');
 
@@ -45,5 +45,15 @@ describe('foundation manifest', () => {
     expect(developmentPolicy).not.toBe(
       manifest.content_security_policy?.extension_pages,
     );
+  });
+});
+
+describe('production build entrypoint filtering', () => {
+  it('excludes the internal feasibility lab only from production builds', () => {
+    expect(shouldIncludeEntrypoint('feasibility', 'production')).toBe(false);
+    expect(shouldIncludeEntrypoint('feasibility', 'development')).toBe(true);
+    expect(shouldIncludeEntrypoint('feasibility', undefined)).toBe(true);
+    expect(shouldIncludeEntrypoint('popup', 'production')).toBe(true);
+    expect(shouldIncludeEntrypoint('dashboard', 'production')).toBe(true);
   });
 });

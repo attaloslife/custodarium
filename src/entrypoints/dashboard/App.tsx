@@ -28,6 +28,7 @@ import {
   type CollectionKey,
   type SortKey,
 } from '../../dashboard/filters';
+import { BACKUP_REMINDER, computeStorageStatus, formatBytes } from '../../dashboard/storage';
 import type { DashboardData } from '../../dashboard/types';
 import { ProductDetail } from './ProductDetail';
 import { ProductViews, type ViewMode } from './ProductViews';
@@ -297,6 +298,7 @@ export function App() {
   const openProduct: ProductRecord | null =
     data?.products.find((product) => product.id === openProductId) ?? null;
   const folderOptions = folderOptionsWithDepth(data?.folders ?? []);
+  const storageStatus = computeStorageStatus(storage.usage, storage.quota);
 
   async function toggleSelect(productId: string): Promise<void> {
     setSelectedIds((previous) => {
@@ -710,13 +712,33 @@ export function App() {
         </main>
       </div>
 
-      <footer class="library__footer muted">
+      <footer
+        class={`library__footer muted ${
+          storageStatus.level === 'warning' || storageStatus.level === 'critical'
+            ? 'library__footer--alert'
+            : ''
+        }`}
+      >
         <span>Local-first library · data stays in this browser profile</span>
-        <span>
-          {storage.usage !== null
-            ? `Local storage: ${(storage.usage / (1024 * 1024)).toFixed(1)} MB used`
+        <span
+          class={`storage-status storage-status--${storageStatus.level}`}
+          role={
+            storageStatus.level === 'warning' || storageStatus.level === 'critical'
+              ? 'status'
+              : undefined
+          }
+        >
+          {storageStatus.usage !== null && storageStatus.quota !== null
+            ? `Local storage: ${formatBytes(storageStatus.usage)} used of ${formatBytes(
+                storageStatus.quota,
+              )}${
+                storageStatus.percent !== null
+                  ? ` (${storageStatus.percent < 1 ? storageStatus.percent.toFixed(2) : storageStatus.percent.toFixed(1)}%)`
+                  : ''
+              }${storageStatus.label ? ` · ${storageStatus.label}` : ''}`
             : 'Local storage information unavailable'}
         </span>
+        <span class="backup-reminder">{BACKUP_REMINDER}</span>
       </footer>
 
       {folderModal ? (

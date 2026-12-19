@@ -1,11 +1,13 @@
 import {
   MAX_GALLERY_IMAGES,
+  NotFoundError,
   createProduct,
   type CustodariumDatabase,
   type ProductAssetType,
   type ProductAssetRecord,
   type ProductRecord,
 } from '../database';
+import { generateThumbnail, type GeneratedThumbnail } from '../media/thumbnails';
 import { sha256Hex } from '../utils/hash';
 import { createId, nowIso } from '../utils/ids';
 import { findDuplicateProduct as findDuplicate } from './duplicates';
@@ -33,6 +35,8 @@ export interface SaveCaptureOptions extends CaptureSelectionOptions {
   maxAssetBytes?: number;
   concurrency?: number;
   createImageBitmapImpl?: typeof createImageBitmap;
+  generateThumbnailImpl?: typeof generateThumbnail;
+  destinationFolderId?: string | null;
 }
 
 export interface SavedCaptureResult {
@@ -42,6 +46,7 @@ export interface SavedCaptureResult {
   specificationCount: number;
   totalAssetBytes: number;
   deduplicatedAssetCount: number;
+  folderId: string | null;
 }
 
 interface PreparedMedia {
@@ -56,6 +61,7 @@ interface PreparedMedia {
   byteLength: number;
   width?: number;
   height?: number;
+  thumbnail?: GeneratedThumbnail | null;
 }
 
 function dedupeUrls(urls: string[]): string[] {
@@ -189,6 +195,11 @@ export async function saveCapturedProduct(
 ): Promise<SavedCaptureResult> {
   const selection = validateSelection(rawCandidate, options);
 
+  const destinationFolderId = options.destinationFolderId?.trim() || null;
+  if (destinationFolderId && !(await db.folders.get(destinationFolderId))) {
+    throw new NotFoundError('Folder', destinationFolderId);
+  }
+
   // Early duplicate check before any network permission/fetch work.
   const earlyDuplicate = await findDuplicate(db, rawCandidate);
   if (earlyDuplicate) throw new DuplicateProductError(earlyDuplicate);
@@ -251,6 +262,7 @@ export async function saveCapturedProduct(
   }
 
   const prepared: PreparedMedia[] = [];
+  const thumbnailGenerator = options.generateThumbnailImpl ?? generateThumbnail;
   for (const entry of fetched) {
     if (!entry) continue;
     const { task, result } = entry;
@@ -259,6 +271,12 @@ export async function saveCapturedProduct(
       task.kind === 'image'
         ? await getImageDimensions(result.blob, options.createImageBitmapImpl)
         : undefined;
+    const thumbnail =
+      task.kind === 'image'
+        ? await thumbnailGenerator(result.blob, {
+            createImageBitmapImpl: options.createImageBitmapImpl,
+          }).catch(() => null)
+        : null;
     prepared.push({
       url: task.url,
       kind: task.kind,
@@ -271,6 +289,7 @@ export async function saveCapturedProduct(
       byteLength: result.byteLength,
       width: dimensions?.width,
       height: dimensions?.height,
+      thumbnail,
     });
   }
 
@@ -284,13 +303,31 @@ export async function saveCapturedProduct(
   try {
     return await db.transaction(
       'rw',
-      [db.products, db.assets, db.product_assets, db.specifications],
+      [
+        db.products,
+        db.assets,
+        db.product_assets,
+        db.specifications,
+        db.thumbnails,
+        db.folders,
+        db.product_folders,
+      ],
       async () => {
         const duplicate = await findDuplicate(db, rawCandidate);
         if (duplicate) throw new DuplicateProductError(duplicate);
+        if (destinationFolderId && !(await db.folders.get(destinationFolderId))) {
+          throw new NotFoundError('Folder', destinationFolderId);
+        }
 
         const product = await createProduct(db, productInput);
         const now = nowIso();
+        if (destinationFolderId) {
+          await db.product_folders.add({
+            productId: product.id,
+            folderId: destinationFolderId,
+            addedAt: now,
+          });
+        }
         let displayOrder = 0;
         let deduplicatedAssetCount = 0;
         let imageCount = 0;
@@ -327,6 +364,19 @@ export async function saveCapturedProduct(
               createdAt: now,
             };
             await db.assets.add(asset);
+          }
+
+          if (media.kind === 'image' && media.thumbnail) {
+            const existingThumbnail = await db.thumbnails.get(asset.id);
+            if (!existingThumbnail) {
+              await db.thumbnails.put({
+                assetId: asset.id,
+                width: media.thumbnail.width,
+                height: media.thumbnail.height,
+                mimeType: media.thumbnail.mimeType,
+                blob: media.thumbnail.blob,
+              });
+            }
           }
 
           const existingLinks = await db.product_assets
@@ -382,6 +432,7 @@ export async function saveCapturedProduct(
           specificationCount,
           totalAssetBytes,
           deduplicatedAssetCount,
+          folderId: destinationFolderId,
         };
       },
     );

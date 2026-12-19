@@ -1,5 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { BrandMark } from '../../components/BrandMark';
+import { buildFolderTree } from '../../dashboard/filters';
+import { listFolders, type FolderRecord } from '../../database';
 import {
   AssetFetchAggregateError,
   CaptureValidationError,
@@ -56,6 +58,21 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+function folderSelectOptions(folders: FolderRecord[]): Array<{ id: string; label: string }> {
+  const options: Array<{ id: string; label: string }> = [];
+  const visit = (nodes: ReturnType<typeof buildFolderTree>) => {
+    for (const node of nodes) {
+      options.push({
+        id: node.folder.id,
+        label: `${'— '.repeat(node.depth)}${node.folder.name}`,
+      });
+      visit(node.children);
+    }
+  };
+  visit(buildFolderTree(folders));
+  return options;
+}
+
 function describeSaveError(error: unknown): { message: string; failures?: AssetFetchFailure[] } {
   if (
     error instanceof DuplicateProductError ||
@@ -89,6 +106,25 @@ export function App() {
   const [newDocumentUrl, setNewDocumentUrl] = useState('');
   const [formNotice, setFormNotice] = useState('');
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
+  const [folders, setFolders] = useState<FolderRecord[]>([]);
+  const [destinationFolderId, setDestinationFolderId] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void getDatabase()
+      .then((db) => listFolders(db))
+      .then((loaded) => {
+        if (active) setFolders(loaded);
+      })
+      .catch(() => {
+        if (active) setFolders([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const folderOptions = folderSelectOptions(folders);
 
   function updateField(
     field: keyof ExtractedCandidate,
@@ -255,6 +291,7 @@ export function App() {
         selectedImageUrls: resolved.imageUrls,
         primaryImageUrl: resolved.primaryImageUrl,
         selectedDocumentUrls: resolved.documentUrls,
+        destinationFolderId: destinationFolderId || null,
       });
       if (initial.key) removeCaptureHandoff(initial.key);
       setSaveState({ status: 'saved', result });
@@ -288,7 +325,14 @@ export function App() {
         <section class="capture__card capture__success" aria-labelledby="saved-title">
           <h2 id="saved-title">Saved offline</h2>
           <p>
-            <strong>{saveState.result.product.name}</strong> was saved with{' '}
+            <strong>{saveState.result.product.name}</strong> was saved
+            {saveState.result.folderId
+              ? ` in folder “${
+                  folders.find((folder) => folder.id === saveState.result.folderId)?.name ??
+                  'selected folder'
+                }”`
+              : ''}{' '}
+            with{' '}
             {saveState.result.imageCount} image{saveState.result.imageCount === 1 ? '' : 's'} and{' '}
             {saveState.result.documentCount} document
             {saveState.result.documentCount === 1 ? '' : 's'}
@@ -440,6 +484,20 @@ export function App() {
                   value={draft.availability}
                   onInput={(event) => updateField('availability', event.currentTarget.value)}
                 />
+              </label>
+              <label class="capture__field">
+                <span>Save to folder</span>
+                <select
+                  value={destinationFolderId}
+                  onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
+                >
+                  <option value="">No folder (Unsorted)</option>
+                  {folderOptions.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.label}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label class="capture__field capture__field--wide">
                 <span>Description</span>

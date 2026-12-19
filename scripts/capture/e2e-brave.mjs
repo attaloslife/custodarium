@@ -39,10 +39,19 @@ const EXTENSION_SOURCE = resolve(REPO_ROOT, 'dist/brave-mv3');
 const OUT_DIR = join(tmpdir(), 'custodarium-capture-e2e');
 mkdirSync(OUT_DIR, { recursive: true });
 
+const MAIN_IMAGE_BASE64 = readFileSync(
+  new URL('../../public/icon/16.png', import.meta.url),
+).toString('base64');
+const SIDE_IMAGE_BASE64 = readFileSync(
+  new URL('../../public/icon/32.png', import.meta.url),
+).toString('base64');
+const DETAIL_IMAGE_BASE64 = readFileSync(
+  new URL('../../public/icon/48.png', import.meta.url),
+).toString('base64');
 const IMAGES = {
-  'main.png': 'MAIN-IMAGE-ORIGINAL-BYTES',
-  'side.png': 'SIDE-IMAGE-ORIGINAL-BYTES',
-  'detail.png': 'DETAIL-IMAGE-ORIGINAL-BYTES',
+  'main.png': MAIN_IMAGE_BASE64,
+  'side.png': SIDE_IMAGE_BASE64,
+  'detail.png': DETAIL_IMAGE_BASE64,
 };
 const DOCUMENTS = {
   'manual.pdf': '%PDF-1.4 manual original bytes',
@@ -103,7 +112,7 @@ function startServer() {
       const name = url.pathname.slice(5);
       if (name in IMAGES) {
         response.writeHead(200, { 'content-type': 'image/png' });
-        response.end(IMAGES[name]);
+        response.end(Buffer.from(IMAGES[name], 'base64'));
         return;
       }
     }
@@ -204,14 +213,22 @@ async function readDatabase(dbCdp) {
       const products = await readAll('products');
       const assets = await readAll('assets');
       const productAssets = await readAll('product_assets');
+      const productFolders = await readAll('product_folders');
+      const thumbnails = await readAll('thumbnails');
       const assetSummaries = [];
       for (const asset of assets) {
+        const bytes = new Uint8Array(await asset.originalBlob.arrayBuffer());
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        }
         assetSummaries.push({
           id: asset.id,
           mimeType: asset.mimeType,
           fileSize: asset.fileSize,
           sha256: asset.sha256,
           text: await asset.originalBlob.text(),
+          base64: btoa(binary),
         });
       }
       db.close();
@@ -232,6 +249,17 @@ async function readDatabase(dbCdp) {
           isPrimary: link.isPrimary,
           fileName: link.fileName,
           sourceUrl: link.sourceUrl,
+        })),
+        productFolders: productFolders.map((membership) => ({
+          productId: membership.productId,
+          folderId: membership.folderId,
+        })),
+        thumbnails: thumbnails.map((thumbnail) => ({
+          assetId: thumbnail.assetId,
+          width: thumbnail.width,
+          height: thumbnail.height,
+          mimeType: thumbnail.mimeType,
+          size: thumbnail.blob?.size ?? 0,
         })),
       };
     })()`,
@@ -305,6 +333,32 @@ async function main() {
       bluePopup.cdp,
       `document.querySelector('.popup').innerText`,
     );
+    await evaluateJson(
+      bluePopup.cdp,
+      `(async () => {
+        const now = new Date().toISOString();
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('folders', 'readwrite');
+          tx.objectStore('folders').put({
+            id: 'f-folder',
+            parentId: null,
+            name: 'Imports',
+            displayOrder: 0,
+            createdAt: now,
+            updatedAt: now,
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+        return true;
+      })()`,
+    );
     await clickButtonByText(bluePopup.cdp, 'Advanced Save');
 
     let captureTarget;
@@ -341,6 +395,14 @@ async function main() {
         checkboxes[2].click();
         const docSection = document.querySelector('section[aria-labelledby="documents-heading"]');
         docSection.querySelector('.capture__media-item input[type="checkbox"]').click();
+        const folderLabel = Array.from(document.querySelectorAll('.capture__field')).find((label) => label.textContent.includes('Save to folder'));
+        const select = folderLabel?.querySelector('select');
+        if (!select) throw new Error('Destination folder select missing');
+        const option = Array.from(select.options).find((entry) => entry.textContent.trim() === 'Imports');
+        if (!option) throw new Error('Imports folder option missing: ' + Array.from(select.options).map((entry) => entry.textContent).join(','));
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        setter.call(select, option.value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
       })()`,
     );
@@ -367,11 +429,23 @@ async function main() {
     const advancedBlueProduct = results.afterAdvancedSave.products.find(
       (product) => product.selectedVariation?.colour === 'Blue',
     );
+    results.advancedBlueProduct = advancedBlueProduct;
+    const imageAssetIds = [
+      ...new Set(
+        results.afterAdvancedSave.productAssets
+          .filter((link) => link.type === 'image')
+          .map((link) => link.assetId),
+      ),
+    ];
     results.assertions = {
       quickSaveProduct: results.afterQuickSave.products.length === 1,
       quickSaveImageBytes: results.afterQuickSave.assetSummaries.some(
-        (asset) => asset.text === IMAGES['main.png'],
+        (asset) => asset.base64 === IMAGES['main.png'],
       ),
+      quickSaveThumbnail:
+        results.afterQuickSave.thumbnails.length === 1 &&
+        results.afterQuickSave.thumbnails[0]?.width > 0 &&
+        results.afterQuickSave.thumbnails[0]?.height > 0,
       quickSavePrice: results.afterQuickSave.products[0]?.price?.amount === '129.90',
       quickSaveVariation:
         results.afterQuickSave.products[0]?.selectedVariation?.colour === 'Red',
@@ -387,13 +461,27 @@ async function main() {
           (link) => link.type === 'image' && link.isPrimary,
         ).length === 2,
       advancedExactBytes: results.afterAdvancedSave.assetSummaries.some(
-        (asset) => asset.text === IMAGES['side.png'],
+        (asset) => asset.base64 === IMAGES['side.png'],
       ),
       advancedDocBytes: results.afterAdvancedSave.assetSummaries.some(
         (asset) => asset.text === DOCUMENTS['manual.pdf'],
       ),
       advancedDedup: results.afterAdvancedSave.assetSummaries.length === 4,
+      advancedThumbnails:
+        results.afterAdvancedSave.thumbnails.length === 3 &&
+        imageAssetIds.every((assetId) =>
+          results.afterAdvancedSave.thumbnails.some(
+            (thumbnail) => thumbnail.assetId === assetId && thumbnail.size > 0,
+          ),
+        ),
       advancedSecondVariationPrice: advancedBlueProduct?.price?.amount === '119.90',
+      advancedDestinationFolder:
+        Boolean(advancedBlueProduct) &&
+        results.afterAdvancedSave.productFolders.some(
+          (membership) =>
+            membership.productId === advancedBlueProduct.id &&
+            membership.folderId === 'f-folder',
+        ),
     };
 
     writeFileSync(join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2));

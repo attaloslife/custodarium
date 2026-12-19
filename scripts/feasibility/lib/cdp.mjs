@@ -6,7 +6,9 @@ import { join, resolve } from 'node:path';
 export const BRAVE_PATH =
   process.env.BRAVE_PATH ??
   'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe';
-export const EXTENSION_DIR = resolve('dist/brave-mv3');
+export const EXTENSION_DIR = process.env.CUSTODARIUM_EXTENSION_DIR
+  ? resolve(process.env.CUSTODARIUM_EXTENSION_DIR)
+  : resolve('dist/brave-mv3');
 
 export const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 

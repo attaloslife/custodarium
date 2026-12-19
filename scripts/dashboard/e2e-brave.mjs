@@ -7,7 +7,7 @@
  * Requires Brave; run after: npm run build:brave
  *   node scripts/dashboard/e2e-brave.mjs
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -63,8 +63,9 @@ async function setInputValue(cdp, selector, value) {
   );
 }
 
-const TINY_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X4kqWQAAAABJRU5ErkJggg==';
+const TINY_PNG_BASE64 = readFileSync(
+  new URL('../../public/icon/16.png', import.meta.url),
+).toString('base64');
 
 async function seedDatabase(cdp) {
   return evaluateJson(
@@ -193,6 +194,33 @@ async function main() {
       cdp,
       `Array.from(document.querySelectorAll('.product-card__image')).some((img) => img.complete && img.naturalWidth > 0)`,
       'primary blob image rendered',
+    );
+    let lazyThumbnailCount = 0;
+    for (let attempt = 0; attempt < 30 && lazyThumbnailCount === 0; attempt += 1) {
+      lazyThumbnailCount = await evaluateJson(
+        cdp,
+        `(async () => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('custodarium');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const count = await new Promise((resolve, reject) => {
+            const tx = db.transaction('thumbnails', 'readonly');
+            const req = tx.objectStore('thumbnails').count();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          db.close();
+          return count;
+        })()`,
+      );
+      if (lazyThumbnailCount === 0) await sleep(200);
+    }
+    results.lazyThumbnailCount = lazyThumbnailCount;
+    results.storageFooter = await evaluateJson(
+      cdp,
+      `document.querySelector('.library__footer')?.innerText ?? ''`,
     );
 
     // Search across note content.
@@ -615,6 +643,10 @@ async function main() {
       dragDropFolderMove:
         results.toolsAfterDrag.count.includes('3 products') &&
         results.toolsAfterDrag.names.join(',') === 'Cordless Drill Pro,Multimeter,Old Clamp',
+      lazyThumbnailGenerated: results.lazyThumbnailCount >= 1,
+      storageFooter:
+        results.storageFooter.includes('used of') &&
+        results.storageFooter.includes('clearing browser data'),
       noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
     };
 

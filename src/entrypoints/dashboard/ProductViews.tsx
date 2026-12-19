@@ -155,6 +155,7 @@ export function ProductViews({
                           assetId={primaryAssetId}
                           alt={`Primary image for ${product.name}`}
                           class="product-card__image"
+                          thumbnail
                         />
                       </div>
                       <div class="product-card__body">
