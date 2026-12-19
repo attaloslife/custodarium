@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — specification approved |
+| Development status | Pre-alpha — specification approved; v0.0.1 foundation scaffold (unreleased) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is currently in the repository foundation stage. The features described below represent the approved product design, not functionality available in a released extension. There is no installable release yet.
+> **Development notice:** Custodarium is currently in the repository foundation stage. A minimal, unreleased extension shell (v0.0.1) can be built from source, but the product capture, offline library storage and organisation features described below represent the approved product design and are not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -279,18 +279,24 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no installable extension yet. Follow the repository's development issues and releases for progress. Browser-store installation instructions will be added when a tested release becomes available.
+There is no store release or installable build with product features yet. The current v0.0.1 foundation build contains only the extension shell (toolbar popup, placeholder library tab and event-driven background worker) and cannot save or store products. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
-The current repository contains the approved planning and engineering documentation. Clone it to review the specification:
+Requirements: Node.js 22 or newer (see `.nvmrc`) and npm. Dependencies are locked with `package-lock.json`.
 
 ```bash
 git clone https://github.com/attaloslife/custodarium.git
 cd custodarium
+npm ci
+npm run typecheck
+npm test
+npm run build:brave
 ```
 
-The WXT scaffold, dependency lockfile, build commands and automated test pipeline are the next implementation milestone. Installation and build instructions will be published after they have been verified.
+The Brave MV3 build is written to `dist/brave-mv3`. To load the foundation shell, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3`. `npm run build` produces the Chrome MV3 build in `dist/chrome-mv3`, and `npm run dev:brave` starts the WXT development server. `npm run verify` runs typechecking, unit tests and the default build.
+
+GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `main` and pull requests; the build is uploaded as the `custodarium-brave-mv3` artifact.
 
 ## Project documentation
 

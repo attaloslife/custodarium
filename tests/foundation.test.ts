@@ -1,0 +1,49 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildManifest } from '../wxt.config';
+
+const manifest = buildManifest('production');
+
+describe('foundation manifest', () => {
+  it('requests no permissions or host access', () => {
+    expect(manifest.permissions).toEqual([]);
+    expect(manifest.host_permissions).toBeUndefined();
+    expect(manifest.optional_permissions).toBeUndefined();
+    expect(manifest.optional_host_permissions).toBeUndefined();
+  });
+
+  it('declares every icon referenced by the manifest', () => {
+    expect(manifest.icons).toBeDefined();
+
+    for (const path of Object.values(manifest.icons ?? {})) {
+      expect(existsSync(resolve('public', path))).toBe(true);
+    }
+  });
+
+  it('uses a strict production content security policy', () => {
+    const policy = manifest.content_security_policy?.extension_pages ?? '';
+
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("connect-src 'self'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).not.toContain('unsafe-inline');
+    expect(policy).not.toContain('unsafe-eval');
+    expect(policy).not.toContain('http://');
+    expect(policy).not.toContain('https://');
+  });
+
+  it('keeps the development-only policy out of production builds', () => {
+    const developmentPolicy = buildManifest('development').content_security_policy
+      ?.extension_pages;
+
+    expect(developmentPolicy).toContain('unsafe-inline');
+    expect(developmentPolicy).toContain('localhost');
+    expect(developmentPolicy).not.toBe(
+      manifest.content_security_policy?.extension_pages,
+    );
+  });
+});
