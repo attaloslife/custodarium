@@ -6,8 +6,8 @@ import { buildManifest } from '../wxt.config';
 const manifest = buildManifest('production');
 
 describe('foundation manifest', () => {
-  it('requests no permissions or host access', () => {
-    expect(manifest.permissions).toEqual([]);
+  it('requests only the approved unlimitedStorage permission and no host access', () => {
+    expect(manifest.permissions).toEqual(['unlimitedStorage']);
     expect(manifest.host_permissions).toBeUndefined();
     expect(manifest.optional_permissions).toBeUndefined();
     expect(manifest.optional_host_permissions).toBeUndefined();

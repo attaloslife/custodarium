@@ -1,6 +1,6 @@
 {
   "name": "custodarium",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "private": true,
   "description": "Universal product library browser extension. Preserve what you discover.",
   "license": "Apache-2.0",
@@ -21,12 +21,14 @@
     "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
+    "dexie": "4.4.7",
     "fflate": "0.8.4",
     "preact": "11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
     "@types/node": "26.6.12",
+    "fake-indexeddb": "6.2.9",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
     "wxt": "0.21.5"

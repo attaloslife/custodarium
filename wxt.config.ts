@@ -31,7 +31,7 @@ export function buildManifest(mode: string): UserManifest {
     name: 'Custodarium',
     short_name: 'Custodarium',
     description: 'Preserve what you discover. Local-first product library (foundation build).',
-    permissions: [],
+    permissions: ['unlimitedStorage'],
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

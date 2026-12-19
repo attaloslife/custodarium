@@ -10,7 +10,7 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — v0.0.1 foundation scaffold and v0.0.2 feasibility prototypes (unreleased) |
+| Development status | Pre-alpha — v0.0.1 foundation, v0.0.2 feasibility prototypes and v0.1.0 core database engine (unreleased) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |

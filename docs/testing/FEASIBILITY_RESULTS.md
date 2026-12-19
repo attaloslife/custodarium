@@ -45,7 +45,7 @@ Quota and persistence observations:
 **Interpretation / open items:**
 
 - Exact-byte local Blob persistence and reload durability pass on Brave.
-- A 2 GiB default quota is likely insufficient for large image libraries; `unlimitedStorage` and eviction behaviour need a documented permission decision before the v0.1.0 database milestone. This was **not** re-measured in a headed Brave profile yet, and deliberate full-quota/eviction stress was not performed (to avoid destructive disk filling).
+- A 2 GiB default quota is likely insufficient for large image libraries; `unlimitedStorage` was approved and added for v0.1.0 (see decision log). Follow-up check after adding it: `navigator.storage.estimate().quota` still returned 2,147,483,648 bytes in the same fresh headless Brave setup, so the actual quota uplift is **not yet confirmed** and should be checked in a headed profile or with a >2 GiB write stress test. Deliberate full-quota/eviction stress was not performed (to avoid destructive disk filling).
 
 ## 2. ZIP64 streaming and interoperability (fflate 0.8.4)
 

@@ -24,3 +24,11 @@ Dexie on IndexedDB; UUIDv4 identifiers; timestamps UTC ISO-8601; original curren
 
 **Defaults:** English, system theme, grid, one image (max three), no snapshot, import concurrency 3, revisit notices, no telemetry/price polling/currency conversion.
 **Future-only stores:** price_history, availability_history, tracking_rules, alerts, sync_metadata.
+
+## v0.1.0 implementation notes
+- Dexie schema version 1 creates the 14 stores with the logical fields above; `product_folders` and `product_tags` use compound primary keys `[productId+folderId]` / `[productId+tagId]`. `metadata` is a singleton record keyed by `libraryId`; `settings` is keyed by `key`.
+- IndexedDB cannot index booleans or null consistently, so boolean index filters are materialised as numeric `favouriteKey`, `archivedKey` and `isPrimaryKey` fields maintained by the database services. Root folders (`parentId: null`) are ordered by tree traversal rather than a null index query.
+- `assets.sha256` is a unique index; `storeAsset` hashes original bytes locally, stores the original `Blob` unchanged and returns the existing record when content is identical. Removing the last `product_assets` reference deletes the asset and its thumbnail transactionally; deleting a product cleans dependent specifications, memberships, tags, notes, links and unreferenced assets.
+- Gallery links enforce a maximum of three `image` assets per product and a single primary image; documents, snapshots and attachments are separate types and do not consume the gallery limit.
+- `openDatabase` initialises metadata/default settings and rejects databases whose `schemaVersion` is newer than the running application. Future schema changes add Dexie `version(n)` migrations with upgrade transactions; tests cover a versioned upgrade preserving existing records.
+- The `unlimitedStorage` manifest permission was approved for v0.1.0 based on the measured 2 GiB default quota (see decision log and `docs/testing/FEASIBILITY_RESULTS.md`).
