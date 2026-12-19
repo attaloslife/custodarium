@@ -10,7 +10,7 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — specification approved; v0.0.1 foundation scaffold (unreleased) |
+| Development status | Pre-alpha — v0.0.1 foundation scaffold and v0.0.2 feasibility prototypes (unreleased) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
@@ -315,6 +315,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Data handling](docs/security/DATA_HANDLING.md) | Local data lifecycle |
 | [Archive security](docs/security/ARCHIVE_SECURITY.md) | Safe import requirements |
 | [Performance requirements](docs/testing/PERFORMANCE_REQUIREMENTS.md) | Resource budgets |
+| [Feasibility results](docs/testing/FEASIBILITY_RESULTS.md) | v0.0.2 prototype measurements and findings |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |

@@ -2,7 +2,7 @@
 | Milestone | Target version | Status |
 |---|---|---|
 | Foundation | v0.0.1 | Not implemented |
-| Feasibility | v0.0.2 | Pending |
+| Feasibility | v0.0.2 | Prototype results recorded 2026-12-19 (headed/live retailer checks pending) |
 | Local data engine | v0.1.0 | Pending |
 | Universal/manual capture | v0.2.0 | Pending |
 | Library dashboard | v0.3.0 | Pending |

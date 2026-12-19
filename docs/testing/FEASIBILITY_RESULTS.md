@@ -1,0 +1,109 @@
+# Feasibility results — v0.0.2 prototypes
+
+**Date:** 2026-12-19
+**Status:** prototype measurements recorded; not a release and not a claim that all feasibility gates are closed.
+
+## Environment and method
+
+- Windows (`win32`), Node.js `v26.15.1`
+- Brave Browser `159.1.101.63` (Chromium 159), headless (`--headless=new`) with fresh temporary profiles
+- Extension loaded unpacked from `dist/brave-mv3` (production build)
+- Internal unlisted extension page `feasibility.html`, invoked by scripts in `scripts/feasibility/`
+- External ZIP implementation: PowerShell/.NET `System.IO.Compression.ZipArchive`; listing also checked with `bsdtar 3.8.9`
+- No browser permissions were added to the production manifest during these tests
+
+Reproduce (Windows, Brave and PowerShell installed):
+
+```bash
+npm ci
+npm run build:brave
+node scripts/feasibility/run-storage-zip64.mjs
+node scripts/feasibility/run-large-archive.mjs
+node scripts/feasibility/run-permissions.mjs
+node scripts/feasibility/run-idle-worker.mjs
+```
+
+Each runner accepts an optional output directory; otherwise it writes JSON under the system temp directory. The large-archive runner temporarily uses about 4.3 GB of disk for the archive and download and removes the archive afterwards.
+
+## 1. IndexedDB Blob persistence and quota
+
+Measured in the extension origin:
+
+| Test | Result |
+|---|---|
+| 1 MiB random Blob round-trip | SHA-256 and byte length exact match; write 24 ms, read 2.3 ms |
+| 10 MiB random Blob round-trip | SHA-256 and byte length exact match; write 22.3 ms, read 8.8 ms |
+| 50 MiB random Blob round-trip | SHA-256 and byte length exact match; write 67.5 ms, read 32.9 ms |
+| MIME type preservation | `application/octet-stream` preserved |
+| Cross-restart durability (8 MiB random Blob) | Stored, browser closed, reopened same profile; SHA-256 and byte length exact match; write 20.1 ms, read 54 ms |
+
+Quota and persistence observations:
+
+- `navigator.storage.estimate().quota` reported **2,147,483,648 bytes (2 GiB)** before and after the tests in a fresh profile.
+- `navigator.storage.persisted()` was `false`; `navigator.storage.persist()` returned `false` in the headless extension page.
+
+**Interpretation / open items:**
+
+- Exact-byte local Blob persistence and reload durability pass on Brave.
+- A 2 GiB default quota is likely insufficient for large image libraries; `unlimitedStorage` and eviction behaviour need a documented permission decision before the v0.1.0 database milestone. This was **not** re-measured in a headed Brave profile yet, and deliberate full-quota/eviction stress was not performed (to avoid destructive disk filling).
+
+## 2. ZIP64 streaming and interoperability (fflate 0.8.4)
+
+| Test | Result |
+|---|---|
+| Browser writes a compressed entry of 4,296,015,872 bytes (4 GiB + 1 MiB) to OPFS via streaming `Zip`/`ZipDeflate` | Archive 4,253,502 bytes in 63.8 s; finished without errors |
+| fflate streaming read of its own archive | Entry decompressed 4,296,015,872 bytes, all zero, in 21.8 s |
+| .NET `ZipArchive` deep read of browser archive | Entry found, length 4,296,015,872 bytes; all bytes read and zero; no error |
+| .NET creates external ZIP64 archive with 4,296,015,872-byte entry | Archive 4,175,693 bytes in 29.0 s |
+| fflate streaming read of external .NET archive | Entry decompressed 4,296,015,872 bytes, all zero, in 21.9 s |
+| Browser writes a **stored** archive larger than 4 GiB (4,296,016,355 bytes) to OPFS, then downloads it | Written in 33.7 s; downloaded size exact; .NET deep read all 4,296,015,872 entry bytes, all zero; `bsdtar` listed `manifest.json` and `assets/large.bin` |
+
+**Interpretation / open items:**
+
+- fflate 0.8.4 handled ZIP64 size and offset fields above 4 GiB, streaming output to disk without holding a multi-gigabyte array in memory, and remained interoperable with .NET and bsdtar in these tests.
+- In the streaming fflate read of the .NET-created archive, `file.originalSize` was `null`; verification must use actual decompressed byte counts and checksums rather than trusting header fields (consistent with the archive security specification).
+- Only highly compressible zero payloads were used for the >4 GiB tests. Many-entry archives, incompressible media throughput, decompression-bomb limits and CRC/checksum verification tests remain for the archive milestone (v0.7/v0.9).
+
+## 3. Permissions, CORS and scripting mechanics
+
+Local `http://127.0.0.1` fixture server, no real retailer pages or credentials:
+
+| Extension context | Request | Result |
+|---|---|---|
+| Foundation extension (no permissions, CSP `connect-src 'self'`) | Fetch without CORS headers | Blocked (`TypeError: Failed to fetch`) |
+| Foundation extension | Fetch with `Access-Control-Allow-Origin: *` | Blocked (`TypeError: Failed to fetch`) by the strict CSP |
+| Probe extension with no host permission (default CSP) | Fetch without CORS headers | Blocked by CORS (`TypeError: Failed to fetch`) |
+| Probe extension with no host permission | Fetch with CORS allowed | Success, HTTP 200 |
+| Probe extension with `host_permissions: ["http://127.0.0.1/*"]` and `permissions: ["scripting"]` | Fetch without CORS headers | Success, HTTP 200 |
+| Probe extension with host permission + scripting | `scripting.executeScript` on matching fixture tab | Success, read fixture title and DOM text |
+
+**Interpretation / open items:**
+
+- Host permissions bypass CORS for declared origins, and scripting injection works on permitted origins; without host permissions standard CORS applies.
+- The foundation CSP intentionally blocks all external fetches; the future capture/asset download path will require a documented CSP and narrow/optional host-permission decision (never `<all_urls>` by default).
+- Live authenticated list discovery/permissions for Amazon, AliExpress and eBay were **not** tested. That requires user-driven checks in a normal signed-in session; no passwords, cookies or private pages were collected. `activeTab` and optional-permission consent flows also remain untested.
+
+## 4. MV3 service worker suspension and idle resources
+
+- Initial background service worker target was observed and then suspended about 31.7 s after browser launch.
+- Sending a runtime message from the extension page woke the service worker; with no registered listener, the sender received `Could not establish connection. Receiving end does not exist.` as expected.
+- The woken worker was destroyed after **30,040 ms** idle; no keepalive was used.
+- After navigating the lab page to `about:blank` and waiting for suspension, no extension targets remained active.
+- 10-second process-tree sample (7 Brave processes in both runs):
+
+| Measurement | Extension profile | No-extension baseline |
+|---|---:|---:|
+| CPU over 10 s | 0.0625 s (0.625% of one core) | 0.1094 s (1.094% of one core) |
+| Working set | 339.6 MB | 308.0 MB |
+| Established remote HTTPS endpoints | 3 distinct Brave/OS endpoints | Same 3 endpoints |
+
+- CPU difference was within noise (extension sample slightly lower). Whole-tree working-set difference was +31.6 MB in headless mode; this is not precise extension-attributable memory measurement and does **not** verify the preliminary `<15 MB` incremental idle RAM target. A headed DevTools/task-manager measurement is still needed.
+- Extension code makes no network requests, and CSP restricts extension pages to `connect-src 'self'`; the shared remote endpoints appeared in the baseline without the extension.
+
+## Not covered in v0.0.2
+
+- Headed Brave profile quota/eviction and idle memory attribution
+- Chrome (v1.1) runtime validation; Chrome is installed but was not exercised here
+- Firefox compatibility (v1.2)
+- Live authenticated retailer collection discovery/permission prompts
+- Adversarial ZIP/HTML security tests (v0.7/v0.9)
