@@ -6,7 +6,7 @@
 | Local data engine | v0.1.0 | Core database engine implemented (unreleased) |
 | Universal/manual capture | v0.2.0 | Universal/manual capture implemented (unreleased) |
 | Library dashboard | v0.3.0 | Offline dashboard implemented (unreleased) |
-| Amazon | v0.4.0 | Amazon adapter implemented with synthetic fixture tests (live regional verification pending) |
+| Amazon | v0.4.0 | Amazon adapter implemented; fixture tests + user manual live smoke passed 2026-12-19 (full regional matrix pending) |
 | Bulk importer | v0.5.0 | Pending |
 | AliExpress/eBay | v0.6.0 | Pending |
 | Archive interoperability | v0.7.0 | Pending |

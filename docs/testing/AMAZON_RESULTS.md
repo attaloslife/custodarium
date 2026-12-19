@@ -1,7 +1,7 @@
 # Amazon adapter results — v0.4.0
 
 **Date:** 2026-12-19
-**Status:** adapter implementation and synthetic-fixture tests passed; **live Amazon verification across regional marketplaces is pending** (requires user testing in a normal browser session).
+**Status:** adapter implementation, synthetic-fixture tests and a **user-reported manual live smoke test on Amazon product pages passed** (2026-12-19). Specific domains/edge cases tested live were not itemised; automated live/regional regression coverage remains pending.
 
 ## Implemented scope
 
@@ -29,7 +29,7 @@
 
 ## Not verified yet / limitations
 
-- **No live Amazon page verification was performed** (no private retailer pages, credentials or cookies used; only synthetic fixtures modelled on public page structure). Live selector/regional variation checks across the 14 domains, authenticated wishlist/cart pages, CAPTCHA/blocked-page handling and real image CDN origins require manual testing in a normal signed-in browser session.
+- Automated tests use synthetic fixtures only (no private retailer pages, credentials or cookies). A manual live smoke test by the project owner on Amazon product pages passed on 2026-12-19; a systematic live matrix across all 14 regional domains, authenticated wishlist/cart pages, CAPTCHA/blocked-page handling and real image CDN origins is still pending.
 - Amazon list discovery is implemented as adapter foundation only; bulk import preview/queue/UI is v0.5.0.
 - Product `reviewCount` may remain absent where Amazon does not expose a separate review count distinct from ratings; no value is invented.
 - Dedicated Amazon image original-quality retrieval should be validated against live `data-old-hires`/dynamic-image formats before making compatibility claims in v1 documentation.
