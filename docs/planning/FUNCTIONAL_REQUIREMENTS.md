@@ -9,7 +9,7 @@ Download actual original-quality image files locally: **one primary by default**
 ## FR-04 Bulk
 Read-only discovery and selective import of accessible wishlist/cart/saved-for-later/watchlist/list, browser bookmarks, pasted URLs. No manual visiting each item. Preview, pagination/infinite scroll when feasible, enrichment, existing session, optional list-to-folder, dedup, persistent bounded queue, progress/pause/resume/cancel, partial report, retry. Never mutate retailer account.
 ## FR-05 Organisation
-User-defined nested folders without arbitrary depth limits, move/rename/icon/colour/drag/drop, moving products between folders without copying records (a product belongs to one folder at a time; moving replaces its previous folder), bulk operations, Favourites/Unsorted/Archive/Trash, restore and permanent deletion.
+User-defined nested folders without arbitrary depth limits, move/rename/icon/colour/drag/drop, moving products between folders without copying records (Move to folder and drag replace the previous folder by default), explicit multi-folder assignment from product detail when a user intentionally wants the same record in more than one folder, bulk operations, Favourites/Unsorted/Archive/Trash, restore and permanent deletion.
 ## FR-06 Personal data
 Edit/archive, rich-text notes (bold/italic/underline/strike/headings/lists/links), tags, favourites, personal statuses, original URL, manual equivalent retailer links, explicit merge duplicate records. **No custom fields or automatic full version history in v1.**
 ## FR-07 Offline discovery

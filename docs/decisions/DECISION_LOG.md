@@ -31,3 +31,7 @@ Changes to approved scope require a new documented decision and acceptance-test 
 ## 2026-12-19 — single-folder move semantics (supersedes multi-folder UX)
 - Per project owner request, the dashboard now treats folders as **move destinations**, not additive memberships: **Move to folder** replaces any previous folder membership so a product appears in only one folder at a time (no duplicate folder listings/copies). FR-05 and DATABASE_SCHEMA notes updated accordingly; the `product_folders` table remains capable of legacy/multiple rows for clean migration.
 - Removed **Add to folder** and **Remove from folder** bulk actions; **Move to folder** includes a **No folder (Unsorted)** option to clear a folder assignment. Product-detail folder checkboxes became a single folder selector. Dragging a product onto any folder always moves it (single membership); dragging onto **Unsorted** clears its folder assignment. Bulk Favourite/Archive and detail toggles remain.
+
+## 2026-12-20 — explicit multi-folder membership exception
+- Project owner noted a legitimate case where one product should be in two folders. Default **Move to folder** (bulk) and **drag-and-drop** remain replace/move semantics to avoid accidental duplicate folder listings.
+- Product detail **Folders** uses explicit checkboxes again: checking a folder adds membership for the same product record (no copy), unchecking removes that membership; moving the product later via bulk/drag replaces all previous memberships. FR-05 and database schema notes updated accordingly.

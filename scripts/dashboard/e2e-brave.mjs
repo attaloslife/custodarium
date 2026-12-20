@@ -81,19 +81,16 @@ async function selectBulkFolder(cdp, folderName) {
   await sleep(120);
 }
 
-async function setDetailFolder(cdp, folderName) {
+async function setDetailFolderChecked(cdp, folderName, checked) {
   await evaluateJson(
     cdp,
     `(() => {
-      const select = document.querySelector('.detail-folder-select');
-      if (!select) throw new Error('Detail folder select missing');
-      const option = Array.from(select.options).find(
+      const label = Array.from(document.querySelectorAll('.detail-checkbox')).find(
         (entry) => entry.textContent.replace(/^[—\\s]+/, '').trim() === ${JSON.stringify(folderName)}
       );
-      if (!option) throw new Error('Detail folder option missing: ' + ${JSON.stringify(folderName)});
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-      setter.call(select, option.value);
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const input = label?.querySelector('input[type="checkbox"]');
+      if (!input) throw new Error('Detail folder checkbox missing: ' + ${JSON.stringify(folderName)});
+      if (input.checked !== ${checked ? 'true' : 'false'}) input.click();
       return true;
     })()`,
   );
@@ -515,11 +512,14 @@ async function main() {
     );
     await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'unsorted detail open');
     await sleep(250);
-    await setDetailFolder(cdp, 'Tools');
+    await setDetailFolderChecked(cdp, 'Tools', true);
     await waitFor(
       cdp,
-      `document.querySelector('.detail-folder-select')?.value === 'f1'`,
-      'detail folder select set to Tools',
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((entry) => entry.textContent.replace(/^[—\\s]+/, '').trim() === 'Tools');
+        return Boolean(label?.querySelector('input[type="checkbox"]')?.checked);
+      })()`,
+      'detail folder checkbox Tools checked',
     );
     results.unsortedAfterDetailMove = await evaluateJson(
       cdp,
@@ -580,11 +580,14 @@ async function main() {
     );
     await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'Old Clamp detail open');
     await sleep(250);
-    await setDetailFolder(cdp, 'No folder (Unsorted)');
+    await setDetailFolderChecked(cdp, 'Tools', false);
     await waitFor(
       cdp,
-      `document.querySelector('.detail-folder-select')?.value === ''`,
-      'Old Clamp folder select cleared',
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((entry) => entry.textContent.replace(/^[—\\s]+/, '').trim() === 'Tools');
+        return Boolean(label && !label.querySelector('input[type="checkbox"]')?.checked);
+      })()`,
+      'Old Clamp Tools folder unchecked',
     );
     await clickButtonContaining(cdp, 'Close');
     await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed before drag');
@@ -623,6 +626,55 @@ async function main() {
     results.toolsAfterDrag = await evaluateJson(
       cdp,
       `({ count: document.querySelector('.library__count')?.textContent, names: Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort() })`,
+    );
+
+    // Explicit multi-folder membership from product detail (same record, no copy).
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Old Clamp'));
+        card.querySelector('.product-card__button').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'Old Clamp detail for multi-folder');
+    await sleep(250);
+    await setDetailFolderChecked(cdp, 'Cordless', true);
+    await waitFor(
+      cdp,
+      `(() => {
+        const label = Array.from(document.querySelectorAll('.detail-checkbox')).find((entry) => entry.textContent.replace(/^[—\\s]+/, '').trim() === 'Cordless');
+        return Boolean(label?.querySelector('input[type="checkbox"]')?.checked);
+      })()`,
+      'Cordless checkbox checked while Tools stays checked',
+    );
+    results.multiFolderMemberships = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const memberships = await new Promise((resolve, reject) => {
+          const tx = db.transaction('product_folders', 'readonly');
+          const req = tx.objectStore('product_folders').getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return memberships
+          .filter((entry) => entry.productId === 'p4')
+          .map((entry) => entry.folderId)
+          .sort();
+      })()`,
+    );
+    await clickButtonContaining(cdp, 'Close');
+    await waitFor(cdp, `!document.querySelector('.detail-panel')`, 'detail closed after multi-folder');
+    await waitFor(cdp, `document.querySelector('.library__count')?.textContent.includes('3 products')`, 'Tools keeps Old Clamp with multi-folder');
+    results.multiFolderCounts = await evaluateJson(
+      cdp,
+      `Object.fromEntries(Array.from(document.querySelectorAll('.sidebar__folder-button')).map((el) => [el.querySelector('.sidebar__label')?.textContent, el.querySelector('.sidebar__count')?.textContent]))`,
     );
 
     // Drag from folder Tools onto its subfolder Cordless: this must move, leaving Tools.
@@ -909,6 +961,12 @@ async function main() {
       dragDropFolderMove:
         results.toolsAfterDrag.count.includes('3 products') &&
         results.toolsAfterDrag.names.join(',') === 'Cordless Drill Pro,Multimeter,Old Clamp',
+      explicitMultiFolderMembership:
+        results.multiFolderMemberships.length === 2 &&
+        results.multiFolderMemberships.includes('f1') &&
+        results.multiFolderMemberships.includes('f2') &&
+        results.multiFolderCounts.Tools === '3' &&
+        results.multiFolderCounts.Cordless === '1',
       nestedFolderMove:
         !results.afterNestedMove.memberships.some(
           (m) => m.productId === 'p4' && m.folderId === 'f1',
