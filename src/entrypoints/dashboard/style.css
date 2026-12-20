@@ -102,6 +102,11 @@ body {
   min-width: 0;
 }
 
+.library__import-button {
+  padding: 0.45rem 0.7rem;
+  font-size: 0.82rem;
+}
+
 .view-toggle {
   display: inline-flex;
   border: 1px solid var(--border);

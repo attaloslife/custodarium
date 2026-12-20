@@ -32,6 +32,7 @@ import {
 } from '../../dashboard/filters';
 import { BACKUP_REMINDER, computeStorageStatus, formatBytes } from '../../dashboard/storage';
 import type { DashboardData } from '../../dashboard/types';
+import { openBulkImporter } from '../../utils/extension';
 import { ProductDetail } from './ProductDetail';
 import { ProductViews, type ViewMode } from './ProductViews';
 import { Sidebar } from './Sidebar';
@@ -561,6 +562,14 @@ export function App() {
               <option value="updated-desc">Recently updated</option>
             </select>
           </label>
+          <button
+            type="button"
+            class="capture__secondary library__import-button"
+            title="Bulk import from a retailer list or pasted product URLs"
+            onClick={() => void openBulkImporter()}
+          >
+            Import
+          </button>
           <div class="view-toggle" role="group" aria-label="View mode">
             {(['grid', 'table'] as ViewMode[]).map((mode) => (
               <button

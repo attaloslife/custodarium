@@ -60,6 +60,13 @@ export function isAmazonProductUrl(input: string): boolean {
   return detectAmazonPageType(url) === 'product';
 }
 
+export function isAmazonListUrl(input: string): boolean {
+  const url = parseAmazonUrl(input);
+  if (!url) return false;
+  const pageType = detectAmazonPageType(url);
+  return pageType === 'wishlist' || pageType === 'cart';
+}
+
 export function extractAmazonAsin(input: string): string | null {
   const trimmed = input.trim();
   if (/^[A-Z0-9]{10}$/i.test(trimmed)) return trimmed.toUpperCase();

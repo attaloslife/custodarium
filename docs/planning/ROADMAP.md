@@ -7,7 +7,7 @@
 | Universal/manual capture | v0.2.0 | Implemented (unreleased; destination folders, thumbnails, specifications) |
 | Library dashboard | v0.3.0 | Implemented (unreleased; grid/table, thumbnails, storage visibility, move-to-folder default + explicit multi-folder detail) |
 | Amazon | v0.4.0 | Implemented; fixture tests + user manual live smoke passed 2026-12-19 (full regional matrix pending) |
-| Bulk importer | v0.5.0 | Pending |
+| Bulk importer | v0.5.0 | Implemented with fixture tests + Brave e2e (live Amazon list/permission checks pending; bookmarks deferred) |
 | AliExpress/eBay | v0.6.0 | Pending |
 | Archive interoperability | v0.7.0 | Pending |
 | Compare/link | v0.8.0 | Pending |

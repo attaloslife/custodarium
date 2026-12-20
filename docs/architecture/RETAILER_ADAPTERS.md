@@ -16,3 +16,8 @@ Three-level strategy: dedicated retailer adapter → universal structured/meta/v
 ## v0.4.0 implementation notes
 - Amazon adapter modules live under `src/retailers/amazon/` (`detect.ts` for 14 marketplace domains, URL/ASIN normalisation and page-type detection; `extract-page.ts` as a self-contained user-initiated page extractor; `discover-page.ts` as read-only wishlist/cart/Saved-for-Later discovery foundation). `src/retailers/registry.ts` selects Amazon for Amazon product URLs and falls back to the universal extractor if dedicated extraction yields no valid product.
 - No credentials/cookies are collected and no automatic account or cart actions exist. Live regional/authenticated validation is tracked separately from synthetic fixture tests; compatibility is not claimed until tested.
+
+## v0.5.0 bulk import implementation notes
+- Bulk modules live under `src/bulk/` (handoff sanitisation/merge, pasted URL parsing, duplicate matching, background-tab enrichment/discovery, persistent concurrency-bounded `BulkImportRunner`). `src/entrypoints/import/` provides the preview/queue/report wizard; popup detects Amazon wishlist/cart pages and dashboard exposes an Import button.
+- Import enrichment uses bounded inactive tabs and existing extractors, saves metadata + one primary image/thumbnail + optional folder membership, skips duplicates, and records per-item attempts/errors in `import_jobs`. Pagination is a user-clicked background-tab discovery step; no automatic account actions or CAPTCHA/auth bypass.
+- Live regional/authenticated list verification remains manual; browser bookmark import awaits an optional bookmarks permission decision.

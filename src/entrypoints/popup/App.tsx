@@ -19,13 +19,23 @@ import {
   type SavedCaptureResult,
 } from '../../capture/save';
 import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
+import { discoveryToHandoff, storeImportHandoff } from '../../bulk/handoff';
 import { getAppVersion, openDashboard } from '../../utils/extension';
+import { isAmazonListUrl } from '../../retailers/amazon/detect';
+import { discoverAmazonListInPage } from '../../retailers/amazon/discover-page';
 import { captureAdapterForUrl } from '../../retailers/registry';
+import type { AmazonListDiscoveryResult } from '../../retailers/shared/types';
 import { extractPageProduct } from '../../retailers/universal/extract-page';
 
 type PopupState =
   | { status: 'loading' }
   | { status: 'error'; message: string; tabId: number | null; tabUrl: string; tabTitle: string }
+  | {
+      status: 'list-ready';
+      discovery: AmazonListDiscoveryResult;
+      tabId: number;
+      tabUrl: string;
+    }
   | { status: 'ready'; candidate: ExtractedCandidate; tabId: number; duplicate?: ProductRecord }
   | { status: 'saving'; candidate: ExtractedCandidate; tabId: number }
   | { status: 'saved'; result: SavedCaptureResult }
@@ -41,6 +51,8 @@ async function getActiveTab(): Promise<{ id?: number; url?: string; title?: stri
   const tabs = await browser.tabs.query({ active: true, currentWindow: true });
   return tabs[0];
 }
+
+
 
 async function openCapturePage(
   candidate: ExtractedCandidate,
@@ -84,6 +96,28 @@ export function App() {
         tab = await getActiveTab();
         if (!tab?.id) {
           throw new Error('No active tab is available.');
+        }
+        if (tab.url && isAmazonListUrl(tab.url)) {
+          const listUrl = tab.url;
+          const injection = await browser.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: discoverAmazonListInPage,
+          });
+          const discovery = injection[0]?.result as AmazonListDiscoveryResult | undefined;
+          if (!discovery || discovery.items.length === 0) {
+            throw new Error(
+              'No products were found on this list page. Open a populated wishlist or cart page to import.',
+            );
+          }
+          if (!cancelled) {
+            setState({
+              status: 'list-ready',
+              discovery,
+              tabId: tab.id,
+              tabUrl: listUrl,
+            });
+          }
+          return;
         }
         const adapter = captureAdapterForUrl(tab.url);
         const runExtractor = async (func: () => ExtractedCandidate) => {
@@ -204,6 +238,20 @@ export function App() {
     }
   }
 
+  async function handleOpenBulkImporter(
+    discovery: AmazonListDiscoveryResult,
+    tabUrl: string,
+  ) {
+    try {
+      const key = storeImportHandoff(discoveryToHandoff(discovery, tabUrl));
+      const url = browser.runtime.getURL(`/import.html?import=${encodeURIComponent(key)}`);
+      await browser.tabs.create({ url });
+      window.close();
+    } catch {
+      // Keep popup open.
+    }
+  }
+
   return (
     <main class="popup">
       <header class="popup__header">
@@ -219,6 +267,43 @@ export function App() {
         <p class="popup__status" role="status">
           Reading product information from this page…
         </p>
+      ) : null}
+
+      {state.status === 'list-ready' ? (
+        <section class="popup__preview" aria-label="Bulk import preview">
+          <p class="popup__eyebrow">Bulk import preview</p>
+          <h2 class="popup__product-name">
+            {state.discovery.pageType === 'wishlist'
+              ? 'Wishlist detected'
+              : 'Cart / Saved for Later detected'}
+          </h2>
+          <p class="muted popup__meta">
+            {state.discovery.items.length} product
+            {state.discovery.items.length === 1 ? '' : 's'} found on this page
+            {state.discovery.nextPageUrl ? ' · more pages available in the importer' : ''}
+          </p>
+          <ul class="popup__import-list">
+            {state.discovery.items.slice(0, 4).map((item) => (
+              <li key={`${item.retailerProductId}:${item.url}`}>{item.title}</li>
+            ))}
+            {state.discovery.items.length > 4 ? (
+              <li class="muted">…and {state.discovery.items.length - 4} more</li>
+            ) : null}
+          </ul>
+          <div class="popup__actions">
+            <button
+              type="button"
+              class="popup__primary"
+              onClick={() => void handleOpenBulkImporter(state.discovery, state.tabUrl)}
+            >
+              Open bulk importer
+            </button>
+          </div>
+          <p class="muted popup__hint">
+            Preview, select items and choose a destination folder before importing. Import is
+            read-only and never changes your retailer account.
+          </p>
+        </section>
       ) : null}
 
       {state.status === 'ready' ? (
@@ -352,7 +437,7 @@ export function App() {
         </section>
       ) : null}
 
-      {state.status !== 'error' ? (
+      {state.status !== 'error' && state.status !== 'list-ready' ? (
         <button
           type="button"
           class="popup__link"

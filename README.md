@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — up to v0.4.0 Amazon adapter with universal/manual capture, offline dashboard and database engine (unreleased; manual Amazon live smoke passed, full regional matrix pending) |
+| Development status | Pre-alpha — up to v0.5.0 bulk importer with Amazon adapter, universal/manual capture, offline dashboard and database engine (unreleased; manual Amazon live smoke passed, full regional/list matrix pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.4.0 build adds an Amazon product adapter (14 approved marketplace domains, fixture-tested; live regional verification pending) alongside universal/manual capture, local original image/document storage and the offline library dashboard. AliExpress/eBay adapters, bulk import UI, archive export/import, comparison and revisit updates described below represent the approved product design and are not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.5.0 build adds a bulk importer (Amazon wishlist/cart/Saved-for-Later preview, pasted URLs, persistent queue with progress/pause/resume/cancel/retry and partial report) alongside the Amazon adapter, universal/manual capture, local original storage and offline dashboard. AliExpress/eBay adapters, browser bookmark import, archive export/import, comparison and revisit updates described below represent the approved product design and are not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -296,7 +296,7 @@ npm run build:brave
 
 The Brave MV3 build is written to `dist/brave-mv3`. To load it, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3`. Reload the extension after rebuilding. Open a product page, click the Custodarium toolbar icon, review the preview and use **Quick Save** or **Advanced Save**; saving media prompts only for the selected media origins. `npm run build` produces the Chrome MV3 build in `dist/chrome-mv3`, and `npm run dev:brave` starts the WXT development server. `npm run verify` runs typechecking, unit tests and the default build.
 
-Capture smoke test (Windows with Brave): `node scripts/capture/e2e-brave.mjs` after `npm run build:brave`. Dashboard smoke test: `node scripts/dashboard/e2e-brave.mjs`. The internal feasibility lab page is development-only and excluded from production builds; feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md`.
+Smoke tests (Windows with Brave, after `npm run build:brave`): `node scripts/capture/e2e-brave.mjs`, `node scripts/dashboard/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs`. The internal feasibility lab page is development-only and excluded from production builds; feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md`.
 
 GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `main` and pull requests; the build is uploaded as the `custodarium-brave-mv3` artifact.
 
@@ -322,6 +322,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Dashboard results](docs/testing/DASHBOARD_RESULTS.md) | v0.3.0+ dashboard checks and limitations |
 | [Dashboard performance](docs/testing/DASHBOARD_PERFORMANCE.md) | Focused 10k-product helper performance check |
 | [Amazon results](docs/testing/AMAZON_RESULTS.md) | v0.4.0 Amazon adapter checks and limitations |
+| [Bulk import results](docs/testing/BULK_IMPORT_RESULTS.md) | v0.5.0 bulk importer checks and limitations |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |

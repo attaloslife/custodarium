@@ -1,0 +1,772 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { BrandMark } from '../../components/BrandMark';
+import {
+  createImportJob,
+  listFolders,
+  listImportJobs,
+  updateImportJob,
+  type CustodariumDatabase,
+  type FolderRecord,
+  type ImportJobRecord,
+} from '../../database';
+import { getDatabase } from '../../database/client';
+import { requestMediaPermissions } from '../../capture/permissions';
+import { buildFolderTree } from '../../dashboard/filters';
+import {
+  discoveryToHandoff,
+  loadImportHandoff,
+  mergeBulkItems,
+  removeImportHandoff,
+} from '../../bulk/handoff';
+import { discoverListFromUrl } from '../../bulk/discover';
+import { findListItemDuplicate } from '../../bulk/duplicates';
+import {
+  BulkImportRunner,
+  createBulkImportJobInput,
+} from '../../bulk/runner';
+import {
+  parseJobQueue,
+  resetFailedItems,
+  type BulkImportHandoff,
+  type BulkImportItem,
+} from '../../bulk/types';
+import { parsePastedUrls } from '../../bulk/urls';
+import { isAmazonHost } from '../../retailers/amazon/detect';
+import { openDashboard } from '../../utils/extension';
+
+function readInitialHandoff(): { key: string; handoff: BulkImportHandoff | null } {
+  const key = new URLSearchParams(window.location.search).get('import') ?? '';
+  if (!key) return { key: '', handoff: null };
+  const handoff = loadImportHandoff(key);
+  return { key, handoff };
+}
+
+function folderOptions(folders: FolderRecord[]): Array<{ id: string; label: string }> {
+  const options: Array<{ id: string; label: string }> = [];
+  const visit = (nodes: ReturnType<typeof buildFolderTree>) => {
+    for (const node of nodes) {
+      options.push({
+        id: node.folder.id,
+        label: `${'— '.repeat(node.depth)}${node.folder.name}`,
+      });
+      visit(node.children);
+    }
+  };
+  visit(buildFolderTree(folders));
+  return options;
+}
+
+function isAmazonRetailer(retailer: string): boolean {
+  const normalized = retailer.toLowerCase().replace(/^www\./, '');
+  return normalized === 'amazon' || isAmazonHost(normalized);
+}
+
+function jobSourceLabel(job: ImportJobRecord): string {
+  const source = job.sourceType === 'pasted-urls' ? 'Pasted URLs' : job.sourceType;
+  return job.sourceUrl ? `${source} · ${job.sourceUrl}` : source;
+}
+
+function statusLabel(status: string): string {
+  switch (status) {
+    case 'running':
+      return 'Running';
+    case 'paused':
+      return 'Paused';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'failed':
+      return 'Failed';
+    default:
+      return 'Pending';
+  }
+}
+
+export function App() {
+  const [initial] = useState(readInitialHandoff);
+  const [database, setDatabase] = useState<CustodariumDatabase | null>(null);
+  const [folders, setFolders] = useState<FolderRecord[]>([]);
+  const [jobs, setJobs] = useState<ImportJobRecord[]>([]);
+  const [items, setItems] = useState<BulkImportItem[]>(initial.handoff?.items ?? []);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [duplicateNames, setDuplicateNames] = useState<Map<string, string>>(new Map());
+  const [sourceType] = useState(initial.handoff?.sourceType ?? 'pasted-urls');
+  const [sourceUrl] = useState(initial.handoff?.sourceUrl ?? '');
+  const [nextPageUrl, setNextPageUrl] = useState<string | undefined>(
+    initial.handoff?.nextPageUrl,
+  );
+  const [destinationFolderId, setDestinationFolderId] = useState('');
+  const [pastedUrls, setPastedUrls] = useState('');
+  const [job, setJob] = useState<ImportJobRecord | null>(null);
+  const [runnerState, setRunnerState] = useState<'idle' | 'running' | 'paused'>('idle');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const runnerRef = useRef<BulkImportRunner | null>(null);
+  const knownItemIdsRef = useRef<Set<string>>(new Set());
+
+  async function refreshJobs(db?: CustodariumDatabase): Promise<void> {
+    const activeDb = db ?? database ?? (await getDatabase());
+    const loaded = await listImportJobs(activeDb);
+    setJobs([...loaded].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)));
+  }
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const db = await getDatabase();
+        const [loadedFolders, loadedJobs] = await Promise.all([
+          listFolders(db),
+          listImportJobs(db),
+        ]);
+        if (!active) return;
+        setDatabase(db);
+        setFolders(loadedFolders);
+        setJobs([...loadedJobs].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)));
+      } catch (loadError) {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : 'Could not open the local library.');
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (items.length === 0) {
+      setDuplicateNames(new Map());
+      knownItemIdsRef.current = new Set();
+      return;
+    }
+    void (async () => {
+      try {
+        const db = database ?? (await getDatabase());
+        const map = new Map<string, string>();
+        for (const item of items) {
+          const duplicate = await findListItemDuplicate(db, item);
+          if (duplicate) map.set(item.id, duplicate.name);
+        }
+        if (!active) return;
+        const previousKnown = knownItemIdsRef.current;
+        knownItemIdsRef.current = new Set(items.map((item) => item.id));
+        setDuplicateNames(map);
+        setSelectedIds((previous) => {
+          const next = new Set(previous);
+          for (const item of items) {
+            if (map.has(item.id)) next.delete(item.id);
+            else if (!previousKnown.has(item.id)) next.add(item.id);
+          }
+          return next;
+        });
+      } catch {
+        if (active) setDuplicateNames(new Map());
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [items, database]);
+
+  const options = useMemo(() => folderOptions(folders), [folders]);
+  const queue = job ? parseJobQueue(job) : [];
+  const selectedItems = items.filter(
+    (item) => selectedIds.has(item.id) && !duplicateNames.has(item.id),
+  );
+
+  function toggleSelection(id: string): void {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAll(): void {
+    setSelectedIds(
+      new Set(items.filter((item) => !duplicateNames.has(item.id)).map((item) => item.id)),
+    );
+  }
+
+  function selectNone(): void {
+    setSelectedIds(new Set());
+  }
+
+  function handleAddPastedUrls(): void {
+    const parsed = parsePastedUrls(pastedUrls);
+    if (parsed.length === 0) {
+      setError('Enter one or more valid http(s) product URLs, one per line.');
+      return;
+    }
+    setItems((previous) => mergeBulkItems(previous, parsed));
+    setPastedUrls('');
+    setError('');
+    setNotice(`Added ${parsed.length} URL${parsed.length === 1 ? '' : 's'} to the preview.`);
+  }
+
+  async function handleLoadNextPage(): Promise<void> {
+    if (!nextPageUrl || busy) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const permissionPromise = requestMediaPermissions([nextPageUrl]);
+      const permission = await permissionPromise;
+      if (!permission.granted) {
+        throw new Error('Permission to load the next list page was not granted.');
+      }
+      const discovery = await discoverListFromUrl(nextPageUrl);
+      const pageHandoff = discoveryToHandoff(discovery, nextPageUrl);
+      setItems((previous) => mergeBulkItems(previous, pageHandoff.items));
+      setNextPageUrl(discovery.nextPageUrl);
+      setNotice(
+        `Loaded ${pageHandoff.items.length} more item${pageHandoff.items.length === 1 ? '' : 's'}.`,
+      );
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load the next page.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function launchRunner(db: CustodariumDatabase, jobRecord: ImportJobRecord): BulkImportRunner {
+    const runner = new BulkImportRunner({
+      db,
+      job: jobRecord,
+      concurrency: 3,
+      maxRetries: 2,
+      onUpdate: (updated) => {
+        if (runnerRef.current === runner) setJob(updated);
+      },
+    });
+    runnerRef.current = runner;
+    setJob(runner.getJob());
+    setRunnerState('running');
+    void runner
+      .run()
+      .then(async (finalJob) => {
+        setJob(finalJob);
+        if (runnerRef.current === runner) {
+          runnerRef.current = null;
+          setRunnerState('idle');
+        }
+        await refreshJobs(db);
+      })
+      .catch((runError: unknown) => {
+        if (runnerRef.current === runner) {
+          runnerRef.current = null;
+          setRunnerState('idle');
+        }
+        setError(runError instanceof Error ? runError.message : 'Import job failed.');
+      });
+    return runner;
+  }
+
+  async function handleStartImport(): Promise<void> {
+    if (busy || selectedItems.length === 0) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const urls = selectedItems.map((item) => item.url);
+      if (selectedItems.some((item) => isAmazonRetailer(item.retailer))) {
+        urls.push(
+          'https://m.media-amazon.com/',
+          'https://images-na.ssl-images-amazon.com/',
+          'https://images-eu.ssl-images-amazon.com/',
+          'https://images-fe.ssl-images-amazon.com/',
+        );
+      }
+      const permissionPromise = requestMediaPermissions(urls);
+      const permission = await permissionPromise;
+      if (!permission.granted) {
+        throw new Error(
+          'Permission to read the selected product pages/media origins was not granted.',
+        );
+      }
+      const db = database ?? (await getDatabase());
+      const created = await createImportJob(
+        db,
+        createBulkImportJobInput({
+          sourceType,
+          sourceUrl,
+          retailer: selectedItems[0]?.retailer,
+          destinationFolderId: destinationFolderId || null,
+          items: selectedItems,
+        }),
+      );
+      if (initial.key) removeImportHandoff(initial.key);
+      await refreshJobs(db);
+      launchRunner(db, created);
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : 'Could not start the import.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePause(): Promise<void> {
+    const runner = runnerRef.current;
+    if (!runner) return;
+    try {
+      const updated = await runner.pause();
+      setJob(updated);
+      setRunnerState('paused');
+      await refreshJobs();
+    } catch (pauseError) {
+      setError(pauseError instanceof Error ? pauseError.message : 'Could not pause import.');
+    }
+  }
+
+  async function handleResume(): Promise<void> {
+    const runner = runnerRef.current;
+    if (runner) {
+      try {
+        const updated = await runner.resume();
+        setJob(updated);
+        setRunnerState('running');
+      } catch (resumeError) {
+        setError(resumeError instanceof Error ? resumeError.message : 'Could not resume import.');
+      }
+      return;
+    }
+    if (!job) return;
+    try {
+      const db = database ?? (await getDatabase());
+      const fresh = await db.import_jobs.get(job.id);
+      if (!fresh) throw new Error('Import job no longer exists.');
+      launchRunner(db, fresh);
+    } catch (resumeError) {
+      setError(resumeError instanceof Error ? resumeError.message : 'Could not resume import.');
+    }
+  }
+
+  async function handleCancel(): Promise<void> {
+    const runner = runnerRef.current;
+    try {
+      if (runner) {
+        const updated = await runner.cancel();
+        setJob(updated);
+        runnerRef.current = null;
+        setRunnerState('idle');
+      } else if (job) {
+        const db = database ?? (await getDatabase());
+        const updated = await updateImportJob(db, job.id, { status: 'cancelled' });
+        setJob(updated);
+      }
+      await refreshJobs();
+    } catch (cancelError) {
+      setError(cancelError instanceof Error ? cancelError.message : 'Could not cancel import.');
+    }
+  }
+
+  async function handleRetryFailed(): Promise<void> {
+    if (!job || runnerState !== 'idle') return;
+    try {
+      const db = database ?? (await getDatabase());
+      const fresh = await db.import_jobs.get(job.id);
+      if (!fresh) throw new Error('Import job no longer exists.');
+      const retriedQueue = resetFailedItems(parseJobQueue(fresh));
+      const updated = await updateImportJob(db, fresh.id, {
+        status: 'pending',
+        queue: retriedQueue,
+      });
+      setJob(updated);
+      launchRunner(db, updated);
+    } catch (retryError) {
+      setError(retryError instanceof Error ? retryError.message : 'Could not retry failed items.');
+    }
+  }
+
+  async function handleOpenJob(jobRecord: ImportJobRecord): Promise<void> {
+    setError('');
+    setNotice('');
+    setJob(jobRecord);
+    setRunnerState('idle');
+  }
+
+  async function handleBackToPreview(): Promise<void> {
+    if (runnerState === 'running' || runnerState === 'paused') return;
+    setJob(null);
+    setError('');
+    setNotice('');
+    await refreshJobs();
+  }
+
+  async function handleNewImport(): Promise<void> {
+    if (runnerState === 'running' || runnerState === 'paused') return;
+    setJob(null);
+    setItems([]);
+    setSelectedIds(new Set());
+    setDuplicateNames(new Map());
+    setNextPageUrl(undefined);
+    setDestinationFolderId('');
+    setPastedUrls('');
+    setError('');
+    setNotice('');
+    knownItemIdsRef.current = new Set();
+    await refreshJobs();
+  }
+
+  if (job) {
+    const processedPercent =
+      job.counts.discovered > 0
+        ? Math.min(100, Math.round((job.counts.processed / job.counts.discovered) * 100))
+        : 0;
+    const hasPending = queue.some(
+      (item) => item.status === 'pending' || item.status === 'running',
+    );
+    const canResume = runnerState !== 'running' && hasPending && job.status !== 'completed';
+    const canPause = runnerState === 'running';
+    const canCancel =
+      runnerState === 'running' ||
+      runnerState === 'paused' ||
+      job.status === 'running' ||
+      job.status === 'paused' ||
+      job.status === 'pending';
+    const canRetry = runnerState === 'idle' && job.counts.failed > 0;
+    const folderName =
+      folders.find((folder) => folder.id === job.destinationFolderId)?.name ?? 'No folder (Unsorted)';
+    return (
+      <div class="import">
+        <header class="import__header">
+          <BrandMark variant="horizontal" class="import__logo" />
+          <div class="import__heading">
+            <p class="import__eyebrow">Bulk import</p>
+            <h1>Import job</h1>
+          </div>
+        </header>
+
+        {error ? (
+          <p class="import__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <section class="import__card">
+          <div class="import__job-summary">
+            <div>
+              <h2>{jobSourceLabel(job)}</h2>
+              <p class="muted">
+                {queue.length} discovered · destination: {folderName}
+              </p>
+            </div>
+            <span class={`import__status import__status--${job.status}`}>
+              {runnerState === 'paused' ? 'Paused' : statusLabel(job.status)}
+            </span>
+          </div>
+          <div
+            class="import__progress"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={processedPercent}
+          >
+            <div class="import__progress-bar" style={{ width: `${processedPercent}%` }} />
+          </div>
+          <p class="muted">
+            {job.counts.processed} / {job.counts.discovered} processed ({processedPercent}%) ·{' '}
+            {job.counts.succeeded} succeeded · {job.counts.skipped} skipped ·{' '}
+            {job.counts.failed} failed
+          </p>
+          <div class="import__actions">
+            {canPause ? (
+              <button
+                type="button"
+                class="import__secondary"
+                onClick={() => void handlePause()}
+              >
+                Pause
+              </button>
+            ) : null}
+            {canResume ? (
+              <button
+                type="button"
+                class="import__primary"
+                onClick={() => void handleResume()}
+              >
+                Resume
+              </button>
+            ) : null}
+            {canCancel ? (
+              <button
+                type="button"
+                class="import__secondary"
+                onClick={() => void handleCancel()}
+              >
+                Cancel
+              </button>
+            ) : null}
+            {canRetry ? (
+              <button
+                type="button"
+                class="import__primary"
+                onClick={() => void handleRetryFailed()}
+              >
+                Retry failed ({job.counts.failed})
+              </button>
+            ) : null}
+            {runnerState === 'idle' ? (
+              <>
+                <button
+                  type="button"
+                  class="import__secondary"
+                  onClick={() => void handleBackToPreview()}
+                >
+                  Back to preview
+                </button>
+                <button
+                  type="button"
+                  class="import__secondary"
+                  onClick={() => void handleNewImport()}
+                >
+                  New import
+                </button>
+                <button
+                  type="button"
+                  class="import__secondary"
+                  onClick={() => void openDashboard()}
+                >
+                  Open library
+                </button>
+              </>
+            ) : null}
+          </div>
+        </section>
+
+        {job.counts.processed === job.counts.discovered && job.counts.discovered > 0 ? (
+          <section class="import__card import__report" aria-label="Import report">
+            <h2>Report</h2>
+            <p>
+              Import finished: {job.counts.succeeded} succeeded, {job.counts.skipped} skipped
+              (already in library), {job.counts.failed} failed.
+            </p>
+            {job.counts.failed > 0 ? (
+              <p class="muted">
+                Failed items remain available for retry; no existing library records were
+                overwritten.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        <section class="import__card" aria-label="Import queue">
+          <h2>Queue</h2>
+          <ul class="import__queue">
+            {queue.map((item) => (
+              <li class="import__queue-item" key={item.id}>
+                <span class={`import__item-status import__item-status--${item.status}`}>
+                  {item.status}
+                </span>
+                <div class="import__item-body">
+                  <span class="import__item-title">{item.title}</span>
+                  <span class="muted import__item-url">{item.url}</span>
+                  {item.error ? (
+                    <span class="import__item-error">
+                      {item.status === 'failed' ? 'Error: ' : ''}
+                      {item.error}
+                    </span>
+                  ) : null}
+                </div>
+                {item.attempts > 1 ? (
+                  <span class="muted import__item-attempts">attempts: {item.attempts}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div class="import">
+      <header class="import__header">
+        <BrandMark variant="horizontal" class="import__logo" />
+        <div class="import__heading">
+          <p class="import__eyebrow">Bulk import</p>
+          <h1>{items.length > 0 ? 'Select products to import' : 'Import products'}</h1>
+        </div>
+      </header>
+
+      {error ? (
+        <p class="import__error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p class="import__notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      <section class="import__card">
+        <div class="import__section-header">
+          <div>
+            <h2>Preview</h2>
+            <p class="muted">
+              {sourceUrl
+                ? `Source: ${sourceType === 'wishlist' ? 'Wishlist' : 'Cart / Saved for Later'} — ${sourceUrl}`
+                : 'Paste product URLs or open the importer from a supported list page.'}
+            </p>
+          </div>
+          {items.length > 0 ? (
+            <div class="import__actions">
+              <button type="button" class="import__secondary" onClick={selectAll}>
+                Select all
+              </button>
+              <button type="button" class="import__secondary" onClick={selectNone}>
+                Select none
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {items.length === 0 ? (
+          <p class="muted">
+            Open an Amazon wishlist or cart page and use the Custodarium toolbar icon, or paste
+            product URLs below.
+          </p>
+        ) : (
+          <ul class="import__items">
+            {items.map((item) => {
+              const duplicateName = duplicateNames.get(item.id);
+              const checked = selectedIds.has(item.id) && !duplicateName;
+              return (
+                <li
+                  class={`import__item ${duplicateName ? 'import__item--duplicate' : ''}`}
+                  key={item.id}
+                >
+                  <label class="import__item-label">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={Boolean(duplicateName)}
+                      onChange={() => toggleSelection(item.id)}
+                    />
+                    <span class="import__item-body">
+                      <span class="import__item-title">{item.title}</span>
+                      <span class="muted import__item-url">
+                        {item.priceText ? `${item.priceText} · ` : ''}
+                        {item.retailer}
+                        {item.retailerProductId ? ` · ${item.retailerProductId}` : ''}
+                        {item.listType === 'saved-for-later' ? ' · Saved for Later' : ''}
+                      </span>
+                      {duplicateName ? (
+                        <span class="import__item-duplicate">
+                          Already in library: {duplicateName} — will be skipped
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {nextPageUrl ? (
+          <div class="import__actions">
+            <button
+              type="button"
+              class="import__secondary"
+              disabled={busy}
+              onClick={() => void handleLoadNextPage()}
+            >
+              {busy ? 'Loading next page…' : 'Load next list page'}
+            </button>
+          </div>
+        ) : null}
+
+        <div class="import__paste">
+          <label class="import__field-label" for="pasted-urls">
+            Add product URLs (one per line)
+          </label>
+          <textarea
+            id="pasted-urls"
+            rows={3}
+            placeholder="https://www.amazon.com/dp/…"
+            value={pastedUrls}
+            onInput={(event) => setPastedUrls(event.currentTarget.value)}
+          />
+          <div class="import__actions">
+            <button
+              type="button"
+              class="import__secondary"
+              disabled={!pastedUrls.trim()}
+              onClick={handleAddPastedUrls}
+            >
+              Add to preview
+            </button>
+          </div>
+        </div>
+
+        {items.length > 0 ? (
+          <div class="import__start">
+            <label class="import__field-label">
+              <span>Destination folder</span>
+              <select
+                aria-label="Destination folder"
+                value={destinationFolderId}
+                onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
+              >
+                <option value="">No folder (Unsorted)</option>
+                {options.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              class="import__primary"
+              disabled={busy || selectedItems.length === 0}
+              onClick={() => void handleStartImport()}
+            >
+              {busy
+                ? 'Preparing…'
+                : `Start import (${selectedItems.length} selected)`}
+            </button>
+            <p class="muted import__hint">
+              Import reads product pages and stores metadata plus the primary image locally;
+              it never changes your cart, wishlist or account. Missing data is not invented.
+            </p>
+          </div>
+        ) : null}
+      </section>
+
+      {jobs.length > 0 ? (
+        <section class="import__card" aria-label="Recent import jobs">
+          <h2>Recent import jobs</h2>
+          <ul class="import__jobs">
+            {jobs.slice(0, 8).map((jobRecord) => (
+              <li class="import__job-row" key={jobRecord.id}>
+                <div>
+                  <strong>{jobSourceLabel(jobRecord)}</strong>
+                  <p class="muted">
+                    {statusLabel(jobRecord.status)} · {jobRecord.counts.succeeded} succeeded ·{' '}
+                    {jobRecord.counts.skipped} skipped · {jobRecord.counts.failed} failed ·{' '}
+                    {jobRecord.counts.discovered} discovered
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="import__secondary"
+                  onClick={() => void handleOpenJob(jobRecord)}
+                >
+                  Open
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

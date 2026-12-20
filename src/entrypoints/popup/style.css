@@ -87,6 +87,20 @@ body {
   gap: 0.35rem;
 }
 
+.popup__import-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+}
+
+.popup__import-list li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .popup__chip {
   font-size: 0.75rem;
   padding: 0.1rem 0.45rem;

@@ -1,0 +1,42 @@
+# Bulk import results — v0.5.0
+
+**Date:** 2026-12-20
+**Status:** engine, wizard, popup/dashboard entry points, unit tests and headless Brave fixture e2e passed; live Amazon wishlist/cart page discovery + real permission prompts remain manual verification items.
+
+## Implemented scope
+
+- **Discovery entry points:**
+  - Popup on an Amazon wishlist/cart page runs read-only `discoverAmazonListInPage` (activeTab + scripting), shows a list preview and opens the bulk importer with a sanitised localStorage handoff (items, source, optional next-page link). If no items are found it shows an actionable error.
+  - Import page also accepts **pasted product URLs** (one per line, http/https only, deduplicated, Amazon ASIN extracted where possible).
+  - Dashboard header **Import** button opens the importer.
+- **Import wizard (`import.html`):**
+  - Preview with selectable items, title/price/retailer/identifier, Saved-for-Later indicator, and duplicate detection against existing library records (duplicates are shown and disabled from selection; engine also re-checks and skips duplicates).
+  - Destination folder selector (nested folder options or No folder/Unsorted).
+  - **Load next list page** button when a discovered next-page link exists (background tab, bounded, read-only, user-clicked).
+  - Recent persistent import jobs list with Open to inspect/report/resume/retry.
+- **Persistent queue runner (`src/bulk/runner.ts`):**
+  - Persists job status, counts and per-item queue (pending/running/succeeded/failed/skipped, attempts, errors, product ID, timestamps) in `import_jobs` after state changes.
+  - Bounded concurrency **3**, up to **2 retries** (3 attempts total), pauses/resumes/cancels manually; interrupted `running` items normalise to pending on resume.
+  - Enrichment opens an inactive background tab per item, runs the same Amazon/universal extractor used by capture (with universal fallback), closes the tab, then saves metadata + **one primary image** (plus thumbnail) and destination folder membership transactionally via the existing capture save pipeline.
+  - Duplicate products are skipped (never overwritten); failures record actionable errors; completed jobs produce a partial-success report and **Retry failed** action; no background polling/worker execution after page closes.
+  - Sandboxed parsing/validation: URLs http(s) only, credentials-in-URL rejected, handoff items/queue sanitised and bounded (500 items), no account/cart mutation and no CAPTCHA/auth bypass.
+
+## Automated checks actually run
+
+- `npm run typecheck` — passed
+- `npm test` — **79 tests passed** (10 files)
+  - `tests/bulk-import.test.ts`: handoff sanitisation/merge, discovery conversion, pasted URL parsing/dedupe, Amazon list URL detection, duplicate matching (ASIN/URL/marketplace/trash), runner concurrency+retry+skip+folder+persisted report, retry-failed reset, pause/resume/cancel with persisted state, interrupted running item normalisation.
+- `npm run build` / `npm run build:brave` — passed (includes new `import.html` entrypoint; production still excludes feasibility lab).
+- `node scripts/import/e2e-brave.mjs` — headless Brave fixture e2e passed all assertions:
+  - Seeded handoff of 3 items with one existing-library duplicate, one valid product page and one invalid product page, plus destination folder `Imports`.
+  - Preview showed 3 items, duplicate disabled/marked `Already in library: Existing Lamp`, 2 non-duplicates auto-selected and Start button `Start import (2 selected)`.
+  - Trusted click requested fixture host permission, started persistent job, engine opened background tabs, enriched/saved 1 product with primary image + thumbnail + folder membership; invalid item failed after 3 attempts with actionable `Product name is required.` error.
+  - Report showed `1 succeeded, 0 skipped (already in library), 1 failed`, status Completed, Retry failed (1) button, persisted job counts `{discovered:2, processed:2, succeeded:1, failed:1}`, and successful recent-job entry after returning to preview.
+- Regression: capture + dashboard Brave e2e scripts re-run after final build.
+
+## Not verified yet / limitations
+
+- Live Amazon wishlist/cart/Saved-for-Later discovery, pagination across real pages and real optional host-permission prompts (`amazon.*` + Amazon media CDN origins) require manual testing in a signed-in Brave profile. Automated tests use synthetic fixtures only; no credentials/cookies/private pages collected.
+- Pause/resume/cancel and retry-failed behavior are covered by runner unit tests; the e2e exercises the completed/partial-report UI path.
+- Browser-profile storage estimate/quota still uses the existing `unlimitedStorage` manifest permission; bulk concurrency/network behavior against real retailer rate limits/CAPTCHA pages needs live validation (engine stops with per-item failures and never bypasses).
+- Bookmark import (browser bookmarks) is not included in this iteration; pasted URLs and retailer list pages are supported. Bookmarks remain for a follow-up when optional bookmarks permission is decided.
