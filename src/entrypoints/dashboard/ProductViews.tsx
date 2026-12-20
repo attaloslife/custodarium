@@ -132,7 +132,7 @@ export function ProductViews({
                         'application/x-custodarium-product',
                         product.id,
                       );
-                      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+                      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
                     }}
                   >
                     <label class="product-card__select">
@@ -208,7 +208,7 @@ export function ProductViews({
                       'application/x-custodarium-product',
                       product.id,
                     );
-                    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+                    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
                   }}
                 >
                   <span role="cell">

@@ -24,4 +24,5 @@
 - Removed unnecessary bulk Unfavourite/Unarchive buttons (detail toggles remain) and removed Add to folder/Remove from folder in favor of bulk **Move to folder**; reduced thumbnail size to 360px and added storage tooltip explaining original-quality image/file overhead.
 - Added explicit multi-folder membership from product detail checkboxes (same record, no copy) while bulk Move to folder and drag-and-drop keep replace/move semantics.
 - Added rating badge to grid-view cards; made all actionable sidebar collections (folders, Favourites, Unsorted, Archive, Trash) drag-and-drop targets with move/flag semantics, and hid archived products from active folder/Favourites/Unsorted views while preserving memberships for unarchive.
+- Fixed real-browser folder drag-and-drop: drag sources now set `effectAllowed = 'move'` matching sidebar `dropEffect = 'move'` so drops are accepted by the browser instead of being rejected by the incompatible copy-vs-move effect combination.
 - **No store release yet** (AliExpress/eBay adapters, bulk import UI, archive and later milestones are not implemented).
