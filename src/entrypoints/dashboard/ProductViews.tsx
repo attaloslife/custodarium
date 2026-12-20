@@ -157,6 +157,11 @@ export function ProductViews({
                           class="product-card__image"
                           thumbnail
                         />
+                        {product.rating || product.ratingCount !== undefined ? (
+                          <span class="product-card__rating">
+                            ★ {formatRating(product)}
+                          </span>
+                        ) : null}
                       </div>
                       <div class="product-card__body">
                         <h3 class="product-card__name">{product.name}</h3>

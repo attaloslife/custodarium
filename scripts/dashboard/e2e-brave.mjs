@@ -97,6 +97,47 @@ async function setDetailFolderChecked(cdp, folderName, checked) {
   await sleep(200);
 }
 
+async function dragCardTo(cdp, productName, targetSelector, targetText) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes(${JSON.stringify(productName)}));
+      if (!card) throw new Error('Drag source card missing: ' + ${JSON.stringify(productName)});
+      const target = Array.from(document.querySelectorAll(${JSON.stringify(targetSelector)})).find((el) => el.textContent.includes(${JSON.stringify(targetText)}));
+      if (!target) throw new Error('Drop target missing: ' + ${JSON.stringify(targetText)});
+      const dataTransfer = new DataTransfer();
+      card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }));
+      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+      return true;
+    })()`,
+  );
+  await sleep(250);
+}
+
+async function readProductFlags(cdp, productId) {
+  return evaluateJson(
+    cdp,
+    `(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('custodarium');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const product = await new Promise((resolve, reject) => {
+        const tx = db.transaction('products', 'readonly');
+        const req = tx.objectStore('products').get(${JSON.stringify(productId)});
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return product
+        ? { favourite: Boolean(product.favourite), archived: Boolean(product.archived), status: product.status }
+        : null;
+    })()`,
+  );
+}
+
 async function setInputValue(cdp, selector, value) {
   await evaluateJson(
     cdp,
@@ -237,6 +278,7 @@ async function main() {
             gridColumns: virtualEl ? getComputedStyle(virtualEl).gridTemplateColumns : null,
             cardCount: document.querySelectorAll('.product-card').length,
           },
+          gridRatings: Array.from(document.querySelectorAll('.product-card__rating')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()),
         };
       })()`,
     );
@@ -816,6 +858,126 @@ async function main() {
     );
     await waitFor(cdp, `!document.querySelector('.modal')`, 'folder modal closed by Escape');
 
+    // Drag-and-drop onto every sidebar collection target.
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Tools' && document.querySelectorAll('.product-card').length === 2`,
+      'Tools with two products before system drags',
+    );
+    await dragCardTo(cdp, 'Multimeter', '.sidebar__system-row', 'Archive');
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__count')?.textContent.includes('1 product') && Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive'))?.querySelector('.sidebar__count')?.textContent === '2'`,
+      'drag Tools -> Archive',
+    );
+    const archivedFlags = await readProductFlags(cdp, 'p3');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Archive' && Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Multimeter') && Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Workshop Lamp')`,
+      'Archive view contains dragged product',
+    );
+    await dragCardTo(cdp, 'Multimeter', '.sidebar__folder-row', 'Tools');
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Archive'))?.querySelector('.sidebar__count')?.textContent === '1' && Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools'))?.querySelector('.sidebar__count')?.textContent === '2'`,
+      'drag Archive -> Tools unarchives and moves',
+    );
+    const unarchivedFlags = await readProductFlags(cdp, 'p3');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Tools' && document.querySelectorAll('.product-card').length === 2`,
+      'Tools view after unarchive move',
+    );
+    await dragCardTo(cdp, 'Multimeter', '.sidebar__system-row', 'Unsorted');
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__folder-button')).find((el) => el.textContent.includes('Tools'))?.querySelector('.sidebar__count')?.textContent === '1' && Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted'))?.querySelector('.sidebar__count')?.textContent === '2'`,
+      'drag Tools -> Unsorted clears folder',
+    );
+    results.folderToUnsorted = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const memberships = await new Promise((resolve, reject) => {
+          const tx = db.transaction('product_folders', 'readonly');
+          const req = tx.objectStore('product_folders').getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return memberships.filter((entry) => entry.productId === 'p3');
+      })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Unsorted')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Unsorted' && Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Old Clamp')`,
+      'Unsorted view before favourite/trash drags',
+    );
+    await dragCardTo(cdp, 'Old Clamp', '.sidebar__system-row', 'Favourites');
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Favourites'))?.querySelector('.sidebar__count')?.textContent === '3'`,
+      'drag Old Clamp -> Favourites',
+    );
+    const favouriteFlags = await readProductFlags(cdp, 'p4');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Favourites')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Favourites' && document.querySelectorAll('.product-card').length === 3`,
+      'Favourites view with Old Clamp',
+    );
+    await dragCardTo(cdp, 'Old Clamp', '.sidebar__system-row', 'Trash');
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Trash'))?.querySelector('.sidebar__count')?.textContent === '1' && Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Favourites'))?.querySelector('.sidebar__count')?.textContent === '2'`,
+      'drag Old Clamp -> Trash',
+    );
+    const trashedFlags = await readProductFlags(cdp, 'p4');
+    await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('Trash')).click()`,
+    );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__title')?.textContent === 'Trash' && Array.from(document.querySelectorAll('.product-card__name')).some((el) => el.textContent === 'Old Clamp')`,
+      'Trash view after drop',
+    );
+    await evaluateJson(cdp, `document.querySelector('.product-card input[type="checkbox"]').click()`);
+    await waitFor(cdp, `Boolean(document.querySelector('.bulk-bar'))`, 'trash bulk bar after drop');
+    await clickBulkButton(cdp, 'Restore');
+    await waitFor(cdp, `document.body.innerText.includes('Trash is empty.')`, 'restored after trash drop');
+    const restoredFlags = await readProductFlags(cdp, 'p4');
+    results.systemDrops = {
+      archivedFlags,
+      unarchivedFlags,
+      favouriteFlags,
+      trashedFlags,
+      restoredFlags,
+    };
+
     // Delete all forever in Trash.
     await evaluateJson(
       cdp,
@@ -899,6 +1061,9 @@ async function main() {
     );
     results.assertions = {
       initialCards: results.initial.cards.length === 3,
+      gridRating:
+        results.initial.gridRatings.length === 1 &&
+        /4\.7\/5 \(1,?234\)/.test(results.initial.gridRatings[0]),
       initialCounts:
         results.initial.sidebar.some((text) => text.includes('All products') && text.includes('3')) &&
         results.initial.sidebar.some((text) => text.includes('Trash') && text.includes('1')),
@@ -998,6 +1163,17 @@ async function main() {
         results.detailFocus.wrappedBackward,
       modalFocusTrap:
         results.modalFocus.activeIsInput && results.modalFocus.wrappedForward,
+      dragToArchive:
+        results.systemDrops.archivedFlags.archived === true &&
+        results.systemDrops.archivedFlags.status === 'active',
+      dragArchiveToFolder:
+        results.systemDrops.unarchivedFlags.archived === false &&
+        results.systemDrops.unarchivedFlags.status === 'active',
+      dragToUnsorted: results.folderToUnsorted.length === 0,
+      dragToFavourites: results.systemDrops.favouriteFlags.favourite === true,
+      dragToTrashAndRestore:
+        results.systemDrops.trashedFlags.status === 'trashed' &&
+        results.systemDrops.restoredFlags.status === 'active',
       deleteAllForever:
         results.deleteAllButtonText.includes('Delete all forever (4)') &&
         results.afterDeleteAll.products === 0 &&

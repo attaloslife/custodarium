@@ -559,6 +559,7 @@ button:disabled {
 }
 
 .product-card__media {
+  position: relative;
   height: 168px;
   flex: none;
   background: var(--surface);
@@ -567,6 +568,22 @@ button:disabled {
   justify-content: center;
   overflow: hidden;
   border-bottom: 1px solid var(--border);
+}
+
+.product-card__rating {
+  position: absolute;
+  right: 0.45rem;
+  bottom: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text);
 }
 
 .product-card__image {

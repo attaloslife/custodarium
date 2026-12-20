@@ -42,13 +42,13 @@ export function inCollection(
     case 'all':
       return true;
     case 'favourites':
-      return product.favourite;
+      return product.favourite && !product.archived;
     case 'archived':
       return product.archived;
     case 'unsorted':
       return !product.archived && !folderProductIds.has(product.id);
     default:
-      return folderProductIds.has(product.id);
+      return !product.archived && folderProductIds.has(product.id);
   }
 }
 
@@ -216,12 +216,14 @@ export function computeCollectionCounts(
       continue;
     }
     counts.all += 1;
-    if (product.favourite) counts.favourites += 1;
+    if (product.favourite && !product.archived) counts.favourites += 1;
     if (product.archived) counts.archived += 1;
     const folderIds = folderIdsByProduct.get(product.id) ?? [];
     if (!product.archived && folderIds.length === 0) counts.unsorted += 1;
-    for (const folderId of folderIds) {
-      counts.folders[folderId] = (counts.folders[folderId] ?? 0) + 1;
+    if (!product.archived) {
+      for (const folderId of folderIds) {
+        counts.folders[folderId] = (counts.folders[folderId] ?? 0) + 1;
+      }
     }
   }
   return counts;

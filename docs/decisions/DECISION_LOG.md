@@ -35,3 +35,8 @@ Changes to approved scope require a new documented decision and acceptance-test 
 ## 2026-12-20 — explicit multi-folder membership exception
 - Project owner noted a legitimate case where one product should be in two folders. Default **Move to folder** (bulk) and **drag-and-drop** remain replace/move semantics to avoid accidental duplicate folder listings.
 - Product detail **Folders** uses explicit checkboxes again: checking a folder adds membership for the same product record (no copy), unchecking removes that membership; moving the product later via bulk/drag replaces all previous memberships. FR-05 and database schema notes updated accordingly.
+
+## 2026-12-20 — all sidebar collections as drag targets; archive visibility
+- Product cards (grid) and table rows can be dragged onto every actionable sidebar collection: folders, Favourites, Unsorted, Archive and Trash. Folder drop moves (restore/unarchive if needed) and clears archived status; Archive drop archives (restoring from trash if needed); Favourites restores/unarchives and favourites; Unsorted clears folders and unarchives/restores; Trash moves to trash. All products is not a drop target.
+- Archived products are hidden from active folder/Favourites/Unsorted views and counts (Archive and All products still show them) so dragging from a folder to Archive visibly leaves the folder while preserving folder membership for unarchive.
+- Grid cards show the product rating badge alongside the table-view rating column.

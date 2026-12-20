@@ -75,6 +75,10 @@ describe('dashboard collections and filters', () => {
     expect(inCollection(archived, 'unsorted', new Set())).toBe(false);
     expect(inCollection(active, 'folder:f1', folderMembership)).toBe(true);
     expect(inCollection(favourite, 'folder:f1', folderMembership)).toBe(false);
+    expect(inCollection(archived, 'folder:f1', folderMembership)).toBe(false);
+    expect(
+      inCollection(product({ id: 'arch-fav', favourite: true, archived: true }), 'favourites', folderMembership),
+    ).toBe(false);
   });
 
   it('computes collection and folder counts without double-counting trash', () => {
@@ -97,7 +101,7 @@ describe('dashboard collections and filters', () => {
       unsorted: 1,
       archived: 1,
       trash: 1,
-      folders: { tools: 2, 'archive-folder': 1 },
+      folders: { tools: 1 },
     });
   });
 

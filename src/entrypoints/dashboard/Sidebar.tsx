@@ -14,7 +14,10 @@ interface SidebarProps {
   onRenameFolder: (folder: FolderRecord) => void;
   onDeleteFolder: (folder: FolderRecord) => void;
   onDropProductOnFolder: (productId: string, folderId: string) => void;
-  onDropProductOnUnsorted: (productId: string) => void;
+  onDropProductOnSystem: (
+    productId: string,
+    collection: Exclude<SystemCollection, 'all'>,
+  ) => void;
   width: number;
   onWidthChange: (width: number) => void;
 }
@@ -41,7 +44,7 @@ export function Sidebar({
   onRenameFolder,
   onDeleteFolder,
   onDropProductOnFolder,
-  onDropProductOnUnsorted,
+  onDropProductOnSystem,
   width,
   onWidthChange,
 }: SidebarProps) {
@@ -171,17 +174,18 @@ export function Sidebar({
         <ul class="sidebar__list">
           {SYSTEM_ITEMS.map((item) => {
             const active = collection === item.key;
-            const isUnsortedDrop = item.key === 'unsorted';
+            const droppable = item.key !== 'all';
+            const dropKey = `system:${item.key}`;
             return (
               <li
                 key={item.key}
                 class={
-                  isUnsortedDrop && dragOverFolderId === '__unsorted__'
+                  droppable && dragOverFolderId === dropKey
                     ? 'sidebar__system-row is-drop-target'
                     : 'sidebar__system-row'
                 }
                 onDragOver={
-                  isUnsortedDrop
+                  droppable
                     ? (event) => {
                         if (
                           !event.dataTransfer?.types.includes(
@@ -192,14 +196,14 @@ export function Sidebar({
                         }
                         event.preventDefault();
                         event.dataTransfer.dropEffect = 'move';
-                        if (dragOverFolderId !== '__unsorted__') {
-                          setDragOverFolderId('__unsorted__');
+                        if (dragOverFolderId !== dropKey) {
+                          setDragOverFolderId(dropKey);
                         }
                       }
                     : undefined
                 }
                 onDragLeave={
-                  isUnsortedDrop
+                  droppable
                     ? (event) => {
                         if (
                           event.relatedTarget instanceof Node &&
@@ -207,21 +211,23 @@ export function Sidebar({
                         ) {
                           return;
                         }
-                        if (dragOverFolderId === '__unsorted__') {
+                        if (dragOverFolderId === dropKey) {
                           setDragOverFolderId(null);
                         }
                       }
                     : undefined
                 }
                 onDrop={
-                  isUnsortedDrop
+                  droppable
                     ? (event) => {
                         event.preventDefault();
                         setDragOverFolderId(null);
                         const productId =
                           event.dataTransfer?.getData('application/x-custodarium-product') ||
                           '';
-                        if (productId) onDropProductOnUnsorted(productId);
+                        if (productId && item.key !== 'all') {
+                          onDropProductOnSystem(productId, item.key);
+                        }
                       }
                     : undefined
                 }

@@ -28,6 +28,7 @@ import {
   type CollectionCounts,
   type CollectionKey,
   type SortKey,
+  type SystemCollection,
 } from '../../dashboard/filters';
 import { BACKUP_REMINDER, computeStorageStatus, formatBytes } from '../../dashboard/storage';
 import type { DashboardData } from '../../dashboard/types';
@@ -387,17 +388,54 @@ export function App() {
 
   async function handleDropProductOnFolder(
     productId: string,
-    folderId: string | null,
+    folderId: string,
   ): Promise<void> {
     if (!database || busy) return;
     setBusy(true);
     setActionError('');
     try {
+      const product = await database.products.get(productId);
+      if (!product) return;
+      if (product.status === 'trashed') await restoreProduct(database, productId);
       await moveProductToFolder(database, productId, folderId);
+      if (product.archived) await updateProduct(database, productId, { archived: false });
       await refresh();
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : 'Could not move product to folder.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDropProductOnSystem(
+    productId: string,
+    collection: Exclude<SystemCollection, 'all'>,
+  ): Promise<void> {
+    if (!database || busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      const product = await database.products.get(productId);
+      if (!product) return;
+      if (collection === 'trash') {
+        if (product.status !== 'trashed') await trashProduct(database, productId);
+      } else {
+        if (product.status === 'trashed') await restoreProduct(database, productId);
+        if (collection === 'favourites') {
+          await updateProduct(database, productId, { favourite: true, archived: false });
+        } else if (collection === 'archived') {
+          await updateProduct(database, productId, { archived: true });
+        } else if (collection === 'unsorted') {
+          await moveProductToFolder(database, productId, null);
+          await updateProduct(database, productId, { archived: false });
+        }
+      }
+      await refresh();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not move product to collection.',
       );
     } finally {
       setBusy(false);
@@ -576,8 +614,8 @@ export function App() {
           onDropProductOnFolder={(productId, folderId) =>
             void handleDropProductOnFolder(productId, folderId)
           }
-          onDropProductOnUnsorted={(productId) =>
-            void handleDropProductOnFolder(productId, null)
+          onDropProductOnSystem={(productId, target) =>
+            void handleDropProductOnSystem(productId, target)
           }
           width={sidebarWidth}
           onWidthChange={setSidebarWidth}
