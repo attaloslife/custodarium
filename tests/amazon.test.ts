@@ -361,6 +361,16 @@ describe('Amazon list discovery foundation (read-only synthetic fixtures)', () =
             <img src="https://m.media-amazon.com/images/I/reco.jpg" />
           </div>
         </div>
+        <aside data-id="promo-visa">
+          <a href="/dp/B0VISA0001">Amazon Visa</a>
+          <img src="https://m.media-amazon.com/images/I/visa.jpg" />
+          <span class="a-offscreen">0 €</span>
+        </aside>
+        <div data-id="promo-payments">
+          <a href="/dp/B0PAY00001">Monthly Payments</a>
+          <img src="https://m.media-amazon.com/images/I/pay.jpg" />
+          <span class="a-offscreen">0 €</span>
+        </div>
       </body></html>`,
       'https://www.amazon.de/hz/wishlist/ls/PRIVATE?ref_=wl_share',
       () => discoverAmazonListInPage(),
@@ -378,6 +388,40 @@ describe('Amazon list discovery foundation (read-only synthetic fixtures)', () =
       url: 'https://www.amazon.de/dp/B0PRIV0001/ref=cm_wl_huc_item',
     });
     expect(result.items[1]?.retailerProductId).toBe('B0PRIV0002');
+  });
+
+  it('filters promotional financial widgets and sponsored items from wishlist discovery', () => {
+    const result = withPage(
+      `<!doctype html><html><body>
+        <main>
+          <div class="wishlist-item" data-id="real1">
+            <a href="/dp/B0REAL0001">Real Wishlist Drill</a>
+            <img src="https://m.media-amazon.com/images/I/real.jpg" />
+            <span class="a-price"><span class="a-offscreen">€45.00</span></span>
+          </div>
+          <div class="wishlist-item" data-id="sponsored1">
+            <span>Sponsored</span>
+            <a href="/dp/B0SPON0001">Sponsored Lookalike</a>
+            <img src="https://m.media-amazon.com/images/I/spon.jpg" />
+            <span class="a-offscreen">€20.00</span>
+          </div>
+          <div data-id="visa1">
+            <a href="/dp/B0VISA0002">Amazon Visa</a>
+            <img src="https://m.media-amazon.com/images/I/visa.jpg" />
+            <span class="a-offscreen">0 €</span>
+          </div>
+          <div data-id="amex1">
+            <a href="/dp/B0AMEX0001">Amazon Business Amex Card</a>
+            <img src="https://m.media-amazon.com/images/I/amex.jpg" />
+            <span class="a-offscreen">0 €</span>
+          </div>
+        </main>
+      </body></html>`,
+      'https://www.amazon.de/hz/wishlist/ls/PRIVATE2',
+      () => discoverAmazonListInPage(),
+    );
+    expect(result.items.map((item) => item.retailerProductId)).toEqual(['B0REAL0001']);
+    expect(result.items.map((item) => item.title)).toEqual(['Real Wishlist Drill']);
   });
 
   it('distinguishes cart and Saved for Later items and ignores non-Amazon pages', () => {

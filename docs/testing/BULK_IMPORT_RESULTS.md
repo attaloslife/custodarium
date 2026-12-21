@@ -24,7 +24,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **80 tests passed** (10 files)
+- `npm test` — **81 tests passed** (10 files)
   - `tests/bulk-import.test.ts`: handoff sanitisation/merge, discovery conversion, pasted URL parsing/dedupe, Amazon list URL detection, duplicate matching (ASIN/URL/marketplace/trash), runner concurrency+retry+skip+folder+persisted report, retry-failed reset, pause/resume/cancel with persisted state, interrupted running item normalisation.
 - `npm run build` / `npm run build:brave` — passed (includes new `import.html` entrypoint; production still excludes feasibility lab).
 - `node scripts/import/e2e-brave.mjs` — headless Brave fixture e2e passed all assertions:
@@ -38,6 +38,7 @@
 
 - **Private/lazy wishlist discovery:** added ASIN-from-href discovery over wishlist item containers without `data-asin` (`[data-id]`, `[data-itemid]`, `[id^="item_"]`, `.g-item-sortable`, reposition params) and a bounded product-link fallback that excludes nav/header/footer/recommendation/carousel regions. Synthetic private-wishlist fixture (links without `data-asin`, header/recommendation links) now discovers the 2 wishlist items only.
 - **Missing/incomplete currency:** capture/import normalization now omits a price (and shipping) when the amount is invalid or currency is not a three-letter ISO code instead of throwing “Currency must be a three-letter ISO code when price is set.” Missing fields stay absent; Advanced Save manual price input still validates with an actionable message.
+- **Wishlist promo/financial widget filtering:** discovery now scopes wishlist container scan to `#g-items` when present, excludes aside/nav/footer/sponsored/recommendation/similar/carousel regions, filters sponsored labels and financial/payment promo titles (Amazon Visa, Amex, Monthly Payments, credit card/payment plan variants), and only runs the broad link fallback when structured discovery finds no items. Synthetic fixtures verify header/recommendation/Amazon Visa/Monthly Payments/Amex/sponsored entries are ignored.
 
 ## Not verified yet / limitations
 

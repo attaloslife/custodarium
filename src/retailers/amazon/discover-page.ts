@@ -63,12 +63,32 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
 
   const isAsin = (value: string | null): value is string => Boolean(value && /^[A-Z0-9]{10}$/i.test(value));
   const seen = new Set<string>();
+  const EXCLUDED_ITEM_PATTERN =
+    /\b(amazon\s+visa|visa\s+card|amex|american\s+express|monthly\s+payments?|credit\s+card|amazon\s+business\s+card|payment\s+plan|kreditkarte|ratenzahlung|finanzierung)\b/i;
+  const SPONSORED_TEXT_PATTERN = /\b(sponsored|gesponsert|anzeige)\b/i;
   const isExcludedRegion = (element: Element | null): boolean =>
     Boolean(
       element?.closest(
-        'header, nav, footer, #navbar, #nav-main, #nav-hamburger-menu, #rhf, [id*="recommend" i], [class*="recommend" i], [id*="similar" i], [class*="similar" i], [id*="sponsor" i], [class*="sponsor" i], [data-testid*="recommend" i], [class*="carousel" i]',
+        'header, nav, footer, aside, [role="complementary"], #navbar, #nav-main, #nav-hamburger-menu, #nav-assist, #navFooter, #rhf, [id*="nav-assist" i], [id*="recommend" i], [class*="recommend" i], [id*="similar" i], [class*="similar" i], [id*="sims" i], [data-cel-widget*="sims" i], [id*="sponsor" i], [class*="sponsor" i], [data-cel-widget*="sponsor" i], [data-component-type*="sponsored" i], [data-testid*="recommend" i], [class*="carousel" i], [data-a-carousel-options]',
       ),
     );
+
+  const isPromotionalItem = (
+    container: Element,
+    title: string,
+    asin: string,
+  ): boolean => {
+    if (EXCLUDED_ITEM_PATTERN.test(title) || EXCLUDED_ITEM_PATTERN.test(asin)) return true;
+    if (
+      container.querySelector(
+        '.puis-sponsored-label-text, .s-sponsored-label-text, [aria-label*="Sponsored" i], [data-component-type*="sponsored" i]',
+      )
+    ) {
+      return true;
+    }
+    const leadingText = clean(container.textContent, 80);
+    return SPONSORED_TEXT_PATTERN.test(leadingText);
+  };
 
   const asinFromHref = (href: string | null | undefined): string => {
     const resolved = resolveUrl(href);
@@ -147,7 +167,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
     const key = `${listType}:${asin}`;
     if (seen.has(key)) return;
     const title = titleForContainer(container, link);
-    if (!title) return;
+    if (!title || isPromotionalItem(container, title, asin)) return;
     const href = resolveUrl(link?.getAttribute('href'));
     const imageUrl = imageForContainer(container);
     const priceText = priceForContainer(container);
@@ -182,10 +202,14 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
   }
 
   // Pass 2: wishlist-style item containers without data-asin (item id / title links).
-  const itemContainers = Array.from(
-    document.querySelectorAll(
-      '[data-id], [data-itemid], [id^="item_"], .g-item-sortable, [data-reposition-action-params], [data-testid*="wishlist-item" i]',
-    ),
+  // When the classic list container exists, scope strictly to it to avoid side promo widgets.
+  const wishlistListRoot = document.querySelector('#g-items');
+  const itemContainerSelector =
+    '[data-id], [data-itemid], [id^="item_"], .g-item-sortable, [data-reposition-action-params], [data-testid*="wishlist-item" i]';
+  const itemContainers = (
+    wishlistListRoot
+      ? Array.from(wishlistListRoot.querySelectorAll(itemContainerSelector))
+      : Array.from(document.querySelectorAll(itemContainerSelector))
   ).slice(0, MAX_CONTAINERS);
   for (const container of itemContainers) {
     if (result.items.length >= MAX_ITEMS) break;
@@ -199,12 +223,15 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
     addFoundItem(container, asin, link);
   }
 
-  // Pass 3: fallback product links in main content (e.g. private/lazy-rendered wishlists).
-  const productLinks = Array.from(
-    document.querySelectorAll(
-      'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
-    ),
-  ).slice(0, 800);
+  // Pass 3: conservative fallback product links in main content, only when no structured
+  // items were found (e.g. private/lazy-rendered wishlists with unfamiliar markup).
+  const productLinks = result.items.length === 0
+    ? Array.from(
+        document.querySelectorAll(
+          'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
+        ),
+      ).slice(0, 800)
+    : [];
   for (const link of productLinks) {
     if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(link)) continue;
