@@ -455,4 +455,57 @@ describe('Amazon list discovery foundation (read-only synthetic fixtures)', () =
     );
     expect(outside).toEqual({ retailer: 'amazon', pageType: 'unknown', items: [] });
   });
+
+  it('classifies current cart markup and localized Saved-for-Later sections correctly', () => {
+    const result = withPage(
+      `<!doctype html><html><body>
+        <div id="sc-active-cart">
+          <div id="activeCartViewForm" data-name="Active Items">
+            <div class="sc-list-item" data-asin="B0ACTIVE01">
+              <a href="/gp/product/B0ACTIVE01">Active Cart Lamp</a>
+              <img src="https://m.media-amazon.com/images/I/active.jpg" />
+              <span class="a-offscreen">€25.00</span>
+            </div>
+          </div>
+        </div>
+        <div id="sc-saved-cart">
+          <div id="savedCartViewForm">
+            <h2>Saved for later</h2>
+            <div class="sc-list-item" data-asin="B0SAVED001">
+              <a href="/dp/B0SAVED001/ref=cm_cr">Saved Via Data Asin</a>
+              <img src="https://m.media-amazon.com/images/I/saved1.jpg" />
+              <span class="a-offscreen">€15.00</span>
+            </div>
+            <div class="a-row">
+              <a id="itemName_saved2" href="/dp/B0SAVED002/ref=cm_cr">Saved Link Only</a>
+              <img src="https://m.media-amazon.com/images/I/saved2.jpg" />
+            </div>
+          </div>
+        </div>
+        <div class="cart-section">
+          <h3>Gespeichert für später</h3>
+          <div data-asin="B0SAVED003">
+            <a href="/dp/B0SAVED003">German Saved Item</a>
+          </div>
+        </div>
+      </body></html>`,
+      'https://www.amazon.de/gp/cart/view.html?ref_=nav_cart',
+      () => discoverAmazonListInPage(),
+    );
+    expect(result.pageType).toBe('cart');
+    const classified = result.items.map((item) => [item.retailerProductId, item.listType]);
+    expect(classified).toHaveLength(4);
+    expect(classified).toEqual(
+      expect.arrayContaining([
+        ['B0ACTIVE01', 'cart'],
+        ['B0SAVED001', 'saved-for-later'],
+        ['B0SAVED002', 'saved-for-later'],
+        ['B0SAVED003', 'saved-for-later'],
+      ]),
+    );
+    expect(result.items.find((item) => item.retailerProductId === 'B0SAVED002')).toMatchObject({
+      title: 'Saved Link Only',
+      listType: 'saved-for-later',
+    });
+  });
 });

@@ -119,13 +119,62 @@ export function discoverAmazonListInPage(
     return '';
   };
 
+  const SAVED_FOR_LATER_SELECTOR = [
+    '#savedCartViewForm',
+    '#save-for-later',
+    '#saved-for-later',
+    '#sc-saved-cart',
+    '#sc-saved-cart-list',
+    '[id*="saved-cart" i]',
+    '[id*="savedcart" i]',
+    '[id*="saved-for-later" i]',
+    '[id*="save-for-later" i]',
+    '[data-name*="saved" i]',
+    '[data-name*="später" i]',
+    '[data-testid*="saved" i]',
+    '[class*="saved-cart" i]',
+    '[class*="saved-for-later" i]',
+    '[class*="save-for-later" i]',
+    '[data-cel-widget*="saved" i]',
+    '[aria-label*="saved for later" i]',
+  ].join(', ');
+  const ACTIVE_CART_SELECTOR = [
+    '#activeCartViewForm',
+    '#sc-active-cart',
+    '[id*="active-cart" i]',
+    '[id*="activecart" i]',
+    '[class*="active-cart" i]',
+    '[data-name="Active Items"]',
+    '[data-name*="active" i]',
+  ].join(', ');
+  const SAVED_HEADING_PATTERN =
+    /\b(saved for later|save for later|gespeichert f(?:ü|ue)r sp(?:ä|ae)ter|f(?:ü|ue)r sp(?:ä|ae)ter gespeichert|enregistr(?:é|e) pour plus tard|guardado para m(?:á|a)s tarde|salvato per dopo|daha sonra i(?:ç|c)in kaydedilenler|daha sonra kaydedilenler|opgeslagen voor later|zapisz na p(?:ó|o)?(?:ź|z)niej|zapisane na p(?:ó|o)?(?:ź|z)niej|sparat f(?:ö|o)r senare)\b/i;
+
   const listTypeForContainer = (container: Element): AmazonListType => {
     if (result.pageType === 'wishlist') return 'wishlist';
-    return container.closest(
-      '[data-name="Saved for Later"], #saved-for-later, [id*="saved-for-later" i], [data-testid*="saved-for-later" i]',
-    )
-      ? 'saved-for-later'
-      : 'cart';
+    if (container.closest(SAVED_FOR_LATER_SELECTOR)) return 'saved-for-later';
+    if (container.closest(ACTIVE_CART_SELECTOR)) return 'cart';
+    // Localized/unfamiliar markup fallback: look for a nearby Saved-for-Later heading
+    // without crossing into a shared ancestor that also wraps the active cart.
+    let ancestor: Element | null = container.parentElement;
+    for (let depth = 0; ancestor && ancestor !== rootDocument.body && depth < 8; depth += 1) {
+      if (ancestor.matches(ACTIVE_CART_SELECTOR)) break;
+      if (ancestor.querySelector(ACTIVE_CART_SELECTOR)) break;
+      const headingText = clean(
+        Array.from(
+          ancestor.querySelectorAll(
+            ':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > div > h1, :scope > div > h2, :scope > div > h3, :scope > header',
+          ),
+        )
+          .slice(0, 4)
+          .map((heading) => heading.textContent ?? '')
+          .join(' '),
+        160,
+      );
+      if (SAVED_HEADING_PATTERN.test(headingText)) return 'saved-for-later';
+      ancestor = ancestor.parentElement;
+    }
+    return 'cart';
   };
 
   const titleForContainer = (container: Element, link: Element | null): string => {
@@ -205,6 +254,33 @@ export function discoverAmazonListInPage(
       continue;
     }
     addFoundItem(container, asin, link);
+  }
+
+  // Pass 1b: Saved-for-Later sections whose items omit data-asin or use different markup.
+  if (result.pageType === 'cart') {
+    const savedRoots = Array.from(
+      rootDocument.querySelectorAll(SAVED_FOR_LATER_SELECTOR),
+    ).slice(0, 40);
+    for (const savedRoot of savedRoots) {
+      if (result.items.length >= MAX_ITEMS) break;
+      if (isExcludedRegion(savedRoot)) continue;
+      const savedLinks = Array.from(
+        savedRoot.querySelectorAll(
+          'a[id^="itemName"], a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
+        ),
+      ).slice(0, 300);
+      for (const link of savedLinks) {
+        if (result.items.length >= MAX_ITEMS) break;
+        const asin = asinFromHref(link.getAttribute('href'));
+        if (!asin) continue;
+        const container =
+          link.closest(
+            '.sc-list-item, [data-asin], li, [data-id], [data-itemid], [id^="item_"], [data-reposition-action-params]',
+          ) ?? link.parentElement;
+        if (!container) continue;
+        addFoundItem(container, asin, link);
+      }
+    }
   }
 
   // Pass 2: wishlist-style item containers without data-asin (item id / title links).
