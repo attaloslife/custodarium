@@ -1155,7 +1155,7 @@ async function main() {
       lazyThumbnailGenerated: results.lazyThumbnailCount >= 1,
       storageFooter:
         results.storageFooter.includes('Local library:') &&
-        results.storageFooter.includes('Browser-reported storage:') &&
+        results.storageFooter.includes('Browser-reported storage (includes IndexedDB overhead):') &&
         results.storageFooter.includes('used of') &&
         results.storageFooter.includes('clearing browser data'),
       bulkUnfavouriteUnarchiveRemoved:
@@ -1193,7 +1193,7 @@ async function main() {
         results.afterDeleteAll.notes === 0 &&
         results.afterDeleteAll.specifications === 0 &&
         results.afterDeleteAllFooter.includes('Local library: 0 B stored (0 files, 0 thumbnails)') &&
-        results.afterDeleteAllFooter.includes('Browser-reported storage:'),
+        results.afterDeleteAllFooter.includes('Browser-reported storage (includes IndexedDB overhead):'),
       noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
     };
 

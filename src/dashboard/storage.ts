@@ -122,7 +122,7 @@ export function describeStorage(
     const libraryText = `Local library: ${formatBytes(library.totalBytes)} stored (${detailParts.join(', ')})`;
     const browserText =
       hasBrowserUsage && quota !== null
-        ? `Browser-reported storage: ${formatBytes(browserUsage)} used of ${formatBytes(quota)}${percentText ? ` (${percentText})` : ''}`
+        ? `Browser-reported storage (includes IndexedDB overhead): ${formatBytes(browserUsage)} used of ${formatBytes(quota)}${percentText ? ` (${percentText})` : ''}`
         : quota !== null && percentText
           ? `Browser quota: ${formatBytes(quota)} (${percentText})`
           : 'Browser storage quota unavailable';
