@@ -19,6 +19,7 @@ import {
   mergeBulkItems,
   sanitizeImportHandoff,
 } from '../src/bulk/handoff';
+import { buildListMetadataCandidate, parseListPriceText } from '../src/bulk/list-fallback';
 import { BulkImportRunner, createBulkImportJobInput } from '../src/bulk/runner';
 import { parseJobQueue, resetFailedItems, type BulkImportItem } from '../src/bulk/types';
 import { parsePastedUrls } from '../src/bulk/urls';
@@ -576,5 +577,100 @@ describe('bulk import runner', () => {
     expect(finalJob.counts.succeeded).toBe(1);
     expect(parseJobQueue(finalJob)[0]?.status).toBe('succeeded');
     expect((await db.import_jobs.get(created.id))?.status).toBe('completed');
+  });
+
+  it('falls back to list-card metadata when product-page fetching is blocked', async () => {
+    expect(parseListPriceText('€14,77')).toEqual({ amount: '14.77', currency: 'EUR' });
+    expect(parseListPriceText('US $29.90')).toEqual({ amount: '29.90', currency: 'USD' });
+    expect(parseListPriceText('1.234,56 €')).toEqual({ amount: '1234.56', currency: 'EUR' });
+    expect(parseListPriceText('£12')).toEqual({ amount: '12', currency: 'GBP' });
+    expect(
+      buildListMetadataCandidate({
+        title: 'https://example.test/item',
+        url: 'https://example.test/item',
+        retailer: 'example.test',
+        retailerProductId: '123',
+      }),
+    ).toBeNull();
+
+    const db = await freshDatabase();
+    const item = queueItem({
+      id: 'ali1',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005007864841421',
+      title: 'Wishlist Card Drill',
+      url: 'https://www.aliexpress.com/item/1005007864841421.html',
+      priceText: '€14,77',
+      imageUrl: 'https://ae-pic-a1.aliexpress-media.com/kf/Snewcard.jpg',
+      listType: 'wishlist',
+    });
+    const created = await createImportJob(
+      db,
+      createBulkImportJobInput({
+        sourceType: 'wishlist',
+        sourceUrl: 'https://www.aliexpress.com/p/wish-manage/detail.html',
+        retailer: 'aliexpress.com',
+        items: [item],
+      }),
+    );
+    const savedCandidates: Array<ReturnType<typeof candidateForItem>> = [];
+    const runner = new BulkImportRunner({
+      db,
+      job: created,
+      maxRetries: 0,
+      retryDelayMs: 0,
+      enrichItem: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      saveItem: async (candidate, entry, folder, primary) => {
+        savedCandidates.push(candidate);
+        return metadataOnlySave(db)(candidate, entry, folder, primary);
+      },
+    });
+    const finalJob = await runner.run();
+    expect(finalJob.counts.succeeded).toBe(1);
+    const finished = parseJobQueue(finalJob)[0];
+    expect(finished?.status).toBe('succeeded');
+    expect(finished?.error).toBeUndefined();
+    expect(savedCandidates[0]).toMatchObject({
+      name: 'Wishlist Card Drill',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005007864841421',
+      priceAmount: '14.77',
+      priceCurrency: 'EUR',
+      identifiers: { productId: '1005007864841421' },
+      images: [
+        {
+          url: 'https://ae-pic-a1.aliexpress-media.com/kf/Snewcard.jpg',
+          source: 'list-page',
+        },
+      ],
+    });
+    const product = await db.products.get(finished!.productId!);
+    expect(product).toMatchObject({
+      name: 'Wishlist Card Drill',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005007864841421',
+      price: { amount: '14.77', currency: 'EUR' },
+    });
+
+    const pastedDb = await freshDatabase();
+    const pasted = await createImportJob(
+      pastedDb,
+      createBulkImportJobInput({ sourceType: 'pasted-urls', sourceUrl: '', items: [item] }),
+    );
+    const pastedRunner = new BulkImportRunner({
+      db: pastedDb,
+      job: pasted,
+      maxRetries: 0,
+      retryDelayMs: 0,
+      enrichItem: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      saveItem: metadataOnlySave(pastedDb),
+    });
+    const pastedFinal = await pastedRunner.run();
+    expect(pastedFinal.counts.failed).toBe(1);
+    expect(parseJobQueue(pastedFinal)[0]?.error).toContain('Failed to fetch');
   });
 });

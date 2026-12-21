@@ -14,6 +14,7 @@ import type { ExtractedCandidate } from '../capture/types';
 import { createId, nowIso } from '../utils/ids';
 import { findListItemDuplicate } from './duplicates';
 import { enrichProductFromUrl } from './enrich';
+import { buildListMetadataCandidate, isListMetadataFallbackError } from './list-fallback';
 import { parseJobQueue, type BulkImportItem } from './types';
 
 export type BulkEnrichHandler = (
@@ -219,6 +220,57 @@ export class BulkImportRunner {
           item.status = 'running';
           await this.persist(this.paused ? 'paused' : 'running');
           continue;
+        }
+        // List-discovered items (not pasted URLs) can still be saved from genuine list-card
+        // metadata when the product page cannot be fetched (e.g. cross-origin regional
+        // redirect blocked by CORS). Full enrichment is always preferred when available.
+        const listFallback =
+          this.job.sourceType !== 'pasted-urls' && isListMetadataFallbackError(message)
+            ? buildListMetadataCandidate(item)
+            : null;
+        if (listFallback) {
+          try {
+            let fallbackResult: SavedCaptureResult;
+            try {
+              fallbackResult = await this.saveItem(
+                listFallback,
+                item,
+                this.job.destinationFolderId ?? null,
+                listFallback.images[0]?.url,
+              );
+            } catch (fallbackSaveError) {
+              if (fallbackSaveError instanceof DuplicateProductError) {
+                item.status = 'skipped';
+                item.error = fallbackSaveError.message;
+                item.productId = fallbackSaveError.existingProduct.id;
+                item.finishedAt = nowIso();
+                return;
+              }
+              if (listFallback.images.length > 0) {
+                fallbackResult = await this.saveItem(
+                  { ...listFallback, images: [] },
+                  item,
+                  this.job.destinationFolderId ?? null,
+                  undefined,
+                );
+              } else {
+                throw fallbackSaveError;
+              }
+            }
+            item.status = 'succeeded';
+            item.productId = fallbackResult.product.id;
+            item.title = fallbackResult.product.name;
+            item.error = undefined;
+            item.finishedAt = nowIso();
+            return;
+          } catch (fallbackError) {
+            const fallbackMessage =
+              fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+            item.status = 'failed';
+            item.error = `${message} (list metadata fallback also failed: ${fallbackMessage})`;
+            item.finishedAt = nowIso();
+            return;
+          }
         }
         item.status = 'failed';
         item.error = message;

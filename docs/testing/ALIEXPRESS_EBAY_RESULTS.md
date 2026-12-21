@@ -21,13 +21,15 @@
   - Popup detects Amazon, AliExpress and eBay list pages through `listDiscoveryAdapterForUrl` and labels Wishlist, Watchlist, Cart, or Amazon Cart / Saved for Later previews.
   - Bulk import discovery/pagination dispatches to the matching adapter; pasted URLs extract Amazon ASIN, AliExpress product ID and eBay item ID; duplicate matching stays marketplace-aware (AliExpress regional hosts share the same product path).
   - Import wizard source labels support Wishlist, Watchlist, Amazon Cart / Saved for Later and generic Cart; cart preview grouping remains.
+- **Bulk enrichment fallback for cross-origin regional redirects:** AliExpress product URLs on `www.aliexpress.com` can redirect to a regional subdomain (e.g. `tr.aliexpress.com`) which browser CORS blocks for background fetch (`Failed to fetch`). When list-derived items fail with a network/fetch error after normal retries, the importer now saves a genuine list-card candidate using the visible title, product ID, visible price/currency and visible image URL (visible image saved as primary; metadata-only if image download fails). Pasted URLs and non-fetch errors keep normal failure reporting; full product extraction is still preferred whenever fetching succeeds.
 - **Permissions/privacy:** no new manifest permissions, content scripts, remote code, credentials/cookies collection or account mutations. Live pages must be user-opened; extractors use the existing `activeTab` + `scripting` path for capture and the existing source-tab/background fetch path for bulk enrichment, with media fetched without credentials.
 
 ## Automated checks actually run
 
 - `npm run typecheck` - passed
-- `npm test` - **99 tests passed** (11 files)
-  - `tests/marketplaces.test.ts` (13 tests): AliExpress/eBay host/page-type/ID detection, URL normalisation, synthetic product extraction (price, variation, media, seller, rating, shipping, specs, identifiers, JSON-LD and embedded-state fallbacks), synthetic wishlist/watchlist/cart discovery with obfuscated-class and no-anchor cards, promo exclusion and next-page links, registry selection/capabilities, pasted URL parsing, watchlist handoff and background enrichment/discovery.
+- `npm test` - **100 tests passed** (11 files)
+  - `tests/marketplaces.test.ts` (13 tests): AliExpress/eBay host/page-type/ID detection, URL normalisation, synthetic product extraction (price, variation, media, seller, rating, shipping, specs, identifiers, JSON-LD and embedded-state fallbacks), synthetic wishlist/watchlist/cart discovery with current `productCardV2`/obfuscated/no-anchor cards, promo exclusion and next-page links, registry selection/capabilities, pasted URL parsing, watchlist handoff and background enrichment/discovery.
+  - `tests/bulk-import.test.ts` (10 tests): includes list-card metadata fallback price parsing and runner fallback when product fetching fails, while pasted URLs still fail normally.
 - `npm run build` / `npm run build:brave` - passed (production `dist/chrome-mv3` and `dist/brave-mv3`; extension total 457 kB; new `registry` chunk includes AliExpress/eBay adapters and embedded-state fallback; feasibility lab still excluded).
 - Headless Brave fixture e2e regression after final build:
   - `node scripts/capture/e2e-brave.mjs` - passed.
