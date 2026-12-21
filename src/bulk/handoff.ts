@@ -44,6 +44,7 @@ export function sanitizeBulkItems(value: unknown): BulkImportItem[] {
       url,
       priceText: cleanString(record.priceText, 120) || undefined,
       imageUrl: sanitizeUrl(record.imageUrl) || undefined,
+      selectedImageUrl: sanitizeUrl(record.selectedImageUrl) || undefined,
       listType: cleanString(record.listType, 80) || undefined,
       status:
         status === 'pending' ||

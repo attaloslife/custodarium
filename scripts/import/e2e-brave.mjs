@@ -49,7 +49,7 @@ function startServer() {
         brand: { name: 'Acme' },
         sku: 'SKU-ONE',
         productID: 'B0OK000001',
-        image: [`${base}/img/main.png`],
+        image: [`${base}/img/main.png`, `${base}/img/side.png`],
         offers: {
           '@type': 'Offer',
           price: '10.00',
@@ -74,7 +74,7 @@ function startServer() {
       response.end('<!doctype html><html><head><title></title></head><body><div>No product information</div></body></html>');
       return;
     }
-    if (url.pathname === '/img/main.png') {
+    if (url.pathname === '/img/main.png' || url.pathname === '/img/side.png') {
       response.writeHead(200, { 'content-type': 'image/png' });
       response.end(TINY_PNG);
       return;
@@ -298,7 +298,7 @@ async function main() {
           sourceUrl: ${JSON.stringify(`${base}/cart`)},
           sourceTabId,
           items: [
-            { id: 'i1', retailer: '127.0.0.1', retailerProductId: 'B0OK000001', title: 'Product One', url: ${JSON.stringify(`${base}/product/ok1`)}, listType: 'cart', status: 'pending', attempts: 0 },
+            { id: 'i1', retailer: '127.0.0.1', retailerProductId: 'B0OK000001', title: 'Product One', url: ${JSON.stringify(`${base}/product/ok1`)}, imageUrl: ${JSON.stringify(`${base}/img/main.png`)}, listType: 'cart', status: 'pending', attempts: 0 },
             { id: 'i2', retailer: '127.0.0.1', retailerProductId: 'B0DUP00002', title: 'Duplicate Lamp', url: ${JSON.stringify(`${base}/product/ok2`)}, listType: 'saved-for-later', status: 'pending', attempts: 0 },
             { id: 'i3', retailer: '127.0.0.1', retailerProductId: 'B0FAIL00003', title: 'Broken Product', url: ${JSON.stringify(`${base}/product/fail`)}, listType: 'cart', status: 'pending', attempts: 0 },
           ],
@@ -322,6 +322,45 @@ async function main() {
       'preview duplicate/folder/selection readiness',
     );
 
+    await waitForCondition(
+      cdp,
+      `(() => {
+        const row = Array.from(document.querySelectorAll('.import__item')).find(
+          (entry) => entry.querySelector('.import__item-title')?.textContent === 'Product One'
+        );
+        if (!row) return false;
+        const img = row.querySelector('.import__thumb-image');
+        return Boolean(img && img.complete && img.naturalWidth > 0) &&
+          Boolean(row.querySelector('.import__thumb-arrow:not(:disabled)'));
+      })()`,
+      'preview thumbnail and alternate image ready',
+    );
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const row = Array.from(document.querySelectorAll('.import__item')).find(
+          (entry) => entry.querySelector('.import__item-title')?.textContent === 'Product One'
+        );
+        if (!row) throw new Error('Product One row missing');
+        const next = row.querySelectorAll('.import__thumb-arrow')[1];
+        if (!next || next.disabled) throw new Error('Next thumbnail button missing/disabled');
+        next.click();
+        return true;
+      })()`,
+    );
+    await waitForCondition(
+      cdp,
+      `(() => {
+        const row = Array.from(document.querySelectorAll('.import__item')).find(
+          (entry) => entry.querySelector('.import__item-title')?.textContent === 'Product One'
+        );
+        const img = row?.querySelector('.import__thumb-image');
+        return row?.querySelector('.import__thumb-count')?.textContent === '2/2' &&
+          Boolean(img && img.complete && img.naturalWidth > 0);
+      })()`,
+      'alternate preview thumbnail selected and loaded',
+    );
+
     results.preview = await evaluateJson(
       cdp,
       `(() => {
@@ -339,6 +378,14 @@ async function main() {
             count: group.querySelectorAll('.import__item').length,
           })),
           groupDividers: document.querySelectorAll('.import__group-divider').length,
+          thumbnails: Array.from(document.querySelectorAll('.import__item')).map((row) => ({
+            title: row.querySelector('.import__item-title')?.textContent,
+            count: row.querySelector('.import__thumb-count')?.textContent,
+            loaded: (() => {
+              const img = row.querySelector('.import__thumb-image');
+              return Boolean(img && img.complete && img.naturalWidth > 0);
+            })(),
+          })),
         };
       })()`,
     );
@@ -446,6 +493,10 @@ async function main() {
         results.preview.groupItems[0].count === 2 &&
         results.preview.groupItems[1].count === 1 &&
         results.preview.groupDividers === 1,
+      previewThumbnailSelected:
+        results.preview.thumbnails.some(
+          (entry) => entry.title === 'Product One' && entry.count === '2/2' && entry.loaded,
+        ),
       duplicateDetected:
         results.preview.duplicateText.includes('Existing Lamp') &&
         results.preview.disabledCount === 1 &&
@@ -467,6 +518,9 @@ async function main() {
       retryFailedButton: results.report.retryButton,
       databaseCounts: (() => {
         const job = results.database.jobs[0];
+        const importedEntry = Array.isArray(job?.queue)
+          ? job.queue.find((entry) => entry?.id === 'i1')
+          : null;
         return (
           results.database.jobs.length === 1 &&
           job?.status === 'completed' &&
@@ -475,7 +529,8 @@ async function main() {
           job?.counts?.succeeded === 1 &&
           job?.counts?.failed === 1 &&
           Boolean(createdFolder) &&
-          job?.destinationFolderId === createdFolder.id
+          job?.destinationFolderId === createdFolder.id &&
+          importedEntry?.selectedImageUrl === `${base}/img/side.png`
         );
       })(),
       importedProductSaved:

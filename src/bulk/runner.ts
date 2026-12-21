@@ -173,13 +173,31 @@ export class BulkImportRunner {
           item.finishedAt = nowIso();
           return;
         }
-        const candidate = await this.enrichItem(item);
+        let candidate = await this.enrichItem(item);
         if (this.cancelled) {
           item.status = 'pending';
           item.startedAt = undefined;
           return;
         }
-        const primaryImageUrl = candidate.images[0]?.url;
+        const chosenImageUrl =
+          item.selectedImageUrl && /^https?:\/\//i.test(item.selectedImageUrl)
+            ? item.selectedImageUrl
+            : undefined;
+        if (
+          chosenImageUrl &&
+          !candidate.images.some((image) => image.url === chosenImageUrl)
+        ) {
+          candidate = {
+            ...candidate,
+            images: [
+              { url: chosenImageUrl, alt: item.title, source: 'list-page' },
+              ...candidate.images,
+            ],
+          };
+        }
+        // List imports save exactly one chosen image per item; the preview thumbnail selection
+        // (or first candidate image) determines the primary and only saved image.
+        const primaryImageUrl = chosenImageUrl ?? candidate.images[0]?.url;
         const result = await this.saveItem(
           candidate,
           item,

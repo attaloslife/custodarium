@@ -15,7 +15,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **100 tests passed** (11 files: foundation, database, dashboard, notes sanitisation, extraction, capture, media/storage, Amazon, marketplaces, performance, bulk import)
+- `npm test` — **101 tests passed** (11 files: foundation, database, dashboard, notes sanitisation, extraction, capture, media/storage, Amazon, marketplaces, performance, bulk import)
   - Extraction tests use JSDOM fixtures for JSON-LD selected-variation offer matching, Microdata fallback, Open Graph/meta/DOM fallback, malformed JSON-LD recovery, missing price not invented, radio variation, video/data/unsafe-link exclusion and candidate bounds.
   - Capture tests use fake-indexeddb and a stubbed fetch to cover selection validation, max-three/primary rules, exact-byte saves, dedup across products, duplicate rejection/no-overwrite, partial-failure abort, metadata-only save, MIME/size/network validation and origin-pattern derivation.
 - `node scripts/capture/e2e-brave.mjs` — headless Brave fixture smoke test passed all assertions:

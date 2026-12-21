@@ -21,6 +21,7 @@ import {
 } from '../../bulk/handoff';
 import { discoverListFromUrl } from '../../bulk/discover';
 import { findListItemDuplicate } from '../../bulk/duplicates';
+import { enrichProductFromUrl } from '../../bulk/enrich';
 import {
   BulkImportRunner,
   createBulkImportJobInput,
@@ -79,6 +80,53 @@ function jobSourceLabel(job: ImportJobRecord): string {
   return job.sourceUrl ? `${source} · ${job.sourceUrl}` : source;
 }
 
+function ImportThumbnail({ url, alt }: { url: string; alt: string }) {
+  const [objectUrl, setObjectUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let createdUrl = '';
+    setObjectUrl('');
+    setFailed(false);
+    if (!url || !/^https?:\/\//i.test(url)) {
+      setFailed(true);
+      return;
+    }
+    void (async () => {
+      try {
+        const response = await fetch(url, {
+          credentials: 'omit',
+          cache: 'force-cache',
+          referrerPolicy: 'no-referrer',
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.startsWith('image/')) throw new Error('Not an image');
+        const blob = await response.blob();
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [url]);
+
+  if (objectUrl) {
+    return <img class="import__thumb-image" src={objectUrl} alt={alt} />;
+  }
+  return (
+    <span class="import__thumb-placeholder" aria-label={failed ? 'Thumbnail unavailable' : 'Loading thumbnail'}>
+      {failed ? 'No image' : '...'}
+    </span>
+  );
+}
+
 function statusLabel(status: string): string {
   switch (status) {
     case 'running':
@@ -120,8 +168,13 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [thumbnailOptions, setThumbnailOptions] = useState<Map<string, string[]>>(new Map());
+  const [selectedThumbnailUrls, setSelectedThumbnailUrls] = useState<Map<string, string>>(
+    new Map(),
+  );
   const runnerRef = useRef<BulkImportRunner | null>(null);
   const knownItemIdsRef = useRef<Set<string>>(new Set());
+  const thumbnailRequestsRef = useRef<Set<string>>(new Set());
 
   async function refreshJobs(db?: CustodariumDatabase): Promise<void> {
     const activeDb = db ?? database ?? (await getDatabase());
@@ -189,11 +242,96 @@ export function App() {
     };
   }, [items, database]);
 
+  useEffect(() => {
+    if (sourceTabId === null || items.length === 0) return;
+    let cancelled = false;
+    const pending = items
+      .filter(
+        (item) =>
+          !thumbnailRequestsRef.current.has(item.id) &&
+          /^https?:\/\//i.test(item.url),
+      )
+      .slice(0, 50);
+    if (pending.length === 0) return;
+    for (const item of pending) thumbnailRequestsRef.current.add(item.id);
+    let nextIndex = 0;
+    const worker = async () => {
+      while (!cancelled) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= pending.length) return;
+        const item = pending[index];
+        if (!item) return;
+        try {
+          const candidate = await enrichProductFromUrl(item.url, { sourceTabId });
+          if (cancelled) return;
+          const productImages = candidate.images
+            .map((image) => image.url)
+            .filter((url) => /^https?:\/\//i.test(url));
+          if (productImages.length === 0) continue;
+          setThumbnailOptions((previous) => {
+            const existing =
+              previous.get(item.id) ??
+              (item.imageUrl && /^https?:\/\//i.test(item.imageUrl)
+                ? [item.imageUrl]
+                : []);
+            const merged = [
+              ...new Set(
+                [...productImages, ...existing].filter((url) =>
+                  /^https?:\/\//i.test(url),
+                ),
+              ),
+            ];
+            if (merged.length === existing.length) return previous;
+            const next = new Map(previous);
+            next.set(item.id, merged);
+            return next;
+          });
+        } catch {
+          // Keep the list-card thumbnail if the product page cannot be fetched.
+        }
+      }
+    };
+    const workerCount = Math.min(3, pending.length);
+    for (let index = 0; index < workerCount; index += 1) void worker();
+    return () => {
+      cancelled = true;
+    };
+  }, [items, sourceTabId]);
+
   const options = useMemo(() => folderOptions(folders), [folders]);
   const queue = job ? parseJobQueue(job) : [];
   const selectedItems = items.filter(
     (item) => selectedIds.has(item.id) && !duplicateNames.has(item.id),
   );
+
+  function thumbnailOptionsFor(item: BulkImportItem): string[] {
+    const fromState = thumbnailOptions.get(item.id);
+    if (fromState && fromState.length > 0) return fromState;
+    return item.imageUrl && /^https?:\/\//i.test(item.imageUrl) ? [item.imageUrl] : [];
+  }
+
+  function currentThumbnailFor(item: BulkImportItem): string {
+    const choices = thumbnailOptionsFor(item);
+    if (choices.length === 0) return '';
+    const selected = selectedThumbnailUrls.get(item.id);
+    if (selected && choices.includes(selected)) return selected;
+    return choices[0] ?? '';
+  }
+
+  function cycleThumbnail(item: BulkImportItem, direction: -1 | 1): void {
+    const choices = thumbnailOptionsFor(item);
+    if (choices.length <= 1) return;
+    const current = currentThumbnailFor(item);
+    const currentIndex = Math.max(0, choices.indexOf(current));
+    const next = choices[(currentIndex + direction + choices.length) % choices.length];
+    if (!next) return;
+    setSelectedThumbnailUrls((previous) => {
+      const updated = new Map(previous);
+      updated.set(item.id, next);
+      return updated;
+    });
+  }
 
   function toggleSelection(id: string): void {
     setSelectedIds((previous) => {
@@ -337,6 +475,10 @@ export function App() {
           );
         }
       }
+      const itemsWithThumbnails = selectedItems.map((item) => {
+        const chosen = currentThumbnailFor(item);
+        return chosen ? { ...item, selectedImageUrl: chosen } : { ...item };
+      });
       const db = database ?? (await getDatabase());
       const created = await createImportJob(
         db,
@@ -345,7 +487,7 @@ export function App() {
           sourceUrl,
           retailer: selectedItems[0]?.retailer,
           destinationFolderId: destinationFolderId || null,
-          items: selectedItems,
+          items: itemsWithThumbnails,
         }),
       );
       if (initial.key) removeImportHandoff(initial.key);
@@ -478,6 +620,9 @@ export function App() {
     setError('');
     setNotice('');
     knownItemIdsRef.current = new Set();
+    thumbnailRequestsRef.current = new Set();
+    setThumbnailOptions(new Map());
+    setSelectedThumbnailUrls(new Map());
     await refreshJobs();
   }
 
@@ -488,37 +633,72 @@ export function App() {
   function renderPreviewItem(item: BulkImportItem) {
     const duplicateName = duplicateNames.get(item.id);
     const checked = selectedIds.has(item.id) && !duplicateName;
+    const choices = thumbnailOptionsFor(item);
+    const currentThumbnail = currentThumbnailFor(item);
+    const hasMultipleThumbnails = choices.length > 1;
+    const choiceIndex = Math.max(0, choices.indexOf(currentThumbnail));
     return (
       <li
         class={`import__item ${duplicateName ? 'import__item--duplicate' : ''}`}
         key={item.id}
       >
-        <label class="import__item-label">
+        <div class="import__item-row">
           <input
+            id={`import-item-${item.id}`}
+            class="import__item-check"
             type="checkbox"
             checked={checked}
             disabled={Boolean(duplicateName)}
             onChange={() => toggleSelection(item.id)}
           />
-          <span class="import__item-body">
+          <div class="import__item-thumb">
+            <div class="import__thumb-frame">
+              <ImportThumbnail url={currentThumbnail} alt={item.title} />
+            </div>
+            <div class="import__thumb-controls">
+              <button
+                type="button"
+                class="import__thumb-arrow"
+                aria-label={`Previous thumbnail for ${item.title}`}
+                title="Previous thumbnail"
+                disabled={!hasMultipleThumbnails}
+                onClick={() => cycleThumbnail(item, -1)}
+              >
+                ‹
+              </button>
+              <span class="import__thumb-count" aria-live="polite">
+                {choices.length > 0 ? `${choiceIndex + 1}/${choices.length}` : '-'}
+              </span>
+              <button
+                type="button"
+                class="import__thumb-arrow"
+                aria-label={`Next thumbnail for ${item.title}`}
+                title="Next thumbnail"
+                disabled={!hasMultipleThumbnails}
+                onClick={() => cycleThumbnail(item, 1)}
+              >
+                ›
+              </button>
+            </div>
+          </div>
+          <label class="import__item-body" for={`import-item-${item.id}`}>
             <span class="import__item-title">{item.title}</span>
             <span class="muted import__item-url">
-              {item.priceText ? `${item.priceText} � ` : ''}
+              {item.priceText ? `${item.priceText} - ` : ''}
               {item.retailer}
-              {item.retailerProductId ? ` � ${item.retailerProductId}` : ''}
-              {!showCartSections && item.listType === 'saved-for-later' ? ' � Saved for Later' : ''}
+              {item.retailerProductId ? ` - ${item.retailerProductId}` : ''}
+              {!showCartSections && item.listType === 'saved-for-later' ? ' - Saved for Later' : ''}
             </span>
             {duplicateName ? (
               <span class="import__item-duplicate">
                 Already in library: {duplicateName} - will be skipped
               </span>
             ) : null}
-          </span>
-        </label>
+          </label>
+        </div>
       </li>
     );
   }
-
   if (job) {
     const processedPercent =
       job.counts.discovered > 0
@@ -886,8 +1066,9 @@ export function App() {
               {sourceTabId !== null
                 ? 'Product pages are fetched in the background using your open list tab — no extra tabs open and no extra site permission is needed. Keep that tab open until the import finishes. '
                 : 'Product pages are fetched in the background after a one-time site access permission prompt for the selected product origins — no tabs will open. '}
-              Import stores metadata plus the primary image locally and never changes your cart,
-              wishlist or account. Missing data is not invented.
+              Each item saves metadata plus exactly one chosen thumbnail image (use the arrows to
+              change it) locally and never changes your cart, wishlist or account. Missing data is
+              not invented.
             </p>
           </div>
         ) : null}

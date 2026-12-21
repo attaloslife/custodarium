@@ -180,6 +180,24 @@ describe('bulk import handoff and queue helpers', () => {
       items: [],
     });
     expect(invalidSourceTab.sourceTabId).toBeUndefined();
+
+    const withSelectedImage = sanitizeImportHandoff({
+      sourceType: 'wishlist',
+      items: [
+        queueItem({
+          id: 'selected-img',
+          selectedImageUrl: 'https://cdn.example.test/chosen.jpg',
+        }),
+        queueItem({
+          id: 'bad-selected-img',
+          selectedImageUrl: 'javascript:alert(1)',
+        }),
+      ],
+    });
+    expect(withSelectedImage.items[0]?.selectedImageUrl).toBe(
+      'https://cdn.example.test/chosen.jpg',
+    );
+    expect(withSelectedImage.items[1]?.selectedImageUrl).toBeUndefined();
   });
 
   it('parses pasted product URLs and detects Amazon list URLs', () => {
@@ -672,5 +690,60 @@ describe('bulk import runner', () => {
     const pastedFinal = await pastedRunner.run();
     expect(pastedFinal.counts.failed).toBe(1);
     expect(parseJobQueue(pastedFinal)[0]?.error).toContain('Failed to fetch');
+  });
+
+  it('uses the preview-selected thumbnail as the single saved image for a list item', async () => {
+    const db = await freshDatabase();
+    const chosen = 'https://cdn.example.test/img/chosen.jpg';
+    const item = queueItem({
+      id: 'thumb-pick',
+      selectedImageUrl: chosen,
+    });
+    const created = await createImportJob(
+      db,
+      createBulkImportJobInput({
+        sourceType: 'wishlist',
+        sourceUrl: 'https://www.example.test/wishlist',
+        items: [item],
+      }),
+    );
+    const savedCalls: Array<{
+      candidate: ReturnType<typeof candidateForItem>;
+      primaryImageUrl: string | undefined;
+    }> = [];
+    const runner = new BulkImportRunner({
+      db,
+      job: created,
+      maxRetries: 0,
+      retryDelayMs: 0,
+      enrichItem: async (entry) => candidateForItem(entry),
+      saveItem: async (candidate, entry, folder, primary) => {
+        savedCalls.push({ candidate, primaryImageUrl: primary });
+        return metadataOnlySave(db)(candidate, entry, folder, primary);
+      },
+    });
+    const finalJob = await runner.run();
+    expect(finalJob.counts.succeeded).toBe(1);
+    expect(savedCalls).toHaveLength(1);
+    expect(savedCalls[0]?.primaryImageUrl).toBe(chosen);
+    expect(savedCalls[0]?.candidate.images[0]?.url).toBe(chosen);
+    expect(
+      savedCalls[0]?.candidate.images.filter((image) => image.url === chosen),
+    ).toHaveLength(1);
+    const queued = parseJobQueue(finalJob)[0];
+    expect(queued?.selectedImageUrl).toBe(chosen);
+
+    const fallbackCandidate = buildListMetadataCandidate({
+      title: 'Chosen Thumbnail Drill',
+      url: 'https://www.aliexpress.com/item/1005006123456789.html',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005006123456789',
+      imageUrl: 'https://cdn.example.test/original.jpg',
+      selectedImageUrl: chosen,
+      priceText: '€19,99',
+    });
+    expect(fallbackCandidate?.images).toEqual([
+      { url: chosen, alt: 'Chosen Thumbnail Drill', source: 'list-page' },
+    ]);
   });
 });

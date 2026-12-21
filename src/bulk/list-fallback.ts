@@ -77,7 +77,13 @@ export function parseListPriceText(raw: string | undefined): {
 export function buildListMetadataCandidate(
   item: Pick<
     BulkImportItem,
-    'title' | 'url' | 'retailer' | 'retailerProductId' | 'priceText' | 'imageUrl'
+    | 'title'
+    | 'url'
+    | 'retailer'
+    | 'retailerProductId'
+    | 'priceText'
+    | 'imageUrl'
+    | 'selectedImageUrl'
   >,
 ): ExtractedCandidate | null {
   const url = (item.url ?? '').trim();
@@ -116,10 +122,14 @@ export function buildListMetadataCandidate(
     candidate.priceAmount = price.amount;
     candidate.priceCurrency = price.currency;
   }
-  if (item.imageUrl && /^https?:\/\//i.test(item.imageUrl)) {
+  const listImageUrl =
+    item.selectedImageUrl && /^https?:\/\//i.test(item.selectedImageUrl)
+      ? item.selectedImageUrl
+      : item.imageUrl;
+  if (listImageUrl && /^https?:\/\//i.test(listImageUrl)) {
     candidate.images = [
       {
-        url: item.imageUrl.slice(0, 2048),
+        url: listImageUrl.slice(0, 2048),
         alt: title.slice(0, 300),
         source: 'list-page',
       },
