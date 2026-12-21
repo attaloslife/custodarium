@@ -68,12 +68,18 @@ export function discoverAliExpressListInPage(
     const host = page.hostname.toLowerCase();
     const path = page.pathname.toLowerCase();
     const hash = page.hash.toLowerCase();
-    if (
-      host.startsWith('wishlist.') ||
-      path.includes('/wishlist') ||
-      path.includes('/my-wishlist') ||
-      hash.includes('wishlist')
-    ) {
+    const looksLikeWishlist =
+      !path.startsWith('/w/') &&
+      !page.searchParams.has('SearchText') &&
+      (host.startsWith('wishlist.') ||
+        path.includes('wishlist') ||
+        path.includes('/wish-list') ||
+        path.includes('/wish-manage') ||
+        path.includes('/wish_manage') ||
+        /(?:^|\/)wish(?:\/|\.|$)/.test(path) ||
+        hash.includes('wishlist') ||
+        hash.includes('wish-manage'));
+    if (looksLikeWishlist) {
       result.pageType = 'wishlist';
     } else if (
       host.startsWith('cart.') ||

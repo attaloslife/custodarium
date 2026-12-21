@@ -86,14 +86,39 @@ describe('AliExpress detection and URL normalisation', () => {
     expect(
       detectAliExpressPageType('https://www.aliexpress.com/p/wishlist/index.html'),
     ).toBe('wishlist');
+    expect(
+      detectAliExpressPageType('https://www.aliexpress.com/p/wish-manage/index.html'),
+    ).toBe('wishlist');
+    expect(
+      detectAliExpressPageType(
+        'https://my.aliexpress.com/wishlist/wish_list_product_list.htm',
+      ),
+    ).toBe('wishlist');
+    expect(
+      detectAliExpressPageType('https://www.aliexpress.com/p/wishlist/index.html#/wishlist'),
+    ).toBe('wishlist');
     expect(detectAliExpressPageType('https://www.aliexpress.com/store/cart')).toBe('cart');
     expect(detectAliExpressPageType('https://www.aliexpress.com/w/wholesale-drill.html')).toBe(
       'search',
     );
+    expect(
+      detectAliExpressPageType('https://www.aliexpress.com/w/wholesale-wish%20list%20items.html'),
+    ).toBe('search');
     expect(detectAliExpressPageType('https://www.aliexpress.com/')).toBe('unknown');
     expect(
       isAliExpressListUrl('https://www.aliexpress.com/p/wishlist/index.html'),
     ).toBe(true);
+    expect(
+      isAliExpressListUrl('https://www.aliexpress.com/p/wish-manage/index.html'),
+    ).toBe(true);
+    expect(
+      isAliExpressListUrl(
+        'https://my.aliexpress.com/wishlist/wish_list_product_list.htm',
+      ),
+    ).toBe(true);
+    expect(
+      isAliExpressListUrl('https://www.aliexpress.com/w/wholesale-wish%20list%20items.html'),
+    ).toBe(false);
     expect(isAliExpressListUrl('https://www.aliexpress.com/store/cart')).toBe(true);
     expect(
       isAliExpressListUrl('https://www.aliexpress.com/item/1005006123456789.html'),
@@ -469,6 +494,21 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
     expect(cart.items.map((item) => [item.retailerProductId, item.listType])).toEqual([
       ['1005002000000001', 'cart'],
     ]);
+
+    const wishManage = withPage(
+      `<!doctype html><html><body><main>
+        <div class="k7_card" data-product-id="1005003000000001">
+          <a href="/item/1005003000000001.html"><img src="https://ae01.alicdn.com/kf/Smanage.jpg" /></a>
+          <span>Wish Manage Product</span><span>US $9.99</span>
+        </div>
+      </main></body></html>`,
+      'https://www.aliexpress.com/p/wish-manage/index.html',
+      () => discoverAliExpressListInPage(),
+    );
+    expect(wishManage.pageType).toBe('wishlist');
+    expect(wishManage.items.map((item) => [item.retailerProductId, item.listType])).toEqual([
+      ['1005003000000001', 'wishlist'],
+    ]);
   });
 
   it('discovers eBay watchlist and cart items while ignoring promos', () => {
@@ -535,6 +575,9 @@ describe('retailer registry and bulk import integration', () => {
       selectRetailerIdForUrl('https://www.aliexpress.com/item/1005006123456789.html'),
     ).toBe('aliexpress');
     expect(selectRetailerIdForUrl('https://www.aliexpress.com/store/cart')).toBe('universal');
+    expect(
+      selectRetailerIdForUrl('https://www.aliexpress.com/p/wish-manage/index.html'),
+    ).toBe('universal');
     expect(selectRetailerIdForUrl('https://www.ebay.de/itm/123456789012')).toBe('ebay');
     expect(selectRetailerIdForUrl('https://www.ebay.de/cart')).toBe('universal');
     expect(selectRetailerIdForUrl('https://example.test/product/1')).toBe('universal');
@@ -556,6 +599,12 @@ describe('retailer registry and bulk import integration', () => {
 
     expect(
       listDiscoveryAdapterForUrl('https://www.aliexpress.com/p/wishlist/index.html'),
+    ).toMatchObject({ id: 'aliexpress', pageType: 'wishlist' });
+    expect(
+      listDiscoveryAdapterForUrl('https://www.aliexpress.com/p/wish-manage/index.html'),
+    ).toMatchObject({ id: 'aliexpress', pageType: 'wishlist' });
+    expect(
+      listDiscoveryAdapterForUrl('https://my.aliexpress.com/wishlist/wish_list_product_list.htm'),
     ).toMatchObject({ id: 'aliexpress', pageType: 'wishlist' });
     expect(listDiscoveryAdapterForUrl('https://www.ebay.de/cart')).toMatchObject({
       id: 'ebay',

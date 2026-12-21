@@ -52,11 +52,19 @@ export function detectAliExpressPageType(input: string | URL): AliExpressPageTyp
   if (!url) return 'unknown';
   const host = normalizeAliExpressHostname(url.hostname);
   const path = url.pathname.toLowerCase();
-  if (
-    host.startsWith('wishlist.') ||
-    path.includes('/wishlist') ||
-    path.includes('/my-wishlist')
-  ) {
+  const hash = url.hash.toLowerCase();
+  const looksLikeWishlist =
+    !path.startsWith('/w/') &&
+    !url.searchParams.has('SearchText') &&
+    (host.startsWith('wishlist.') ||
+      path.includes('wishlist') ||
+      path.includes('/wish-list') ||
+      path.includes('/wish-manage') ||
+      path.includes('/wish_manage') ||
+      /(?:^|\/)wish(?:\/|\.|$)/.test(path) ||
+      hash.includes('wishlist') ||
+      hash.includes('wish-manage'));
+  if (looksLikeWishlist) {
     return 'wishlist';
   }
   if (
