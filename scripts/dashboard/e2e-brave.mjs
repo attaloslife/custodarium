@@ -1,8 +1,8 @@
 /**
  * Headless Brave smoke test for the library dashboard.
  * Seeds local IndexedDB records through the page, then exercises search, folders,
- * grid/table views, bulk actions, product detail tabs, sanitised notes, tags,
- * linked products, trash/restore and moving items out of Unsorted.
+ * grid/table views, bulk actions, product detail tabs, header thumbnail lightbox,
+ * sanitised notes, linked products, trash/restore and moving items out of Unsorted.
  *
  * Requires Brave; run after: npm run build:brave
  *   node scripts/dashboard/e2e-brave.mjs
@@ -208,6 +208,7 @@ async function seedDatabase(cdp) {
       store('tags').put({ id: 't1', name: 'woodworking', createdAt: now });
       store('product_tags').put({ productId: 'p1', tagId: 't1' });
       store('specifications').put({ id: 's1', productId: 'p1', section: 'Battery', name: 'Voltage', value: '18', unit: 'V', displayOrder: 0 });
+      store('specifications').put({ id: 's2', productId: 'p1', section: 'Additional details', name: 'Customer Reviews', value: '4.8 4.8 out of 5 stars (361) var dpAcrHasRegisteredArcLinkClickAction; P.when("A", "ready").execute(function(A) {});', displayOrder: 1 });
       store('notes').put({
         id: 'n1', productId: 'p1', format: 'html',
         content: '<p>Safe <strong>note</strong> and dimmable reminder</p>',
@@ -458,7 +459,40 @@ async function main() {
         noThumbInOverview: !document.querySelector('.detail-overview .detail-panel__thumb, .detail-overview .detail-panel__thumb-image'),
         hasTagsSection: Boolean(document.querySelector('.detail-tags')),
         hasTagFilter: Array.from(document.querySelectorAll('.library__control span')).some((el) => el.textContent.trim() === 'Tag'),
+        noNoiseSpec: !document.querySelector('.detail-panel')?.textContent.includes('dpAcrHasRegisteredArcLinkClickAction'),
       })`,
+    );
+
+    // Click header thumbnail to open larger lightbox preview.
+    await evaluateJson(cdp, `document.querySelector('.detail-panel__thumb--button').click()`);
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-lightbox__dialog'))`, 'thumbnail lightbox open');
+    await waitFor(
+      cdp,
+      `(() => { const img = document.querySelector('.detail-lightbox__image'); return Boolean(img && img.complete && img.naturalWidth > 0); })()`,
+      'lightbox image loaded',
+    );
+    results.lightbox = await evaluateJson(
+      cdp,
+      `(() => {
+        const dialog = document.querySelector('.detail-lightbox__dialog')?.getBoundingClientRect();
+        const thumb = document.querySelector('.detail-panel__thumb')?.getBoundingClientRect();
+        const img = document.querySelector('.detail-lightbox__image');
+        return {
+          open: Boolean(dialog && img && img.complete && img.naturalWidth > 0),
+          larger: Boolean(dialog && thumb && dialog.width > thumb.width && dialog.height > thumb.height),
+          inViewport: Boolean(dialog && dialog.left >= 0 && dialog.top >= 0 && dialog.right <= window.innerWidth && dialog.bottom <= window.innerHeight),
+          focusedClose: document.activeElement?.classList.contains('detail-lightbox__close') ?? false,
+        };
+      })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`,
+    );
+    await waitFor(cdp, `!document.querySelector('.detail-lightbox')`, 'lightbox closed by Escape');
+    results.lightboxClosedKeepsDetail = await evaluateJson(
+      cdp,
+      `Boolean(document.querySelector('.detail-panel')) && !document.querySelector('.detail-lightbox')`,
     );
 
     // Edit name.
@@ -1112,8 +1146,17 @@ async function main() {
         results.detailInitial.thumbInHeader &&
         results.detailInitial.noThumbInOverview &&
         !results.detailInitial.hasTagsSection,
+      thumbnailLightbox:
+        results.lightbox.open &&
+        results.lightbox.larger &&
+        results.lightbox.inViewport &&
+        results.lightbox.focusedClose &&
+        results.lightboxClosedKeepsDetail,
       tagsRemoved:
         !results.detailInitial.hasTagFilter && results.tagsRemoved === true,
+      noisySpecsFiltered:
+        results.detailInitial.tabs.some((tab) => tab === 'Specifications (1)') &&
+        results.detailInitial.noNoiseSpec,
       documents:
         results.documents.items === 1 &&
         results.documents.text.includes('manual.pdf') &&

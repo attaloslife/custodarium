@@ -30,7 +30,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` - passed
-- `npm test` - **103 tests passed** (11 files)
+- `npm test` - **104 tests passed** (11 files)
   - `tests/marketplaces.test.ts` (15 tests): AliExpress/eBay host/page-type/ID detection, URL normalisation, synthetic product extraction (price, variation, media, seller, rating, shipping, specs, identifiers, JSON-LD/runParams embedded-state fallbacks and current reviewer DOM ratings), AliExpress search SSR rating lookup by product ID, synthetic wishlist/watchlist/cart discovery with current `productCardV2`/obfuscated/no-anchor cards, promo exclusion and next-page links, registry selection/capabilities, pasted URL parsing, watchlist handoff and background enrichment/discovery.
   - `tests/bulk-import.test.ts` (11 tests): includes list-card metadata fallback price parsing/runner fallback, preview-selected single-image handling and while pasted URLs still fail normally.
 - `npm run build` / `npm run build:brave` - passed (production `dist/chrome-mv3` and `dist/brave-mv3`; extension total 457 kB; new `registry` chunk includes AliExpress/eBay adapters and embedded-state fallback; feasibility lab still excluded).

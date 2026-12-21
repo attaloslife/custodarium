@@ -11,8 +11,8 @@
   - Base ASIN and selected-variation ASIN from URL/canonical, hidden `ASIN` inputs and selected swatch metadata; `identifiers` include `asin`, `variantAsin` and detail-table EAN/UPC/GTIN/ISBN values.
   - Selected variation from `[id^="variation_"]` selection labels/swatches and dropdown selects (e.g. Colour/Size).
   - Price parsing with locale-aware decimal/thousand separators and currency symbols/codes plus marketplace fallback; original-currency decimal strings.
-  - Rating value/5 scale and rating count from `#acrPopover`/`#acrCustomerReviewText`; availability, seller and clearly indicated free/fixed delivery shipping when exposed.
-  - Specifications from product overview/technical/detail tables and detail bullets (bounded to 100), stored with the captured product via the v0.1.0 specifications store.
+  - Rating value/5 scale and rating count from `#acrPopover`/`#acrCustomerReviewText`, with fallback parsing from an Additional details **Customer Reviews** row when the main rating widgets are absent; availability, seller and clearly indicated free/fixed delivery shipping when exposed.
+  - Specifications from product overview/technical/detail tables and detail bullets (bounded to 100), stored with the captured product via the v0.1.0 specifications store. Inline `script`/`style`/`noscript`/`template` contents are removed before reading table/detail text, Customer Reviews summary rows are converted to rating fields instead of stored as specifications, and values still containing Amazon metric-script debris are skipped. Existing stored specifications containing such script debris are filtered out of the dashboard detail display without modifying the database record.
   - Original-quality image candidates prioritising `#landingImage`/`#imgBlkFront` high-resolution attributes (`data-old-hires`, zoom/dynamic metadata) before gallery thumbnails; video content excluded; bounded candidate limit.
   - Datasheet/manual/drawing links collected separately as document candidates; videos excluded.
 - **List discovery foundation** (`src/retailers/amazon/discover-page.ts`): read-only in-page discovery for wishlist and cart pages, distinguishing Saved for Later items (`listType: 'saved-for-later'`), extracting ASIN/title/URL/image/price and an optional next-page link without clicking, mutating, auto-paginating or bypassing authentication/CAPTCHA. The bulk-import workflow UI/queue remains v0.5.0.
@@ -21,8 +21,8 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **103 tests passed** (11 files)
-  - `tests/amazon.test.ts` (8 tests, synthetic JSDOM fixtures only): domain/currency whitelist, ASIN/page-type/URL normalisation, adapter selection, full product fixture extraction (selected variation, parent/variant ASIN, price/shipping, specs, rating, seller, images high-res, document, video exclusion), US/JP price/rating formats, missing optional fields left absent, wishlist discovery with next page, cart vs Saved for Later discovery, non-Amazon rejection.
+- `npm test` — **104 tests passed** (11 files)
+  - `tests/amazon.test.ts` (synthetic JSDOM fixtures only): domain/currency whitelist, ASIN/page-type/URL normalisation, adapter selection, full product fixture extraction (selected variation, parent/variant ASIN, price/shipping, specs, rating, seller, images high-res, document, video exclusion), Additional details script-noise stripping and Customer Reviews rating fallback, US/JP price/rating formats, missing optional fields left absent, wishlist discovery with next page, cart vs Saved for Later discovery, non-Amazon rejection.
   - Capture tests cover specification sanitisation/save with product and existing regression suites (database, dashboard, notes sanitisation, extraction, capture).
 - `npm run build` / `npm run build:brave` — passed; popup bundle includes Amazon adapter and self-contained extraction functions.
 - Capture and dashboard Brave e2e scripts re-run after final build.

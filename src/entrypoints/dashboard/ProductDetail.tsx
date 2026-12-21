@@ -29,6 +29,9 @@ import { downloadAsset, formatDate, formatPrice } from './utils';
 
 type DetailTab = 'overview' | 'specifications' | 'documents' | 'notes' | 'linked' | 'snapshot';
 
+const SCRIPT_NOISE_PATTERN =
+  /dpAcrHasRegisteredArcLinkClickAction|P\.when\s*\(|\.declarative\s*\(|window\.ue\b|function\s*\([^)]*\)\s*\{/;
+
 interface ProductDetailProps {
   db: CustodariumDatabase;
   product: ProductRecord;
@@ -98,12 +101,27 @@ export function ProductDetail({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [linkTargetId, setLinkTargetId] = useState('');
   const panelRef = useRef<HTMLElement>(null);
-  useFocusTrap(panelRef, true, onClose);
+  const thumbButtonRef = useRef<HTMLButtonElement>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement>(null);
+  useFocusTrap(panelRef, true, () => {
+    if (lightboxOpen) {
+      setLightboxOpen(false);
+      thumbButtonRef.current?.focus();
+      return;
+    }
+    onClose();
+  });
+
+  useEffect(() => {
+    if (lightboxOpen) lightboxCloseRef.current?.focus();
+  }, [lightboxOpen]);
 
   useEffect(() => {
     setDraft(draftFromProduct(product));
+    setLightboxOpen(false);
   }, [product.id, product.updatedAt]);
 
   const productAssets = useMemo(
@@ -118,7 +136,7 @@ export function ProductDetail({
   const documentLinks = productAssets.filter((link) => link.type !== 'image');
   const note = data.notes.find((entry) => entry.productId === product.id);
   const specifications = data.specifications
-    .filter((spec) => spec.productId === product.id)
+    .filter((spec) => spec.productId === product.id && !SCRIPT_NOISE_PATTERN.test(spec.value))
     .sort(
       (left, right) =>
         left.section.localeCompare(right.section) || left.displayOrder - right.displayOrder,
@@ -256,18 +274,26 @@ export function ProductDetail({
             </p>
           </div>
           <div class="detail-panel__header-aside">
-            <div class="detail-panel__thumb" aria-label="Saved thumbnail">
-              {primaryImageLink ? (
+            {primaryImageLink ? (
+              <button
+                ref={thumbButtonRef}
+                type="button"
+                class="detail-panel__thumb detail-panel__thumb--button"
+                aria-label={`Enlarge saved thumbnail for ${product.name}`}
+                onClick={() => setLightboxOpen(true)}
+              >
                 <AssetBlobImage
                   db={db}
                   assetId={primaryImageLink.assetId}
                   alt={`Saved thumbnail for ${product.name}`}
                   class="detail-panel__thumb-image"
                 />
-              ) : (
+              </button>
+            ) : (
+              <div class="detail-panel__thumb" aria-label="Saved thumbnail">
                 <span class="muted">No image</span>
-              )}
-            </div>
+              </div>
+            )}
             <button
               type="button"
               class="detail-panel__close"
@@ -691,6 +717,42 @@ export function ProductDetail({
             </p>
           ) : null}
         </div>
+        {lightboxOpen && primaryImageLink ? (
+          <div
+            class="detail-lightbox"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setLightboxOpen(false);
+                thumbButtonRef.current?.focus();
+              }
+            }}
+          >
+            <div
+              class="detail-lightbox__dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Saved thumbnail for ${product.name}`}
+            >
+              <button
+                ref={lightboxCloseRef}
+                type="button"
+                class="detail-lightbox__close"
+                onClick={() => {
+                  setLightboxOpen(false);
+                  thumbButtonRef.current?.focus();
+                }}
+              >
+                Close
+              </button>
+              <AssetBlobImage
+                db={db}
+                assetId={primaryImageLink.assetId}
+                alt={`Large saved thumbnail for ${product.name}`}
+                class="detail-lightbox__image"
+              />
+            </div>
+          </div>
+        ) : null}
       </section>
     </div>
   );

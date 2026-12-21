@@ -257,6 +257,65 @@ describe('Amazon product page extraction (synthetic fixture)', () => {
     ]);
   });
 
+  it('cleans Amazon inline script noise from Additional details and parses fallback review summary', () => {
+    const result = withPage(
+      `<!doctype html><html><head>
+        <link rel="canonical" href="https://www.amazon.com/dp/B0NOISE001" />
+      </head><body>
+        <span id="productTitle">Noisy Rating Product</span>
+        <div id="productDetails_detailBullets_sections1">
+          <table>
+            <tr>
+              <th>Customer Reviews</th>
+              <td>
+                4.8 4.8 out of 5 stars (361)
+                <script>
+                  var dpAcrHasRegisteredArcLinkClickAction;
+                  P.when('A', 'ready').execute(function(A) {
+                    A.declarative('acrLink-click-metrics', 'click', function(event) {
+                      if (window.ue) { ue.count("acrLinkClickCount", 1); }
+                    });
+                  });
+                </script>
+                4.8 out of 5 stars
+              </td>
+            </tr>
+            <tr>
+              <th>Special Features</th>
+              <td>Brushless motor<script>window.ue && window.ue.count("noise", 1);</script></td>
+            </tr>
+            <tr>
+              <th>Script Only</th>
+              <td><script>var hidden = "junk";</script>Cleaned value</td>
+            </tr>
+          </table>
+        </div>
+      </body></html>`,
+      'https://www.amazon.com/dp/B0NOISE001',
+      () => extractAmazonProduct(),
+    );
+
+    expect(result.ratingValue).toBe('4.8');
+    expect(result.ratingScale).toBe('5');
+    expect(result.ratingCount).toBe('361');
+    expect(result.specifications.map((spec) => spec.name)).not.toContain('Customer Reviews');
+    expect(result.specifications).toContainEqual({
+      section: 'Additional details',
+      name: 'Special Features',
+      value: 'Brushless motor',
+    });
+    expect(result.specifications).toContainEqual({
+      section: 'Additional details',
+      name: 'Script Only',
+      value: 'Cleaned value',
+    });
+    expect(
+      result.specifications.every(
+        (spec) => !/dpAcrHasRegisteredArcLinkClickAction|P\.when\(|window\.ue/.test(spec.value),
+      ),
+    ).toBe(true);
+  });
+
   it('handles marketplace currency/format variations and missing optional fields', () => {
     const usResult = withPage(
       `<!doctype html><html><head>

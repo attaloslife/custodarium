@@ -76,6 +76,20 @@ export function extractAmazonProduct(
         .replace(/<[^>]*>/g, ' '),
     );
 
+  const elementText = (
+    element: Element | null | undefined,
+    maxLength = MAX_TEXT_LENGTH,
+  ): string => {
+    if (!element) return '';
+    const clone = element.cloneNode(true) as Element;
+    for (const noise of Array.from(
+      clone.querySelectorAll('script, style, noscript, template'),
+    )) {
+      noise.remove();
+    }
+    return clean(clone.textContent ?? '', maxLength);
+  };
+
   const resolveUrl = (value: unknown): string => {
     if (typeof value !== 'string') return '';
     const trimmed = value.trim();
@@ -135,10 +149,47 @@ export function extractAmazonProduct(
     });
   };
 
+  const SCRIPT_NOISE_PATTERN =
+    /dpAcrHasRegisteredArcLinkClickAction|P\.when\s*\(|\.declarative\s*\(|window\.ue\b|function\s*\([^)]*\)\s*\{/;
+  const REVIEW_LABEL_PATTERN =
+    /^(?:customer\s+reviews?|reviews?|ratings?|kundenbewertungen?|bewertungen?|rezensionen?|avis(?:\s+clients?)?|opiniones?(?:\s+de\s+clientes?)?|recensioni(?:\s+dei\s+clienti)?|de[gğ]erlendirmeler|yorumlar)$/i;
+  let detailRatingValue = '';
+  let detailRatingCount = '';
+
+  const captureReviewSummary = (value: string): void => {
+    if (!detailRatingValue) {
+      const rating = value.match(
+        /(\d+(?:[.,]\d+)?)\s*(?:out of\s*5|\/\s*5|von\s*5|sur\s*5|de\s*5|su\s*5|di\s*5)/i,
+      );
+      if (rating?.[1]) {
+        const normalized = rating[1].replace(',', '.');
+        if (Number(normalized) > 0 && Number(normalized) <= 5) {
+          detailRatingValue = normalized;
+        }
+      }
+    }
+    if (!detailRatingCount) {
+      const count =
+        value.match(/\(([\d.,\s]+)\)/)?.[1] ??
+        value.match(
+          /([\d][\d.,\s]*)\s*(?:ratings?|reviews?|bewertungen?|rezensionen?|avis|opiniones?|recensioni|de[gğ]erlendirmeler|yorumlar)/i,
+        )?.[1];
+      if (count) {
+        const digits = count.replace(/[^\d]/g, '');
+        if (digits) detailRatingCount = digits;
+      }
+    }
+  };
+
   const addSpecification = (rawLabel: string, rawValue: string, section: string): void => {
     const label = clean(rawLabel, 200).replace(/[:：]\s*$/g, '').trim();
     const value = clean(rawValue, 1000);
     if (!label || !value || value === '—' || value === '-') return;
+    if (REVIEW_LABEL_PATTERN.test(label)) {
+      captureReviewSummary(value);
+      return;
+    }
+    if (SCRIPT_NOISE_PATTERN.test(label) || SCRIPT_NOISE_PATTERN.test(value)) return;
     if (finalResult.specifications.length >= MAX_SPECIFICATIONS) return;
     const key = `${section}|${label.toLowerCase()}|${value}`;
     if (specificationKeys.has(key)) return;
@@ -392,7 +443,11 @@ export function extractAmazonProduct(
         (cell) => !cell.querySelector('table'),
       );
       if (cells.length >= 2) {
-        addSpecification(cells[0]?.textContent ?? '', cells[1]?.textContent ?? '', section);
+        addSpecification(
+          elementText(cells[0], 200),
+          elementText(cells[1], 1000),
+          section,
+        );
       }
     }
   };
@@ -409,20 +464,20 @@ export function extractAmazonProduct(
     ),
   ).slice(0, 120)) {
     const bold = item.querySelector('.a-text-bold');
-    let label = clean(bold?.textContent ?? '', 200).replace(/[:：]\s*$/g, '');
+    let label = elementText(bold, 200).replace(/[:：]\s*$/g, '');
     let value = '';
     if (bold) {
       let sibling = bold.nextElementSibling;
-      while (sibling && !clean(sibling.textContent, 1000)) {
+      while (sibling && !elementText(sibling, 1000)) {
         sibling = sibling.nextElementSibling;
       }
-      value = clean(sibling?.textContent ?? '', 1000);
+      value = elementText(sibling, 1000);
       if (!value) {
-        const full = clean(item.textContent, 1200);
-        value = full.replace(clean(bold.textContent, 200), '').replace(/^[:：\s]+/g, '').trim();
+        const full = elementText(item, 1200);
+        value = full.replace(elementText(bold, 200), '').replace(/^[:：\s]+/g, '').trim();
       }
     } else {
-      const full = clean(item.textContent, 1200);
+      const full = elementText(item, 1200);
       const separator = full.search(/[:：]/);
       if (separator > 0) {
         label = full.slice(0, separator).trim();
@@ -593,6 +648,9 @@ export function extractAmazonProduct(
   if (ratingMatch?.[1]) {
     assignField('ratingValue', ratingMatch[1].replace(',', '.'), 'amazon', 40);
     assignField('ratingScale', '5', 'amazon', 40);
+  } else if (detailRatingValue) {
+    assignField('ratingValue', detailRatingValue, 'amazon-details', 40);
+    assignField('ratingScale', '5', 'amazon-details', 40);
   }
   const ratingCountRaw = clean(
     rootDocument.querySelector('#acrCustomerReviewText')?.textContent ?? '',
@@ -602,6 +660,8 @@ export function extractAmazonProduct(
   if (ratingCountMatch?.[0]) {
     const digits = ratingCountMatch[0].replace(/[^\d]/g, '');
     if (digits) assignField('ratingCount', digits, 'amazon', 40);
+  } else if (detailRatingCount) {
+    assignField('ratingCount', detailRatingCount, 'amazon-details', 40);
   }
 
   // Availability, seller, shipping.
