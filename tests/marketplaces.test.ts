@@ -510,6 +510,24 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
             <button aria-label="Remove">Remove</button>
           </div>
         </div>
+        <div class="editItemWrap--editItemWrap--3Fs-vdQ">
+          <div class="productCardV2--productCard--12RSh8J">
+            <div class="productCardV2--productCardImg--36Z-eS_">
+              <div class="productCardV2--pictureUrl--2IzrVwi" style='background-image: url("https://ae-pic-a1.aliexpress-media.com/kf/Snewcard.jpg")'></div>
+            </div>
+            <div class="productCardV2--productCardSide--3yHvO9M">
+              <span class="title--sideTitleText--2R6yObH">New Wishlist Card Drill</span>
+              <div class="price--price--1bDoAeQ"><span class="es--wrap"><span>€</span><span>1</span><span>4</span><span>,</span><span>7</span><span>7</span></span></div>
+            </div>
+            <div class="productCardV2--bottom--2AMDIDT">
+              <div class="price--priceCut--1RR3f91"><span>€3,15 off since on Wishlist</span></div>
+              <div class="cartIcon--shoppingCartPC--2QeL4v3"><span>Add to cart</span></div>
+            </div>
+          </div>
+          <div class="operator--operator--14r1Fbj" data-id="operator_1005007864841421">
+            <span>Delete from my wishlist</span>
+          </div>
+        </div>
       </main></body></html>`,
       'https://www.aliexpress.com/p/wish-manage/detail.html?groupId=123&listId=abc',
       () => discoverAliExpressListInPage(),
@@ -519,6 +537,7 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
       expect.arrayContaining([
         ['1005003000000001', 'wishlist'],
         ['1005003000000002', 'wishlist'],
+        ['1005007864841421', 'wishlist'],
       ]),
     );
     expect(
@@ -527,6 +546,14 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
       title: 'Nested Wishlist Lantern',
       priceText: 'US $14.50',
       imageUrl: 'https://ae01.alicdn.com/kf/Slantern.jpg',
+    });
+    expect(
+      wishManage.items.find((item) => item.retailerProductId === '1005007864841421'),
+    ).toMatchObject({
+      title: 'New Wishlist Card Drill',
+      priceText: '€14,77',
+      imageUrl: 'https://ae-pic-a1.aliexpress-media.com/kf/Snewcard.jpg',
+      url: 'https://www.aliexpress.com/item/1005007864841421.html',
     });
 
     const embedded = withPage(

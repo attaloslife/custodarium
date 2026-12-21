@@ -209,24 +209,49 @@ export function discoverAliExpressListInPage(
     return '';
   };
 
+  const extractBackgroundImageUrl = (element: Element | null): string => {
+    if (!element) return '';
+    const style = element.getAttribute('style') ?? '';
+    const match = style.match(/background-image\s*:\s*url\((['"]?)(.*?)\1\)/i);
+    if (match?.[2]) return match[2];
+    try {
+      const view = element.ownerDocument?.defaultView;
+      const computed = view?.getComputedStyle(element).backgroundImage ?? '';
+      const computedMatch = computed.match(/url\((['"]?)(.*?)\1\)/i);
+      if (computedMatch?.[2]) return computedMatch[2];
+    } catch {
+      // Computed styles may be unavailable in a parsed DOMParser document.
+    }
+    return '';
+  };
+
   const imageForContainer = (container: Element): string | undefined => {
     const image = container.querySelector(
       'img[data-src], img[data-lazy-src], img[data-original], img[src], img[srcset], source[srcset]',
     );
-    if (!image) return undefined;
-    const srcset = image.getAttribute('srcset') ?? '';
-    const srcsetUrl =
-      srcset
-        .split(',')
-        .map((part) => part.trim().split(/\s+/)[0] ?? '')
-        .filter(Boolean)
-        .pop() ?? '';
-    const raw =
-      image.getAttribute('data-src') ||
-      image.getAttribute('data-lazy-src') ||
-      image.getAttribute('data-original') ||
-      image.getAttribute('src') ||
-      srcsetUrl;
+    let raw = '';
+    if (image) {
+      const srcset = image.getAttribute('srcset') ?? '';
+      const srcsetUrl =
+        srcset
+          .split(',')
+          .map((part) => part.trim().split(/\s+/)[0] ?? '')
+          .filter(Boolean)
+          .pop() ?? '';
+      raw =
+        image.getAttribute('data-src') ||
+        image.getAttribute('data-lazy-src') ||
+        image.getAttribute('data-original') ||
+        image.getAttribute('src') ||
+        srcsetUrl;
+    }
+    if (!raw) {
+      const backgroundHost =
+        container.querySelector(
+          '[class*="pictureUrl" i], [class*="productCardImg" i] [style*="background-image" i], [style*="background-image" i]',
+        ) ?? container;
+      raw = extractBackgroundImageUrl(backgroundHost);
+    }
     const resolved = resolveUrl(raw, false);
     if (!resolved) return undefined;
     return resolved.replace(/(\.(?:jpe?g|png|webp|avif))_[^/]+$/i, '$1');
@@ -234,14 +259,16 @@ export function discoverAliExpressListInPage(
 
   const priceForContainer = (container: Element): string | undefined => {
     for (const selector of [
+      '[class*="price--price--" i]',
+      '[class*="formatPriceInfo" i]',
       '[class*="price--current" i]',
       '[class*="current-price" i]',
       '[class*="sale-price" i]',
-      '[class*="price" i]',
+      '[class*="price" i]:not([class*="priceCut" i])',
     ]) {
       const element = container.querySelector(selector);
       const text = clean(element?.getAttribute('content') ?? element?.textContent ?? '', 120);
-      if (text && /\d/.test(text)) return text;
+      if (text && /\d/.test(text) && !/off since/i.test(text)) return text;
     }
     const textMatch = clean(container.textContent, 800).match(PRICE_PATTERN);
     return textMatch?.[0] ? clean(textMatch[0], 120) : undefined;
@@ -347,6 +374,51 @@ export function discoverAliExpressListInPage(
     const container = findContainer(link);
     if (!container || isExcludedRegion(container)) continue;
     addItem(container, link, productId);
+  }
+
+  // Pass 2b: current wish-manage detail cards (productCardV2 + operator sibling data-id).
+  for (const card of queryAll(
+    '[class*="productCardV2--productCard--" i], [class*="productCard" i], [class*="product-card" i]',
+    500,
+  )) {
+    if (result.items.length >= MAX_ITEMS) break;
+    if (isExcludedRegion(card)) continue;
+    let productId = productIdFromContainer(card);
+    if (!productId) {
+      const idScope =
+        card.closest('[class*="editItemWrap" i], [class*="productCardWrap" i]') ??
+        card.parentElement;
+      const idHosts = [card, idScope, card.nextElementSibling].filter(
+        (entry): entry is Element => Boolean(entry),
+      );
+      for (const host of idHosts) {
+        for (const candidate of [
+          host,
+          ...Array.from(host.querySelectorAll('[data-id], [id^="product_"], [id^="item_"]')).slice(
+            0,
+            12,
+          ),
+        ]) {
+          const values = [
+            candidate.getAttribute('data-id'),
+            candidate.getAttribute('id'),
+          ].filter((value): value is string => Boolean(value));
+          for (const value of values) {
+            const match = value.match(/(?:^|[_-])(\d{5,20})$/);
+            if (match?.[1]) {
+              productId = match[1];
+              break;
+            }
+          }
+          if (productId) break;
+        }
+        if (productId) break;
+      }
+    }
+    if (!productId) continue;
+    const url = resolveUrl(`/item/${productId}.html`);
+    if (!url) continue;
+    addItem(card, null, productId, url);
   }
 
   // Pass 3: last-resort fallback from bounded embedded script JSON (new wish-manage pages
