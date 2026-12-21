@@ -501,14 +501,50 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
           <a href="/item/1005003000000001.html"><img src="https://ae01.alicdn.com/kf/Smanage.jpg" /></a>
           <span>Wish Manage Product</span><span>US $9.99</span>
         </div>
+        <div class="wish-row">
+          <div class="thumb-wrap">
+            <a href="/item/1005003000000002.html?spm=x"><img src="https://ae01.alicdn.com/kf/Slantern.jpg" /></a>
+          </div>
+          <div class="meta-wrap">
+            <span>Nested Wishlist Lantern</span><span>US $14.50</span>
+            <button aria-label="Remove">Remove</button>
+          </div>
+        </div>
       </main></body></html>`,
-      'https://www.aliexpress.com/p/wish-manage/index.html',
+      'https://www.aliexpress.com/p/wish-manage/detail.html?groupId=123&listId=abc',
       () => discoverAliExpressListInPage(),
     );
     expect(wishManage.pageType).toBe('wishlist');
-    expect(wishManage.items.map((item) => [item.retailerProductId, item.listType])).toEqual([
-      ['1005003000000001', 'wishlist'],
+    expect(wishManage.items.map((item) => [item.retailerProductId, item.listType])).toEqual(
+      expect.arrayContaining([
+        ['1005003000000001', 'wishlist'],
+        ['1005003000000002', 'wishlist'],
+      ]),
+    );
+    expect(
+      wishManage.items.find((item) => item.retailerProductId === '1005003000000002'),
+    ).toMatchObject({
+      title: 'Nested Wishlist Lantern',
+      priceText: 'US $14.50',
+      imageUrl: 'https://ae01.alicdn.com/kf/Slantern.jpg',
+    });
+
+    const embedded = withPage(
+      `<!doctype html><html><head>
+        <script>window.__INITIAL_STATE__ = {"wishList":{"productList":[{"productId":"1005004000000001","displayTitle":"Embedded Wishlist Saw","salePrice":{"formattedPrice":"US $55.00"},"imgUrl":"//ae01.alicdn.com/kf/Ssaw.jpg_640x640.jpg"}]}};</script>
+      </head><body><div id="app"></div></body></html>`,
+      'https://www.aliexpress.com/p/wish-manage/detail.html',
+      () => discoverAliExpressListInPage(),
+    );
+    expect(embedded.pageType).toBe('wishlist');
+    expect(embedded.items.map((item) => [item.retailerProductId, item.title])).toEqual([
+      ['1005004000000001', 'Embedded Wishlist Saw'],
     ]);
+    expect(embedded.items[0]).toMatchObject({
+      priceText: 'US $55.00',
+      imageUrl: 'https://ae01.alicdn.com/kf/Ssaw.jpg',
+      url: 'https://www.aliexpress.com/item/1005004000000001.html',
+    });
   });
 
   it('discovers eBay watchlist and cart items while ignoring promos', () => {

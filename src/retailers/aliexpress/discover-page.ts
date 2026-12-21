@@ -54,8 +54,10 @@ export function discoverAliExpressListInPage(
         const match = url.pathname.match(pattern);
         if (match?.[1]) return match[1];
       }
-      const query = url.searchParams.get('productId') ?? url.searchParams.get('product_id');
-      if (query && /^\d{5,20}$/.test(query)) return query;
+      for (const key of ['productId', 'product_id', 'itemId', 'item_id']) {
+        const query = url.searchParams.get(key);
+        if (query && /^\d{5,20}$/.test(query)) return query;
+      }
     } catch {
       // Ignore malformed href.
     }
@@ -102,33 +104,57 @@ export function discoverAliExpressListInPage(
       ),
     );
 
-  const scope = rootDocument.body ?? rootDocument.documentElement;
+  // Collect the document plus bounded open shadow roots and same-origin iframes.
+  const roots: Array<Document | ShadowRoot> = [];
+  const addRoot = (root: Document | ShadowRoot, depth: number): void => {
+    if (depth > 3 || roots.length >= 20 || roots.includes(root)) return;
+    roots.push(root);
+    let elementCount = 0;
+    let all: Element[] = [];
+    try {
+      all = Array.from(root.querySelectorAll('*'));
+    } catch {
+      all = [];
+    }
+    for (const element of all) {
+      if (elementCount >= 5000 || roots.length >= 20) break;
+      elementCount += 1;
+      const shadow = (element as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot;
+      if (shadow) addRoot(shadow, depth + 1);
+      if (element.tagName.toLowerCase() === 'iframe' && depth < 2) {
+        try {
+          const frameDocument = (element as HTMLIFrameElement).contentDocument;
+          if (frameDocument && frameDocument.body) addRoot(frameDocument, depth + 1);
+        } catch {
+          // Cross-origin iframe is not accessible; ignore.
+        }
+      }
+    }
+  };
+  addRoot(rootDocument, 0);
+
+  const queryAll = (selector: string, limit: number): Element[] => {
+    const output: Element[] = [];
+    for (const root of roots) {
+      if (output.length >= limit) break;
+      try {
+        for (const element of Array.from(root.querySelectorAll(selector))) {
+          output.push(element);
+          if (output.length >= limit) break;
+        }
+      } catch {
+        // Ignore unsupported selector in an older root.
+      }
+    }
+    return output;
+  };
+
   const seen = new Set<string>();
   const listType = result.pageType === 'wishlist' ? 'wishlist' : 'cart';
   const PRICE_PATTERN =
     /(?:US\s*\$|C\s*\$|CA\s*\$|A\s*\$|AU\s*\$|R\s*\$|[\u0024\u20ac\u00a3\u00a5\u20ba\u20bd\u20b9\u20a9\u20b4]|\b(?:USD|EUR|GBP|TRY|CAD|AUD|BRL|RUB|JPY|INR|PLN|SEK|KRW)\b)\s*\d[\d.,']*|\d[\d.,']*\s*(?:USD|EUR|GBP|TRY|CAD|AUD|BRL|RUB|JPY|INR|PLN|SEK|KRW)\b/i;
-
-  const findContainer = (link: Element): Element | null => {
-    const direct = link.closest(
-      '[data-product-id], [data-item-id], [data-itemid], [data-id], [class*="wishlist-item" i], [class*="cart-item" i], [class*="product-card" i], [class*="product-item" i], li, article',
-    );
-    if (direct && direct !== scope && !isExcludedRegion(direct)) return direct;
-    let candidate: Element | null = link.parentElement;
-    for (let depth = 0; depth < 8 && candidate && candidate !== scope; depth += 1) {
-      const text = candidate.textContent ?? '';
-      if (
-        candidate.querySelector('img') &&
-        (PRICE_PATTERN.test(text) ||
-          Boolean(candidate.querySelector('[class*="price" i]')) ||
-          Boolean(candidate.querySelector('button')) ||
-          candidate.matches('li, article'))
-      ) {
-        return candidate;
-      }
-      candidate = candidate.parentElement;
-    }
-    return link.parentElement;
-  };
+  const PRODUCT_LINK_SELECTOR =
+    'a[href*="/item/"], a[href*="/i/"], a[href*="productId="], a[href*="product_id="], a[href*="itemId="], a[href*="item_id="]';
 
   const titleForContainer = (container: Element, link: Element | null): string => {
     const candidates = [
@@ -137,6 +163,8 @@ export function discoverAliExpressListInPage(
       link?.textContent,
       container.querySelector('[class*="title" i], h2, h3, h4, h5')?.textContent,
       container.querySelector('img[alt]')?.getAttribute('alt'),
+      container.getAttribute('aria-label'),
+      container.getAttribute('title'),
     ];
     for (const candidate of candidates) {
       const text = clean(candidate, 500);
@@ -147,12 +175,18 @@ export function discoverAliExpressListInPage(
     // AliExpress often uses per-build obfuscated class names; fall back to the longest
     // usable text node inside the product card.
     try {
-      const walker = rootDocument.createTreeWalker(container, 4);
+      const ownerDocument = container.ownerDocument ?? rootDocument;
+      const walker = ownerDocument.createTreeWalker(container, 4);
       let node = walker.nextNode();
       let best = '';
       let count = 0;
-      while (node && count < 150) {
+      while (node && count < 180) {
         count += 1;
+        const parentTag = (node.parentNode as Element | null)?.tagName?.toLowerCase() ?? '';
+        if (parentTag === 'script' || parentTag === 'style' || parentTag === 'noscript') {
+          node = walker.nextNode();
+          continue;
+        }
         const text = clean(node.nodeValue, 500);
         if (
           text.length > best.length &&
@@ -177,15 +211,16 @@ export function discoverAliExpressListInPage(
 
   const imageForContainer = (container: Element): string | undefined => {
     const image = container.querySelector(
-      'img[data-src], img[data-lazy-src], img[data-original], img[src], img[srcset]',
+      'img[data-src], img[data-lazy-src], img[data-original], img[src], img[srcset], source[srcset]',
     );
     if (!image) return undefined;
     const srcset = image.getAttribute('srcset') ?? '';
-    const srcsetUrl = srcset
-      .split(',')
-      .map((part) => part.trim().split(/\s+/)[0] ?? '')
-      .filter(Boolean)
-      .pop() ?? '';
+    const srcsetUrl =
+      srcset
+        .split(',')
+        .map((part) => part.trim().split(/\s+/)[0] ?? '')
+        .filter(Boolean)
+        .pop() ?? '';
     const raw =
       image.getAttribute('data-src') ||
       image.getAttribute('data-lazy-src') ||
@@ -213,7 +248,15 @@ export function discoverAliExpressListInPage(
   };
 
   const productIdFromContainer = (container: Element): string => {
-    for (const attribute of ['data-product-id', 'data-item-id', 'data-itemid', 'data-id']) {
+    for (const attribute of [
+      'data-product-id',
+      'data-productid',
+      'data-item-id',
+      'data-itemid',
+      'data-goods-id',
+      'data-goodsid',
+      'data-id',
+    ]) {
       const value = container.getAttribute(attribute) ?? '';
       if (/^\d{5,20}$/.test(value)) return value;
     }
@@ -248,27 +291,54 @@ export function discoverAliExpressListInPage(
     });
   };
 
+  const findContainer = (link: Element): Element | null => {
+    let node: Element | null = link.parentElement;
+    let fallback: Element | null = null;
+    const rootNode = link.getRootNode() as Document | ShadowRoot;
+    const rootElement =
+      rootNode.nodeType === 9
+        ? (rootNode as Document).body
+        : ((rootNode as ShadowRoot).host ?? rootDocument.body);
+    for (let depth = 0; depth < 12 && node && node !== rootElement; depth += 1) {
+      if (node === rootDocument.body || node === rootDocument.documentElement) break;
+      if (isExcludedRegion(node)) break;
+      const links = Array.from(node.querySelectorAll(PRODUCT_LINK_SELECTOR));
+      const ids = new Set<string>();
+      for (const candidate of links.slice(0, 20)) {
+        const id = idFromHref(candidate.getAttribute('href'));
+        if (id) ids.add(id);
+      }
+      if (ids.size > 1) break;
+      if (node.querySelector('img') || node.querySelector('picture')) {
+        fallback = fallback ?? node;
+      }
+      const title = titleForContainer(node, link);
+      if (title && (node.querySelector('img') || node.querySelector('picture') || depth <= 3)) {
+        return node;
+      }
+      node = node.parentElement;
+    }
+    return fallback ?? link.parentElement;
+  };
+
   // Pass 1: product cards exposing a numeric product id even when anchors/layout change.
-  for (const container of Array.from(
-    scope.querySelectorAll('[data-product-id], [data-item-id], [data-itemid], [data-id]'),
-  ).slice(0, 500)) {
+  for (const container of queryAll(
+    '[data-product-id], [data-productid], [data-item-id], [data-itemid], [data-goods-id], [data-goodsid], [data-id]',
+    500,
+  )) {
     if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(container)) continue;
     const productId = productIdFromContainer(container);
     if (!productId) continue;
-    const link = container.querySelector('a[href*="/item/"], a[href*="/i/"]');
+    const link = container.querySelector(PRODUCT_LINK_SELECTOR);
     const url = link ? resolveUrl(link.getAttribute('href')) : '';
     const fallbackUrl = resolveUrl(`/item/${productId}.html`);
     addItem(container, link, productId, url || fallbackUrl);
   }
 
-  // Pass 2: bounded product-link scan across main content (obfuscated classes supported).
-  let linkCount = 0;
-  for (const link of Array.from(
-    scope.querySelectorAll('a[href*="/item/"], a[href*="/i/"]'),
-  )) {
-    if (linkCount >= 800 || result.items.length >= MAX_ITEMS) break;
-    linkCount += 1;
+  // Pass 2: bounded product-link scan across the rendered DOM (obfuscated classes supported).
+  for (const link of queryAll(PRODUCT_LINK_SELECTOR, 800)) {
+    if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(link)) continue;
     const productId = idFromHref(link.getAttribute('href'));
     if (!productId) continue;
@@ -277,6 +347,89 @@ export function discoverAliExpressListInPage(
     const container = findContainer(link);
     if (!container || isExcludedRegion(container)) continue;
     addItem(container, link, productId);
+  }
+
+  // Pass 3: last-resort fallback from bounded embedded script JSON (new wish-manage pages
+  // can render cards inside complex micro-frontend containers). Only runs if DOM gave zero.
+  if (result.items.length === 0) {
+    let combined = '';
+    let scriptChars = 0;
+    for (const script of Array.from(rootDocument.querySelectorAll('script'))) {
+      if (scriptChars >= 800000 || result.items.length >= MAX_ITEMS) break;
+      if (script.getAttribute('src')) continue;
+      const text = script.textContent ?? '';
+      if (!text || text.length > 512000) continue;
+      if (!/productId|product_id|wishlist|wishList|goodsList|productList|itemList|favList/i.test(text)) {
+        continue;
+      }
+      const slice = text.slice(0, 800000 - scriptChars);
+      combined += `\n${slice}`;
+      scriptChars += slice.length;
+    }
+    if (combined) {
+      const decodeJsonString = (raw: string): string => {
+        try {
+          return JSON.parse(`"${raw.replace(/\r?\n/g, '\\n')}"`) as string;
+        } catch {
+          return raw
+            .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) =>
+              String.fromCharCode(Number.parseInt(hex, 16)),
+            )
+            .replace(/\\"/g, '"')
+            .replace(/\\\//g, '/')
+            .replace(/\\n/g, ' ')
+            .replace(/\\\\/g, '\\');
+        }
+      };
+      const productIdRegex = /"(?:productId|product_id|itemId|item_id)"\s*:\s*"?(\d{5,20})"?/g;
+      let idMatch: RegExpExecArray | null = null;
+      let examined = 0;
+      while (
+        (idMatch = productIdRegex.exec(combined)) &&
+        examined < 220 &&
+        result.items.length < MAX_ITEMS
+      ) {
+        examined += 1;
+        const productId = idMatch[1];
+        if (!productId) continue;
+        const key = `${listType}:${productId}`;
+        if (seen.has(key)) continue;
+        const windowStart = Math.max(0, idMatch.index - 400);
+        const windowEnd = Math.min(combined.length, idMatch.index + idMatch[0].length + 1600);
+        const context = combined.slice(windowStart, windowEnd);
+        const titleMatch = context.match(
+          /"(?:displayTitle|productTitle|subject|title|goodsName|name)"\s*:\s*"((?:[^"\\]|\\.){2,500})"/,
+        );
+        if (!titleMatch?.[1]) continue;
+        const title = clean(decodeJsonString(titleMatch[1]), 500);
+        if (!title || /^(aliexpress|wishlist|wish list|online shopping)$/i.test(title)) continue;
+        const priceMatch = context.match(
+          /"(?:formattedPrice|priceText|salePrice|price)"\s*:\s*(?:"([^"]{1,80})"|\{[^{}]{0,220}"(?:amount|value|formattedPrice)"\s*:\s*"?([0-9.,]+)"?)/,
+        );
+        const priceRaw = priceMatch?.[1] ?? priceMatch?.[2] ?? '';
+        const imageMatch = context.match(
+          /"(?:imgUrl|imageUrl|imagePath|image|mainImage|picUrl)"\s*:\s*"((?:https?:)?\/\/[^"]+|\/\/[^"]+)"/,
+        );
+        const imageRaw = imageMatch?.[1] ? decodeJsonString(imageMatch[1]).replace(/\\\//g, '/') : '';
+        const url =
+          resolveUrl(`/item/${productId}.html`) || `${new URL(pageUrl).origin}/item/${productId}.html`;
+        if (!url) continue;
+        const imageUrl = imageRaw ? resolveUrl(imageRaw, false) : '';
+        seen.add(key);
+        result.items.push({
+          retailer: 'aliexpress',
+          retailerProductId: productId,
+          title,
+          url,
+          ...(imageUrl
+            ? { imageUrl: imageUrl.replace(/(\.(?:jpe?g|png|webp|avif))_[^/]+$/i, '$1') }
+            : {}),
+          ...(priceRaw ? { priceText: clean(priceRaw, 120) } : {}),
+          listType,
+          position: result.items.length,
+        });
+      }
+    }
   }
 
   const nextSelectors = [
@@ -289,12 +442,7 @@ export function discoverAliExpressListInPage(
     'li.a-last a[href]',
   ];
   for (const selector of nextSelectors) {
-    let nextLink: Element | null = null;
-    try {
-      nextLink = rootDocument.querySelector(selector);
-    } catch {
-      nextLink = null;
-    }
+    const nextLink = queryAll(selector, 1)[0] ?? null;
     const nextUrl = resolveUrl(nextLink?.getAttribute('href') ?? '');
     if (nextUrl && nextUrl !== pageUrl) {
       result.nextPageUrl = nextUrl;
