@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BrandMark } from '../../components/BrandMark';
 import {
+  createFolder,
   createImportJob,
   listFolders,
   listImportJobs,
@@ -92,6 +93,9 @@ export function App() {
     initial.handoff?.nextPageUrl,
   );
   const [destinationFolderId, setDestinationFolderId] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [newFolderParentId, setNewFolderParentId] = useState('');
   const [pastedUrls, setPastedUrls] = useState('');
   const [job, setJob] = useState<ImportJobRecord | null>(null);
   const [runnerState, setRunnerState] = useState<'idle' | 'running' | 'paused'>('idle');
@@ -190,6 +194,40 @@ export function App() {
 
   function selectNone(): void {
     setSelectedIds(new Set());
+  }
+
+  async function handleCreateFolder(event: Event): Promise<void> {
+    event.preventDefault();
+    if (busy) return;
+    const name = newFolderName.trim();
+    if (!name) {
+      setError('Folder name is required.');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const db = database ?? (await getDatabase());
+      const created = await createFolder(db, {
+        name,
+        parentId: newFolderParentId || null,
+      });
+      const loadedFolders = await listFolders(db);
+      setDatabase(db);
+      setFolders(loadedFolders);
+      setDestinationFolderId(created.id);
+      setCreatingFolder(false);
+      setNewFolderName('');
+      setNewFolderParentId('');
+      setNotice(`Created folder "${created.name}" and selected it as the destination.`);
+    } catch (createError) {
+      setError(
+        createError instanceof Error ? createError.message : 'Could not create the folder.',
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   function handleAddPastedUrls(): void {
@@ -720,21 +758,80 @@ export function App() {
 
         {items.length > 0 ? (
           <div class="import__start">
-            <label class="import__field-label">
-              <span>Destination folder</span>
-              <select
-                aria-label="Destination folder"
-                value={destinationFolderId}
-                onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
+            <div class="import__destination">
+              <label class="import__field-label">
+                <span>Destination folder</span>
+                <select
+                  aria-label="Destination folder"
+                  value={destinationFolderId}
+                  disabled={busy}
+                  onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
+                >
+                  <option value="">No folder (Unsorted)</option>
+                  {options.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                class="import__secondary"
+                disabled={busy}
+                aria-expanded={creatingFolder}
+                onClick={() => {
+                  setCreatingFolder((previous) => !previous);
+                  setError('');
+                }}
               >
-                <option value="">No folder (Unsorted)</option>
-                {options.map((folder) => (
-                  <option key={folder.id} value={folder.id}>
-                    {folder.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {creatingFolder ? 'Cancel new folder' : 'New folder'}
+              </button>
+            </div>
+            {creatingFolder ? (
+              <form
+                class="import__new-folder"
+                aria-label="Create destination folder"
+                onSubmit={(event) => void handleCreateFolder(event)}
+              >
+                <label class="import__field-label">
+                  <span>New folder name</span>
+                  <input
+                    aria-label="New folder name"
+                    data-autofocus
+                    maxLength={120}
+                    value={newFolderName}
+                    placeholder="e.g. Living room ideas"
+                    onInput={(event) => setNewFolderName(event.currentTarget.value)}
+                  />
+                </label>
+                <label class="import__field-label">
+                  <span>Parent folder</span>
+                  <select
+                    aria-label="New folder parent"
+                    value={newFolderParentId}
+                    disabled={busy}
+                    onChange={(event) => setNewFolderParentId(event.currentTarget.value)}
+                  >
+                    <option value="">None (top level)</option>
+                    {options.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div class="import__actions">
+                  <button
+                    type="submit"
+                    class="import__secondary"
+                    disabled={busy || !newFolderName.trim()}
+                  >
+                    Create folder
+                  </button>
+                </div>
+              </form>
+            ) : null}
             <button
               type="button"
               class="import__primary"

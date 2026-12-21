@@ -214,7 +214,29 @@ body {
   font-weight: 600;
 }
 
+.import__destination {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.import__destination .import__field-label {
+  flex: 1;
+  min-width: 200px;
+}
+
+.import__new-folder {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
 .import__paste textarea,
+.import__new-folder input,
 .import__start select {
   font: inherit;
   font-weight: 400;

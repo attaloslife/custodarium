@@ -184,11 +184,17 @@ async function readImportDatabase(cdp) {
       const jobs = await readAll('import_jobs');
       const products = await readAll('products');
       const productFolders = await readAll('product_folders');
+      const folders = await readAll('folders');
       const assets = await readAll('assets');
       const productAssets = await readAll('product_assets');
       const thumbnails = await readAll('thumbnails');
       db.close();
       return {
+        folders: folders.map((folder) => ({
+          id: folder.id,
+          parentId: folder.parentId,
+          name: folder.name,
+        })),
         jobs: jobs.map((job) => ({
           id: job.id,
           status: job.status,
@@ -331,17 +337,55 @@ async function main() {
       })()`,
     );
 
+    await clickButtonByText(cdp, 'New folder');
+    await waitForCondition(
+      cdp,
+      `Boolean(document.querySelector('input[aria-label="New folder name"]'))`,
+      'new folder form',
+    );
     await evaluateJson(
       cdp,
       `(() => {
-        const select = document.querySelector('select[aria-label="Destination folder"]');
-        if (!select) throw new Error('Destination folder select missing');
-        const option = Array.from(select.options).find((entry) => entry.textContent.trim() === 'Imports');
-        if (!option) throw new Error('Imports folder option missing');
-        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-        setter.call(select, option.value);
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+        const input = document.querySelector('input[aria-label="New folder name"]');
+        if (!input) throw new Error('New folder name input missing');
+        const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        inputSetter.call(input, 'Imported Batch');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const parentSelect = document.querySelector('select[aria-label="New folder parent"]');
+        if (!parentSelect) throw new Error('New folder parent select missing');
+        const parentOption = Array.from(parentSelect.options).find(
+          (entry) => entry.textContent.trim() === 'Imports',
+        );
+        if (!parentOption) throw new Error('Imports parent option missing');
+        const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        selectSetter.call(parentSelect, parentOption.value);
+        parentSelect.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
+      })()`,
+    );
+    await sleep(150);
+    await clickButtonByText(cdp, 'Create folder');
+    await waitForCondition(
+      cdp,
+      `(() => {
+        const select = document.querySelector('select[aria-label="Destination folder"]');
+        if (!select || !select.value) return false;
+        const option = select.options[select.selectedIndex];
+        return Boolean(option && option.textContent.trim().endsWith('Imported Batch')) &&
+          !document.querySelector('input[aria-label="New folder name"]');
+      })()`,
+      'new folder created and selected as destination',
+    );
+    results.createdFolderSelection = await evaluateJson(
+      cdp,
+      `(() => {
+        const select = document.querySelector('select[aria-label="Destination folder"]');
+        const option = select.options[select.selectedIndex];
+        return {
+          id: select.value,
+          label: option.textContent.trim(),
+          notice: document.querySelector('.import__notice')?.textContent ?? '',
+        };
       })()`,
     );
     await sleep(150);
@@ -380,8 +424,15 @@ async function main() {
     );
 
     const imported = results.database.products.find((product) => product.retailerProductId === 'B0OK000001');
+    const createdFolder = results.database.folders.find((folder) => folder.name === 'Imported Batch');
     results.importedProduct = imported ?? null;
     results.assertions = {
+      folderCreatedAndSelected:
+        Boolean(createdFolder) &&
+        createdFolder.parentId === 'f-imports' &&
+        results.createdFolderSelection.id === createdFolder.id &&
+        results.createdFolderSelection.label.endsWith('Imported Batch') &&
+        results.createdFolderSelection.notice.includes('Imported Batch'),
       previewItems: results.preview.count === 3,
       duplicateDetected:
         results.preview.duplicateText.includes('Existing Lamp') &&
@@ -411,7 +462,8 @@ async function main() {
           job?.counts?.processed === 2 &&
           job?.counts?.succeeded === 1 &&
           job?.counts?.failed === 1 &&
-          job?.destinationFolderId === 'f-imports'
+          Boolean(createdFolder) &&
+          job?.destinationFolderId === createdFolder.id
         );
       })(),
       importedProductSaved:
@@ -420,7 +472,8 @@ async function main() {
         imported?.price?.currency === 'EUR' &&
         results.database.products.length === 2,
       folderAssigned: results.database.productFolders.some(
-        (entry) => entry.productId === imported?.id && entry.folderId === 'f-imports',
+        (entry) =>
+          entry.productId === imported?.id && entry.folderId === createdFolder?.id,
       ),
       primaryImageAndThumbnail:
         results.database.assetCount === 1 &&
