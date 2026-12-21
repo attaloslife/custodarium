@@ -514,6 +514,7 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
           <div class="productCardV2--productCard--12RSh8J">
             <div class="productCardV2--productCardImg--36Z-eS_">
               <div class="productCardV2--pictureUrl--2IzrVwi" style='background-image: url("https://ae-pic-a1.aliexpress-media.com/kf/Snewcard.jpg")'></div>
+              <img src="https://ae-pic-a1.aliexpress-media.com/kf/Schoicebadge.png" alt="Choice" width="32" height="16" />
             </div>
             <div class="productCardV2--productCardSide--3yHvO9M">
               <span class="title--sideTitleText--2R6yObH">New Wishlist Card Drill</span>

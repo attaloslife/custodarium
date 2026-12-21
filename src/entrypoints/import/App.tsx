@@ -11,7 +11,11 @@ import {
   type ImportJobRecord,
 } from '../../database';
 import { getDatabase } from '../../database/client';
-import { requestMediaPermissions } from '../../capture/permissions';
+import {
+  hasAliExpressAccess,
+  requestAliExpressAccess,
+  requestMediaPermissions,
+} from '../../capture/permissions';
 import { buildFolderTree } from '../../dashboard/filters';
 import {
   discoveryToHandoff,
@@ -172,9 +176,62 @@ export function App() {
   const [selectedThumbnailUrls, setSelectedThumbnailUrls] = useState<Map<string, string>>(
     new Map(),
   );
+  const [aliExpressAccess, setAliExpressAccess] = useState(false);
+  const [aliExpressAccessBusy, setAliExpressAccessBusy] = useState(false);
+  const [thumbnailReloadToken, setThumbnailReloadToken] = useState(0);
   const runnerRef = useRef<BulkImportRunner | null>(null);
   const knownItemIdsRef = useRef<Set<string>>(new Set());
   const thumbnailRequestsRef = useRef<Set<string>>(new Set());
+
+  const isAliExpressSource = useMemo(() => {
+    if (!sourceUrl) return false;
+    try {
+      return /(?:^|\.)aliexpress\.(?:com|us)$/i.test(new URL(sourceUrl).hostname);
+    } catch {
+      return false;
+    }
+  }, [sourceUrl]);
+
+  useEffect(() => {
+    if (!isAliExpressSource) return;
+    let active = true;
+    void hasAliExpressAccess()
+      .then((granted) => {
+        if (active) setAliExpressAccess(granted);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isAliExpressSource]);
+
+  async function handleEnableAliExpressAccess(): Promise<void> {
+    if (aliExpressAccessBusy) return;
+    setAliExpressAccessBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const granted = await requestAliExpressAccess();
+      setAliExpressAccess(granted);
+      if (!granted) {
+        setNotice(
+          'AliExpress access was not granted. List card thumbnails and basic list metadata will still be used.',
+        );
+        return;
+      }
+      thumbnailRequestsRef.current = new Set();
+      setThumbnailReloadToken((value) => value + 1);
+      setNotice('AliExpress access granted. Loading product thumbnails and full details.');
+    } catch (accessError) {
+      setError(
+        accessError instanceof Error
+          ? accessError.message
+          : 'Could not request AliExpress access.',
+      );
+    } finally {
+      setAliExpressAccessBusy(false);
+    }
+  }
 
   async function refreshJobs(db?: CustodariumDatabase): Promise<void> {
     const activeDb = db ?? database ?? (await getDatabase());
@@ -243,7 +300,13 @@ export function App() {
   }, [items, database]);
 
   useEffect(() => {
-    if (sourceTabId === null || items.length === 0) return;
+    if (
+      items.length === 0 ||
+      sourceTabId === null ||
+      (isAliExpressSource && !aliExpressAccess)
+    ) {
+      return;
+    }
     let cancelled = false;
     const pending = items
       .filter(
@@ -297,7 +360,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [items, sourceTabId]);
+  }, [items, sourceTabId, isAliExpressSource, aliExpressAccess, thumbnailReloadToken]);
 
   const options = useMemo(() => folderOptions(folders), [folders]);
   const queue = job ? parseJobQueue(job) : [];
@@ -939,6 +1002,26 @@ export function App() {
         ) : (
           <ul class="import__items">{items.map(renderPreviewItem)}</ul>
         )}
+
+        {isAliExpressSource && items.length > 0 && !aliExpressAccess ? (
+          <div class="import__access">
+            <button
+              type="button"
+              class="import__secondary"
+              disabled={busy || aliExpressAccessBusy}
+              onClick={() => void handleEnableAliExpressAccess()}
+            >
+              {aliExpressAccessBusy
+                ? 'Requesting access.'
+                : 'Load AliExpress thumbnails & full details'}
+            </button>
+            <p class="muted import__hint">
+              AliExpress redirects product pages to a regional domain. Allow one-time AliExpress
+              page access to load all product images and full specifications; otherwise the
+              wishlist-card thumbnail and basic list metadata are used.
+            </p>
+          </div>
+        ) : null}
 
         {nextPageUrl ? (
           <div class="import__actions">

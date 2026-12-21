@@ -75,6 +75,12 @@ body {
   gap: 0.5rem;
 }
 
+.import__access {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
 .import__primary,
 .import__secondary {
   font: inherit;

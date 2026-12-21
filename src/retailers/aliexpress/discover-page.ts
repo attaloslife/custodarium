@@ -225,32 +225,61 @@ export function discoverAliExpressListInPage(
     return '';
   };
 
+  const isNoiseImage = (rawUrl: string, alt: string, className: string): boolean => {
+    const text = `${alt} ${className} ${rawUrl}`;
+    if (/\b(choice|badge|logo|icon|flag|avatar|sprite|wish_go_back|add to cart)\b/i.test(text)) {
+      return true;
+    }
+    return /(?:^|[\/_.-])(choice|badge|icon|logo|flag)(?:[\/_.-]|$)/i.test(rawUrl);
+  };
+
   const imageForContainer = (container: Element): string | undefined => {
-    const image = container.querySelector(
-      'img[data-src], img[data-lazy-src], img[data-original], img[src], img[srcset], source[srcset]',
+    // Current wishlist cards put the real product image in a background-image picture div;
+    // a separate small <img> may be a Choice/badge/icon asset.
+    const pictureHost = container.querySelector(
+      '[class*="pictureUrl" i], [class*="productCardImg" i] [style*="background-image" i]',
     );
-    let raw = '';
-    if (image) {
-      const srcset = image.getAttribute('srcset') ?? '';
-      const srcsetUrl =
-        srcset
-          .split(',')
-          .map((part) => part.trim().split(/\s+/)[0] ?? '')
-          .filter(Boolean)
-          .pop() ?? '';
-      raw =
-        image.getAttribute('data-src') ||
-        image.getAttribute('data-lazy-src') ||
-        image.getAttribute('data-original') ||
-        image.getAttribute('src') ||
-        srcsetUrl;
+    let raw = extractBackgroundImageUrl(pictureHost);
+    if (!raw) {
+      for (const image of Array.from(
+        container.querySelectorAll(
+          'img[data-src], img[data-lazy-src], img[data-original], img[src], img[srcset], source[srcset]',
+        ),
+      ).slice(0, 20)) {
+        const alt = image.getAttribute('alt') ?? '';
+        const className = typeof image.className === 'string' ? image.className : '';
+        const width = Number(image.getAttribute('width') ?? 0);
+        const height = Number(image.getAttribute('height') ?? 0);
+        if (isNoiseImage('', alt, className)) continue;
+        if ((width > 0 && width < 60) || (height > 0 && height < 60)) continue;
+        const srcset = image.getAttribute('srcset') ?? '';
+        const srcsetUrl =
+          srcset
+            .split(',')
+            .map((part) => part.trim().split(/\s+/)[0] ?? '')
+            .filter(Boolean)
+            .pop() ?? '';
+        const candidate =
+          image.getAttribute('data-src') ||
+          image.getAttribute('data-lazy-src') ||
+          image.getAttribute('data-original') ||
+          image.getAttribute('src') ||
+          srcsetUrl;
+        if (!candidate) continue;
+        const resolvedCandidate = resolveUrl(candidate, false);
+        if (!resolvedCandidate) continue;
+        if (isNoiseImage(resolvedCandidate, alt, className)) continue;
+        raw = candidate;
+        break;
+      }
     }
     if (!raw) {
       const backgroundHost =
         container.querySelector(
-          '[class*="pictureUrl" i], [class*="productCardImg" i] [style*="background-image" i], [style*="background-image" i]',
+          '[class*="productCardImg" i] [style*="background-image" i], [style*="background-image" i]',
         ) ?? container;
       raw = extractBackgroundImageUrl(backgroundHost);
+      if (raw && isNoiseImage(resolveUrl(raw, false), '', '')) raw = '';
     }
     const resolved = resolveUrl(raw, false);
     if (!resolved) return undefined;
