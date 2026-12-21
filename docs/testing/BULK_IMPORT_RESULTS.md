@@ -24,7 +24,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` - **98 tests passed** (11 files)
+- `npm test` - **99 tests passed** (11 files)
   - `tests/bulk-import.test.ts`: handoff sanitisation/merge (including `sourceTabId` preservation/validation), discovery conversion, pasted URL parsing/dedupe, Amazon list URL detection, duplicate matching (ASIN/URL/marketplace/trash), runner concurrency+retry+skip+folder+persisted report, retry-failed reset, pause/resume/cancel with persisted state, interrupted running item normalisation, and background HTML fetch/parse product+list enrichment bound/rejection checks.
 - `npm run build` / `npm run build:brave` — passed (includes new `import.html` entrypoint; production still excludes feasibility lab).
 - `node scripts/import/e2e-brave.mjs` — headless Brave fixture e2e passed all assertions:

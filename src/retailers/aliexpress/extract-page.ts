@@ -590,9 +590,7 @@ export function extractAliExpressProduct(
       }
     }
   }
-  if (!finalResult.name) {
-    assignField('name', finalResult.pageTitle.replace(/\s*[-|]\s*AliExpress.*$/i, ''), 'page-title', MAX_NAME_LENGTH);
-  }
+  const cleanedPageTitle = finalResult.pageTitle.replace(/\s*[-|]\s*AliExpress.*$/i, '');
 
   if (!finalResult.priceAmount) {
     const priceSelectors = [
@@ -857,6 +855,194 @@ export function extractAliExpressProduct(
     if (!DOCUMENT_PATTERN.test(href) && !DOCUMENT_LABEL_PATTERN.test(link.textContent ?? '')) continue;
     if (!DOCUMENT_PATTERN.test(href)) continue;
     addDocument(href, link.textContent ?? '', 'aliexpress');
+  }
+
+  // Embedded state/JSON fallback (covers server HTML fetched in the background where a
+  // client-rendered AliExpress product page has little or no visible product DOM).
+  const needsScriptFallback =
+    !finalResult.name ||
+    !finalResult.priceAmount ||
+    finalResult.images.length === 0 ||
+    !finalResult.seller ||
+    !finalResult.ratingValue ||
+    !finalResult.retailerProductId ||
+    !finalResult.retailerVariantId;
+  if (needsScriptFallback) {
+    let combined = '';
+    let scriptChars = 0;
+    for (const script of Array.from(rootDocument.querySelectorAll('script'))) {
+      if (scriptChars >= 800000) break;
+      if (script.getAttribute('src')) continue;
+      const text = script.textContent ?? '';
+      if (!text || text.length > 512000) continue;
+      if (
+        !/productId|productInfo|runParams|INITIAL_STATE|NEXT_DATA|salePrice|formattedPrice|imagePathList|storeName|subject/i.test(
+          text,
+        )
+      ) {
+        continue;
+      }
+      const slice = text.slice(0, 800000 - scriptChars);
+      combined += `\n${slice}`;
+      scriptChars += slice.length;
+    }
+    if (combined) {
+      const decodeJsonString = (raw: string): string => {
+        try {
+          return JSON.parse(`"${raw.replace(/\r?\n/g, '\\n')}"`) as string;
+        } catch {
+          return raw
+            .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) =>
+              String.fromCharCode(Number.parseInt(hex, 16)),
+            )
+            .replace(/\\"/g, '"')
+            .replace(/\\\//g, '/')
+            .replace(/\\n/g, ' ')
+            .replace(/\\\\/g, '\\');
+        }
+      };
+      const firstScriptString = (patterns: RegExp[]): string => {
+        for (const pattern of patterns) {
+          const match = combined.match(pattern);
+          const value = match?.[1] ? clean(decodeJsonString(match[1]), 600) : '';
+          if (value) return value;
+        }
+        return '';
+      };
+
+      const scriptTitle = firstScriptString([
+        /"(?:productTitle|displayTitle|subject)"\s*:\s*"((?:[^"\\]|\\.){5,600})"/,
+        /"title"\s*:\s*"((?:[^"\\]|\\.){5,600})"/,
+      ]);
+      if (scriptTitle && !/^(aliexpress|online shopping|global online)/i.test(scriptTitle)) {
+        assignField('name', scriptTitle, 'embedded-data', MAX_NAME_LENGTH);
+      }
+
+      const scriptProductId = firstScriptString([
+        /"productId"\s*:\s*"?(\d{5,20})"?/,
+        /"productID"\s*:\s*"?(\d{5,20})"?/,
+      ]);
+      if (/^\d{5,20}$/.test(scriptProductId)) {
+        assignField('retailerProductId', scriptProductId, 'embedded-data', 200);
+        if (!finalResult.identifiers.productId) {
+          finalResult.identifiers.productId = scriptProductId;
+          sources['identifiers.productId'] = 'embedded-data';
+        }
+      }
+      const scriptSkuId = firstScriptString([
+        /"skuId"\s*:\s*"?(\d{5,20})"?/,
+        /"skuIdStr"\s*:\s*"?(\d{5,20})"?/,
+      ]);
+      if (/^\d{5,20}$/.test(scriptSkuId)) {
+        assignField('retailerVariantId', scriptSkuId, 'embedded-data', 200);
+        if (!finalResult.identifiers.skuId) {
+          finalResult.identifiers.skuId = scriptSkuId;
+          sources['identifiers.skuId'] = 'embedded-data';
+        }
+      }
+
+      const scriptPriceRaw = firstScriptString([
+        /"formattedPrice"\s*:\s*"([^"]{1,80})"/,
+        /"priceText"\s*:\s*"([^"]{1,80})"/,
+        /"salePrice"\s*:\s*\{[^{}]{0,300}"formattedPrice"\s*:\s*"([^"]+)"/,
+        /"salePrice"\s*:\s*\{[^{}]{0,300}"(?:amount|value)"\s*:\s*"?([0-9.,]+)"?/,
+        /"(?:tradePrice|minPrice|price)"\s*:\s*\{[^{}]{0,300}"(?:amount|value)"\s*:\s*"?([0-9.,]+)"?/,
+      ]);
+      if (scriptPriceRaw) {
+        const parsed = parsePriceText(scriptPriceRaw);
+        if (parsed.amount) assignField('priceAmount', parsed.amount, 'embedded-data', 40);
+        if (parsed.currency) assignField('priceCurrency', parsed.currency, 'embedded-data', 10);
+      }
+      const scriptCurrency = firstScriptString([
+        /"(?:priceCurrency|currencyCode|currency)"\s*:\s*"([A-Z]{3})"/,
+      ]);
+      if (/^[A-Z]{3}$/.test(scriptCurrency)) {
+        assignField('priceCurrency', scriptCurrency, 'embedded-data', 10);
+      }
+
+      const scriptSeller = firstScriptString([
+        /"storeName"\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
+        /"sellerName"\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
+        /"storeInfo"\s*:\s*\{[^{}]{0,400}"name"\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
+      ]);
+      if (scriptSeller) assignField('seller', scriptSeller, 'embedded-data', 300);
+
+      const scriptRating = firstScriptString([
+        /"averageStar"\s*:\s*"?(\d+(?:\.\d+)?)"?/,
+        /"starRating"\s*:\s*"?(\d+(?:\.\d+)?)"?/,
+        /"ratingValue"\s*:\s*"?(\d+(?:\.\d+)?)"?/,
+      ]);
+      if (scriptRating && /^\d+(?:\.\d+)?$/.test(scriptRating)) {
+        assignField('ratingValue', scriptRating, 'embedded-data', 40);
+        assignField('ratingScale', '5', 'embedded-data', 40);
+      }
+      const scriptRatingCount = firstScriptString([
+        /"totalValidNum"\s*:\s*"?(\d{1,9})"?/,
+        /"ratingCount"\s*:\s*"?(\d{1,9})"?/,
+        /"reviewCount"\s*:\s*"?(\d{1,9})"?/,
+      ]);
+      if (scriptRatingCount) {
+        const normalizedCount = normalizeInteger(scriptRatingCount);
+        if (normalizedCount) assignField('ratingCount', normalizedCount, 'embedded-data', 40);
+      }
+
+      if (finalResult.images.length === 0) {
+        let scriptImagesFound = 0;
+        const listMatch = combined.match(
+          /"(?:imagePathList|imageList|images)"\s*:\s*\[([^\]]{1,8000})\]/i,
+        );
+        if (listMatch?.[1]) {
+          const quotedUrls =
+            listMatch[1].match(/"(?:https?:)?\/\/[^"]+"/g) ??
+            listMatch[1].match(/"\/\/[^"]+"/g) ??
+            [];
+          for (const quoted of quotedUrls.slice(0, 30)) {
+            const url = decodeJsonString(quoted.replace(/^"|"$/g, ''));
+            addImage(url, 'embedded-data');
+            scriptImagesFound += 1;
+          }
+        }
+        if (scriptImagesFound === 0) {
+          const globalUrls =
+            combined.match(
+              /["'](?:https?:)?\/\/[^"'\s]+alicdn\.com\/kf\/[^"'\s]+["']/gi,
+            ) ?? [];
+          for (const quoted of globalUrls) {
+            if (finalResult.images.length >= MAX_IMAGES) break;
+            const url = quoted
+              .replace(/^["']|["']$/g, '')
+              .replace(/\\\//g, '/');
+            addImage(url, 'embedded-data');
+          }
+        }
+      }
+
+      if (finalResult.retailerProductId) {
+        try {
+          const baseHost =
+            finalResult.retailer === 'aliexpress.us' ? 'www.aliexpress.us' : 'www.aliexpress.com';
+          const canonical = new URL(
+            `https://${baseHost}/item/${finalResult.retailerProductId}.html`,
+          );
+          if (finalResult.retailerVariantId) {
+            canonical.searchParams.set('skuId', finalResult.retailerVariantId);
+          }
+          if (
+            !finalResult.canonicalUrl ||
+            !/\/item\/\d+/i.test(finalResult.canonicalUrl) ||
+            (finalResult.retailerVariantId &&
+              !finalResult.canonicalUrl.includes('skuId='))
+          ) {
+            finalResult.canonicalUrl = canonical.href.slice(0, 2048);
+          }
+        } catch {
+          // Keep existing canonical URL.
+        }
+      }
+    }
+  }
+  if (!finalResult.name && cleanedPageTitle) {
+    assignField('name', cleanedPageTitle, 'page-title', MAX_NAME_LENGTH);
   }
 
   finalResult.sources = sources;

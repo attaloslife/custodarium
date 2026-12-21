@@ -1,5 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
+// AliExpress obfuscated wishlist cards and embedded-state product fallback coverage.
 import { discoverListFromUrl } from '../src/bulk/discover';
 import { enrichProductFromUrl } from '../src/bulk/enrich';
 import { discoveryToHandoff } from '../src/bulk/handoff';
@@ -266,6 +267,32 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
     expect(result.reviewCount).toBe('88');
     expect(result.images[0]?.url).toBe('https://ae01.alicdn.com/kf/Sld.jpg');
   });
+
+  it('extracts embedded product state when fetched server HTML lacks rendered product DOM', () => {
+    const result = withPage(
+      `<!doctype html><html lang="en"><head><title>AliExpress</title>
+        <script>window.runParams = {"data":{"productInfo":{"productId":"1005008000000001"},"title":{"displayTitle":"Embedded Data Drill"},"salePrice":{"formattedPrice":"US $27.45"},"storeInfo":{"name":"Embedded Store"},"averageStar":"4.7","totalValidNum":456,"imagePathList":["//ae01.alicdn.com/kf/Sembed.jpg_640x640.jpg"]}};</script>
+      </head><body><div id="root"></div></body></html>`,
+      'https://www.aliexpress.com/item/1005008000000001.html?skuId=777000111222',
+      () => extractAliExpressProduct(),
+    );
+    expect(result.name).toBe('Embedded Data Drill');
+    expect(result.retailer).toBe('aliexpress.com');
+    expect(result.retailerProductId).toBe('1005008000000001');
+    expect(result.retailerVariantId).toBe('777000111222');
+    expect(result.priceAmount).toBe('27.45');
+    expect(result.priceCurrency).toBe('USD');
+    expect(result.seller).toBe('Embedded Store');
+    expect(result.ratingValue).toBe('4.7');
+    expect(result.ratingScale).toBe('5');
+    expect(result.ratingCount).toBe('456');
+    expect(result.images.map((image) => image.url)).toEqual([
+      'https://ae01.alicdn.com/kf/Sembed.jpg',
+    ]);
+    expect(result.canonicalUrl).toBe(
+      'https://www.aliexpress.com/item/1005008000000001.html?skuId=777000111222',
+    );
+  });
 });
 
 describe('eBay product extraction (synthetic fixture)', () => {
@@ -371,6 +398,14 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
             <img src="https://ae01.alicdn.com/kf/Slamp.jpg" />
             <span class="price--current">US $12.00</span>
           </div>
+          <div class="k7_card" data-product-id="1005001000000003">
+            <a href="/item/1005001000000003.html"><img src="https://ae01.alicdn.com/kf/Skettle.jpg" /></a>
+            <div class="k7_body"><span>Obfuscated Wishlist Kettle</span><span>US $18.75</span></div>
+          </div>
+          <div class="k7_card" data-product-id="1005001000000004">
+            <span>No Anchor Wishlist Fan</span><span>€21.00</span>
+            <img src="https://ae01.alicdn.com/kf/Sfan.jpg" />
+          </div>
           <div class="recommendations">
             <div class="product-card">
               <a href="/item/1005001000000099.html">Recommended Promo</a>
@@ -385,15 +420,35 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
     );
     expect(wishlist.pageType).toBe('wishlist');
     expect(wishlist.retailer).toBe('aliexpress');
-    expect(wishlist.items.map((item) => [item.retailerProductId, item.listType])).toEqual([
-      ['1005001000000001', 'wishlist'],
-      ['1005001000000002', 'wishlist'],
-    ]);
+    const wishlistIds = wishlist.items.map((item) => [item.retailerProductId, item.listType]);
+    expect(wishlistIds).toHaveLength(4);
+    expect(wishlistIds).toEqual(
+      expect.arrayContaining([
+        ['1005001000000001', 'wishlist'],
+        ['1005001000000002', 'wishlist'],
+        ['1005001000000003', 'wishlist'],
+        ['1005001000000004', 'wishlist'],
+      ]),
+    );
     expect(wishlist.items[0]).toMatchObject({
       title: 'Cordless Drill Wishlist',
       priceText: 'US $29.90',
       imageUrl: 'https://ae01.alicdn.com/kf/Swish.jpg',
       listType: 'wishlist',
+    });
+    expect(
+      wishlist.items.find((item) => item.retailerProductId === '1005001000000003'),
+    ).toMatchObject({
+      title: 'Obfuscated Wishlist Kettle',
+      priceText: 'US $18.75',
+      imageUrl: 'https://ae01.alicdn.com/kf/Skettle.jpg',
+    });
+    expect(
+      wishlist.items.find((item) => item.retailerProductId === '1005001000000004'),
+    ).toMatchObject({
+      title: 'No Anchor Wishlist Fan',
+      priceText: '€21.00',
+      url: 'https://www.aliexpress.com/item/1005001000000004.html',
     });
     expect(wishlist.nextPageUrl).toBe(
       'https://www.aliexpress.com/p/wishlist/index.html?page=2',

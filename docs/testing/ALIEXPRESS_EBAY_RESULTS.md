@@ -9,7 +9,8 @@
   - Host detection for `aliexpress.com` regional subdomains and `aliexpress.us`; product/variant URL normalisation (`/item/<id>.html`, `/i/<id>.html`, `productId` query) preserving `skuId`/`sku_id`.
   - Page-type detection for product, wishlist (`/wishlist`, `/my-wishlist`, `wishlist.*`), cart (`/cart`, `/shoppingcart`, `cart.*`) and search; retailer host normalisation (`aliexpress.com`/`aliexpress.us`).
   - Self-contained product extractor usable both via `activeTab` injection and detached DOM parsing: JSON-LD Product/Microdata/meta priority plus AliExpress DOM selectors for title, current price, high-resolution media (strips CDN resize suffixes), selected SKU properties/selects, store/seller, product rating/count, availability, shipping, specifications/property list, description, identifiers (product ID, SKU ID, EAN/UPC/GTIN) and accessible PDF/document links.
-  - Read-only wishlist/cart list discovery: bounded product-link scan scoped to main content, excluded nav/header/footer/recommendation/sponsored regions, product ID dedupe, title/price/image extraction, next-page link, max 200 items.
+  - Read-only wishlist/cart list discovery: bounded product-link scan across main content, excluded nav/header/footer/recommendation/sponsored regions, product ID dedupe, title/price/image extraction, next-page link, max 200 items. Wishlist hardening adds `data-product-id`/`data-item-id` card pass, no-anchor fallback URLs, obfuscated-class-safe title fallback (longest usable text node), currency-pattern price fallback and hash-route wishlist/cart detection.
+  - Embedded-script product state fallback (`window.runParams`/initial-state-style scripts) for background-fetched server HTML with little rendered product DOM: product ID, title, formatted price/currency, store name, rating/rating count, image path list and SKU ID (bounded script scan, no script execution).
 - **eBay adapter (`src/retailers/ebay/`):**
   - Marketplace host detection for 25 eBay domains (`ebay.com`, `ebay.de`, `ebay.co.uk`, `ebay.com.au`, etc.); item ID extraction from `/itm/...`, legacy `/itm/title/<id>`, `/p/<id>` and `itemId` query; canonical URL normalisation preserving `var`/`hash`.
   - Page-type detection for product, watchlist (`watchlist.*`, `/watchlist`, `/mye/myebay/watchlist`, `/sch/watching`), cart and search; watchlist/cart list URLs excluded from product capture routing.
@@ -25,14 +26,14 @@
 ## Automated checks actually run
 
 - `npm run typecheck` - passed
-- `npm test` - **98 tests passed** (11 files)
-  - `tests/marketplaces.test.ts` (12 tests): AliExpress/eBay host/page-type/ID detection, URL normalisation, synthetic product extraction (price, variation, media, seller, rating, shipping, specs, identifiers, JSON-LD fallback), synthetic wishlist/watchlist/cart discovery with promo exclusion and next-page links, registry selection/capabilities, pasted URL parsing, watchlist handoff and background enrichment/discovery.
-- `npm run build` / `npm run build:brave` - passed (production `dist/chrome-mv3` and `dist/brave-mv3`; extension total 452 kB; new `registry` chunk includes AliExpress/eBay adapters; feasibility lab still excluded).
+- `npm test` - **99 tests passed** (11 files)
+  - `tests/marketplaces.test.ts` (13 tests): AliExpress/eBay host/page-type/ID detection, URL normalisation, synthetic product extraction (price, variation, media, seller, rating, shipping, specs, identifiers, JSON-LD and embedded-state fallbacks), synthetic wishlist/watchlist/cart discovery with obfuscated-class and no-anchor cards, promo exclusion and next-page links, registry selection/capabilities, pasted URL parsing, watchlist handoff and background enrichment/discovery.
+- `npm run build` / `npm run build:brave` - passed (production `dist/chrome-mv3` and `dist/brave-mv3`; extension total 457 kB; new `registry` chunk includes AliExpress/eBay adapters and embedded-state fallback; feasibility lab still excluded).
 - Headless Brave fixture e2e regression after final build:
   - `node scripts/capture/e2e-brave.mjs` - passed.
   - `node scripts/dashboard/e2e-brave.mjs` - passed (including storage footer and delete-all expectations).
   - `node scripts/import/e2e-brave.mjs` - passed (cart grouping, create-folder flow, source-tab background fetch, no extra tabs opened, partial report).
-- `npm run zip:brave` - produced `dist/custodarium-0.6.0-brave.zip` (116 kB).
+- `npm run zip:brave` - produced `dist/custodarium-0.6.0-brave.zip` (117 kB).
 
 ## Not verified yet / limitations
 

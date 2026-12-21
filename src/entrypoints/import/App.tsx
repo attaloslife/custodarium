@@ -735,8 +735,8 @@ export function App() {
 
         {items.length === 0 ? (
           <p class="muted">
-            Open an Amazon wishlist or cart page and use the Custodarium toolbar icon, or paste
-            product URLs below.
+            Open an Amazon, AliExpress or eBay wishlist, watchlist or cart page and use the
+            Custodarium toolbar icon, or paste product URLs below.
           </p>
         ) : showCartSections ? (
           <div class="import__item-groups">
