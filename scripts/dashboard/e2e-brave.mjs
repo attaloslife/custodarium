@@ -439,7 +439,7 @@ async function main() {
     await sleep(250);
     await waitFor(
       cdp,
-      `(() => { const img = document.querySelector('.detail-overview-image'); return Boolean(img && img.complete && img.naturalWidth > 0); })()`,
+      `(() => { const img = document.querySelector('.detail-panel__thumb-image'); return Boolean(img && img.complete && img.naturalWidth > 0); })()`,
       'overview thumbnail image loaded',
     );
     results.detailInitial = await evaluateJson(
@@ -448,14 +448,14 @@ async function main() {
         title: document.querySelector('#detail-title')?.textContent,
         tabs: Array.from(document.querySelectorAll('.detail-tab')).map((el) => el.textContent),
         overviewThumb: (() => {
-          const img = document.querySelector('.detail-overview-image');
+          const img = document.querySelector('.detail-panel__thumb-image');
           return Boolean(img && img.complete && img.naturalWidth > 0);
         })(),
-        thumbOnRight: (() => {
-          const main = document.querySelector('.detail-overview-main')?.getBoundingClientRect();
-          const thumb = document.querySelector('.detail-overview-thumb')?.getBoundingClientRect();
-          return Boolean(main && thumb && thumb.left >= main.right - 2 && thumb.width <= 220);
+        thumbInHeader: (() => {
+          const img = document.querySelector('.detail-panel__thumb-image');
+          return Boolean(img && img.closest('.detail-panel__header'));
         })(),
+        noThumbInOverview: !document.querySelector('.detail-overview .detail-panel__thumb, .detail-overview .detail-panel__thumb-image'),
         hasTagsSection: Boolean(document.querySelector('.detail-tags')),
         hasTagFilter: Array.from(document.querySelectorAll('.library__control span')).some((el) => el.textContent.trim() === 'Tag'),
       })`,
@@ -1109,7 +1109,8 @@ async function main() {
         results.detailInitial.tabs.some((tab) => tab.startsWith('Linked')),
       overviewThumbnail:
         results.detailInitial.overviewThumb &&
-        results.detailInitial.thumbOnRight &&
+        results.detailInitial.thumbInHeader &&
+        results.detailInitial.noThumbInOverview &&
         !results.detailInitial.hasTagsSection,
       tagsRemoved:
         !results.detailInitial.hasTagFilter && results.tagsRemoved === true,

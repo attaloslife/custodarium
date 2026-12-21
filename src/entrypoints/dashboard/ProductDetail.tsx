@@ -242,7 +242,7 @@ export function ProductDetail({
         tabIndex={-1}
       >
         <header class="detail-panel__header">
-          <div>
+          <div class="detail-panel__heading">
             <p class="detail-panel__eyebrow muted">
               {product.retailer} · Captured {formatDate(product.capturedAt)}
             </p>
@@ -255,14 +255,28 @@ export function ProductDetail({
               {product.status === 'trashed' ? ' · In trash' : ''}
             </p>
           </div>
-          <button
-            type="button"
-            class="detail-panel__close"
-            data-autofocus
-            onClick={onClose}
-          >
-            Close
-          </button>
+          <div class="detail-panel__header-aside">
+            <div class="detail-panel__thumb" aria-label="Saved thumbnail">
+              {primaryImageLink ? (
+                <AssetBlobImage
+                  db={db}
+                  assetId={primaryImageLink.assetId}
+                  alt={`Saved thumbnail for ${product.name}`}
+                  class="detail-panel__thumb-image"
+                />
+              ) : (
+                <span class="muted">No image</span>
+              )}
+            </div>
+            <button
+              type="button"
+              class="detail-panel__close"
+              data-autofocus
+              onClick={onClose}
+            >
+              Close
+            </button>
+          </div>
         </header>
 
         <div class="detail-tabs" role="tablist" aria-label="Product sections">
@@ -294,7 +308,6 @@ export function ProductDetail({
         <div class="detail-panel__body" role="tabpanel">
           {tab === 'overview' ? (
             <div class="detail-overview">
-              <div class="detail-overview-main">
               <div class="detail-actions">
                 <button
                   type="button"
@@ -574,19 +587,6 @@ export function ProductDetail({
                   </dd>
                 </dl>
               </section>
-              </div>
-              <aside class="detail-overview-thumb" aria-label="Saved thumbnail">
-                {primaryImageLink ? (
-                  <AssetBlobImage
-                    db={db}
-                    assetId={primaryImageLink.assetId}
-                    alt={`Saved thumbnail for ${product.name}`}
-                    class="detail-overview-image"
-                  />
-                ) : (
-                  <span class="muted">No saved thumbnail</span>
-                )}
-              </aside>
             </div>
           ) : null}
 

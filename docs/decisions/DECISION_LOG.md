@@ -53,7 +53,7 @@ Changes to approved scope require a new documented decision and acceptance-test 
 
 ## 2026-12-21 - Advanced Save thumbnail panel, dashboard overview thumbnail, tags UI removal
 - Advanced Save (`capture.html`) now shows candidate thumbnails in a left-side **Possible thumbnails** panel beside Product details (single selected thumbnail; manual image URL add remains there; per-thumbnail Remove buttons removed as only one image is kept). The bottom Gallery images section was removed; the capture UI saves only the chosen thumbnail image plus selected documents/folder. Database max-three capacity and legacy data remain untouched for compatibility.
-- Dashboard product overview now displays the saved Blob-backed thumbnail image in a right-side column beside the overview details (not as a large top image); the separate Gallery tab (and its primary/remove controls) was removed. Product cards/table thumbnails remain.
+- Dashboard product detail displays the saved Blob-backed thumbnail image in the header beside the product name and Close button (not in the overview body or as a floating right-side column); the separate Gallery tab (and its primary/remove controls) was removed. Product cards/table thumbnails remain.
 - Tags UI was removed at the project owner's request: product-detail Tags section, dashboard Tag filter, and card tag chips are gone; underlying database stores/legacy records remain for compatibility/archive work.
 
 ## 2026-12-21 - single-item popup thumbnail chooser and folders
