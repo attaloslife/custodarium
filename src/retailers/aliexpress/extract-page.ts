@@ -529,8 +529,18 @@ export function extractAliExpressProduct(
     metaValues[key] = values;
   }
   const firstMeta = (key: string): string => metaValues[key]?.[0] ?? '';
-  assignField('name', firstMeta('og:title') || firstMeta('twitter:title'), 'open-graph', MAX_NAME_LENGTH);
-  assignField('description', firstMeta('og:description') || firstMeta('description'), 'meta');
+  const metaTitle = (firstMeta('og:title') || firstMeta('twitter:title')).replace(
+    /\s*[-|]\s*AliExpress.*$/i,
+    '',
+  );
+  assignField('name', metaTitle, 'open-graph', MAX_NAME_LENGTH);
+  const metaDescription = firstMeta('og:description') || firstMeta('description');
+  if (
+    metaDescription &&
+    !/^(smarter shopping, better living|aliexpress\.com)/i.test(metaDescription.trim())
+  ) {
+    assignField('description', metaDescription, 'meta');
+  }
   assignField('brand', firstMeta('product:brand') || firstMeta('og:brand'), 'meta', 300);
   const metaPrice = parsePriceText(
     firstMeta('product:price:amount') || firstMeta('og:price:amount') || firstMeta('product:price'),

@@ -68,6 +68,50 @@ export function parseListPriceText(raw: string | undefined): {
 }
 
 /**
+ * Fill fields missing from a full product-page extraction using genuine visible list-card
+ * data (e.g. AliExpress product HTML omits the price because it is loaded separately, but the
+ * wishlist card showed it). Existing extracted values always win.
+ */
+export function mergeListMetadataIntoExtracted(
+  candidate: ExtractedCandidate,
+  item: Pick<
+    BulkImportItem,
+    'title' | 'priceText' | 'imageUrl' | 'selectedImageUrl'
+  >,
+): ExtractedCandidate {
+  let next = candidate;
+  const parsedPrice = parseListPriceText(item.priceText);
+  if (
+    parsedPrice.amount &&
+    parsedPrice.currency &&
+    (!next.priceAmount || !next.priceCurrency)
+  ) {
+    next = {
+      ...next,
+      priceAmount: parsedPrice.amount,
+      priceCurrency: parsedPrice.currency,
+      sources: { ...next.sources, priceAmount: 'list-page' },
+    };
+  }
+  if (next.images.length === 0) {
+    const imageUrl =
+      item.selectedImageUrl && /^https?:\/\//i.test(item.selectedImageUrl)
+        ? item.selectedImageUrl
+        : item.imageUrl && /^https?:\/\//i.test(item.imageUrl)
+          ? item.imageUrl
+          : '';
+    if (imageUrl) {
+      next = {
+        ...next,
+        images: [{ url: imageUrl.slice(0, 2048), alt: item.title, source: 'list-page' }],
+        sources: { ...next.sources, images: 'list-page' },
+      };
+    }
+  }
+  return next;
+}
+
+/**
  * Build a legitimate metadata-only candidate from a list-discovery card when the full
  * product page cannot be fetched (for example, AliExpress redirects product URLs to a
  * different regional subdomain that browser CORS prevents reading in the background).

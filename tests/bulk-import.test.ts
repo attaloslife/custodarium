@@ -698,6 +698,8 @@ describe('bulk import runner', () => {
     const item = queueItem({
       id: 'thumb-pick',
       selectedImageUrl: chosen,
+      priceText: '€19,99',
+      imageUrl: 'https://cdn.example.test/img/original.jpg',
     });
     const created = await createImportJob(
       db,
@@ -716,7 +718,11 @@ describe('bulk import runner', () => {
       job: created,
       maxRetries: 0,
       retryDelayMs: 0,
-      enrichItem: async (entry) => candidateForItem(entry),
+      enrichItem: async (entry) => ({
+        ...candidateForItem(entry),
+        priceAmount: '',
+        priceCurrency: '',
+      }),
       saveItem: async (candidate, entry, folder, primary) => {
         savedCalls.push({ candidate, primaryImageUrl: primary });
         return metadataOnlySave(db)(candidate, entry, folder, primary);
@@ -726,6 +732,8 @@ describe('bulk import runner', () => {
     expect(finalJob.counts.succeeded).toBe(1);
     expect(savedCalls).toHaveLength(1);
     expect(savedCalls[0]?.primaryImageUrl).toBe(chosen);
+    expect(savedCalls[0]?.candidate.priceAmount).toBe('19.99');
+    expect(savedCalls[0]?.candidate.priceCurrency).toBe('EUR');
     expect(savedCalls[0]?.candidate.images[0]?.url).toBe(chosen);
     expect(
       savedCalls[0]?.candidate.images.filter((image) => image.url === chosen),

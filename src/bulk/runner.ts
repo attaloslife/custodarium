@@ -14,7 +14,11 @@ import type { ExtractedCandidate } from '../capture/types';
 import { createId, nowIso } from '../utils/ids';
 import { findListItemDuplicate } from './duplicates';
 import { enrichProductFromUrl } from './enrich';
-import { buildListMetadataCandidate, isListMetadataFallbackError } from './list-fallback';
+import {
+  buildListMetadataCandidate,
+  isListMetadataFallbackError,
+  mergeListMetadataIntoExtracted,
+} from './list-fallback';
 import { parseJobQueue, type BulkImportItem } from './types';
 
 export type BulkEnrichHandler = (
@@ -178,6 +182,9 @@ export class BulkImportRunner {
           item.status = 'pending';
           item.startedAt = undefined;
           return;
+        }
+        if (this.job.sourceType !== 'pasted-urls') {
+          candidate = mergeListMetadataIntoExtracted(candidate, item);
         }
         const chosenImageUrl =
           item.selectedImageUrl && /^https?:\/\//i.test(item.selectedImageUrl)
