@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { CustodariumDatabase, ProductRecord, TagRecord } from '../../database';
+import type { CustodariumDatabase, ProductRecord } from '../../database';
 import { computeVirtualWindow } from '../../dashboard/virtual';
 import { AssetBlobImage } from './AssetBlobImage';
 import { formatDate, formatPrice, formatRating } from './utils';
@@ -14,7 +14,6 @@ interface ProductViewsProps {
   onToggleSelect: (productId: string) => void;
   onOpen: (productId: string) => void;
   primaryAssetByProduct: Map<string, string>;
-  tagsByProduct: Map<string, TagRecord[]>;
   emptyMessage: string;
   hasAnyProducts: boolean;
 }
@@ -47,7 +46,6 @@ export function ProductViews({
   onToggleSelect,
   onOpen,
   primaryAssetByProduct,
-  tagsByProduct,
   emptyMessage,
   hasAnyProducts,
 }: ProductViewsProps) {
@@ -120,7 +118,6 @@ export function ProductViews({
             {visibleProducts.map((product) => {
               const selected = selectedIds.has(product.id);
               const primaryAssetId = primaryAssetByProduct.get(product.id) ?? null;
-              const tags = tagsByProduct.get(product.id) ?? [];
               if (viewMode === 'grid') {
                 return (
                   <article
@@ -186,11 +183,6 @@ export function ProductViews({
                           {product.status === 'trashed' ? (
                             <span class="flag flag--trash">Trash</span>
                           ) : null}
-                          {tags.slice(0, 3).map((tag) => (
-                            <span class="tag-chip" key={tag.id}>
-                              {tag.name}
-                            </span>
-                          ))}
                         </div>
                       </div>
                     </button>

@@ -8,18 +8,14 @@ import type {
 } from '../../database';
 import {
   addProductToFolder,
-  addTagToProduct,
   createSpecification,
-  createTag,
   deleteProductLink,
   deleteProductPermanently,
   deleteSpecification,
   linkProducts,
   removeProductAsset,
   removeProductFromFolder,
-  removeTagFromProduct,
   restoreProduct,
-  setPrimaryProductImage,
   trashProduct,
   updateProduct,
   type ProductChanges,
@@ -31,7 +27,7 @@ import { AssetSize } from './AssetSize';
 import { NotesEditor } from './NotesEditor';
 import { downloadAsset, formatDate, formatPrice } from './utils';
 
-type DetailTab = 'overview' | 'specifications' | 'gallery' | 'documents' | 'notes' | 'linked' | 'snapshot';
+type DetailTab = 'overview' | 'specifications' | 'documents' | 'notes' | 'linked' | 'snapshot';
 
 interface ProductDetailProps {
   db: CustodariumDatabase;
@@ -102,8 +98,6 @@ export function ProductDetail({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [tagToAdd, setTagToAdd] = useState('');
-  const [newTagName, setNewTagName] = useState('');
   const [linkTargetId, setLinkTargetId] = useState('');
   const panelRef = useRef<HTMLElement>(null);
   useFocusTrap(panelRef, true, onClose);
@@ -120,6 +114,7 @@ export function ProductDetail({
     [data.productAssets, product.id],
   );
   const imageLinks = productAssets.filter((link) => link.type === 'image');
+  const primaryImageLink = imageLinks.find((link) => link.isPrimary) ?? imageLinks[0];
   const documentLinks = productAssets.filter((link) => link.type !== 'image');
   const note = data.notes.find((entry) => entry.productId === product.id);
   const specifications = data.specifications
@@ -128,15 +123,6 @@ export function ProductDetail({
       (left, right) =>
         left.section.localeCompare(right.section) || left.displayOrder - right.displayOrder,
     );
-  const tagIds = new Set(
-    data.productTags
-      .filter((membership) => membership.productId === product.id)
-      .map((membership) => membership.tagId),
-  );
-  const assignedTags = data.tags.filter((tag) => tagIds.has(tag.id));
-  const availableTags = data.tags
-    .filter((tag) => !tagIds.has(tag.id))
-    .sort((left, right) => left.name.localeCompare(right.name));
   const folderIds = new Set(
     data.productFolders
       .filter((membership) => membership.productId === product.id)
@@ -202,24 +188,6 @@ export function ProductDetail({
     await mutate(() => updateProduct(db, product.id, changes), 'Product details saved.');
   }
 
-  async function handleCreateTagAndAdd(): Promise<void> {
-    const name = newTagName.trim();
-    if (!name) return;
-    await mutate(async () => {
-      const tag = await createTag(db, { name });
-      await addTagToProduct(db, product.id, tag.id);
-      setNewTagName('');
-    }, 'Tag created and added.');
-  }
-
-  async function handleAddExistingTag(): Promise<void> {
-    if (!tagToAdd) return;
-    await mutate(async () => {
-      await addTagToProduct(db, product.id, tagToAdd);
-      setTagToAdd('');
-    }, 'Tag added.');
-  }
-
   async function handleLinkProduct(): Promise<void> {
     if (!linkTargetId) return;
     await mutate(async () => {
@@ -252,7 +220,6 @@ export function ProductDetail({
   const tabs: Array<{ key: DetailTab; label: string }> = [
     { key: 'overview', label: 'Overview' },
     { key: 'specifications', label: `Specifications (${specifications.length})` },
-    { key: 'gallery', label: `Gallery (${imageLinks.length})` },
     { key: 'documents', label: `Documents (${documentLinks.length})` },
     { key: 'notes', label: 'Notes' },
     { key: 'linked', label: `Linked (${links.length})` },
@@ -327,6 +294,18 @@ export function ProductDetail({
         <div class="detail-panel__body" role="tabpanel">
           {tab === 'overview' ? (
             <div class="detail-overview">
+              <div class="detail-overview-thumb">
+                {primaryImageLink ? (
+                  <AssetBlobImage
+                    db={db}
+                    assetId={primaryImageLink.assetId}
+                    alt={`Saved thumbnail for ${product.name}`}
+                    class="detail-overview-image"
+                  />
+                ) : (
+                  <span class="muted">No saved thumbnail</span>
+                )}
+              </div>
               <div class="detail-actions">
                 <button
                   type="button"
@@ -548,75 +527,6 @@ export function ProductDetail({
               </section>
 
               <section class="detail-section">
-                <h3>Tags</h3>
-                <div class="detail-tags">
-                  {assignedTags.length === 0 ? (
-                    <span class="muted">No tags.</span>
-                  ) : (
-                    assignedTags.map((tag) => (
-                      <span class="tag-chip" key={tag.id}>
-                        {tag.name}
-                        <button
-                          type="button"
-                          class="tag-chip__remove"
-                          aria-label={`Remove tag ${tag.name}`}
-                          disabled={busy}
-                          onClick={() =>
-                            void mutate(() => removeTagFromProduct(db, product.id, tag.id))
-                          }
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </div>
-                <div class="detail-tag-forms">
-                  {availableTags.length > 0 ? (
-                    <div class="detail-inline-form">
-                      <select
-                        aria-label="Existing tag"
-                        value={tagToAdd}
-                        onChange={(event) => setTagToAdd(event.currentTarget.value)}
-                      >
-                        <option value="">Select existing tag…</option>
-                        {availableTags.map((tag) => (
-                          <option key={tag.id} value={tag.id}>
-                            {tag.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        class="capture__secondary"
-                        disabled={busy || !tagToAdd}
-                        onClick={() => void handleAddExistingTag()}
-                      >
-                        Add tag
-                      </button>
-                    </div>
-                  ) : null}
-                  <div class="detail-inline-form">
-                    <input
-                      aria-label="New tag name"
-                      placeholder="New tag name"
-                      maxLength={80}
-                      value={newTagName}
-                      onInput={(event) => setNewTagName(event.currentTarget.value)}
-                    />
-                    <button
-                      type="button"
-                      class="capture__secondary"
-                      disabled={busy || !newTagName.trim()}
-                      onClick={() => void handleCreateTagAndAdd()}
-                    >
-                      Create & add
-                    </button>
-                  </div>
-                </div>
-              </section>
-
-              <section class="detail-section">
                 <h3>Captured data summary</h3>
                 <dl class="detail-meta">
                   <dt>Captured</dt>
@@ -684,16 +594,6 @@ export function ProductDetail({
               productId={product.id}
               specifications={specifications}
               onChanged={onChanged}
-            />
-          ) : null}
-
-          {tab === 'gallery' ? (
-            <GalleryPanel
-              db={db}
-              product={product}
-              imageLinks={imageLinks}
-              busy={busy}
-              onChanged={(action) => mutate(action)}
             />
           ) : null}
 
@@ -924,79 +824,6 @@ function SpecificationsPanel({
           {error}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-function GalleryPanel({
-  db,
-  product,
-  imageLinks,
-  busy,
-  onChanged,
-}: {
-  db: CustodariumDatabase;
-  product: ProductRecord;
-  imageLinks: ProductAssetRecord[];
-  busy: boolean;
-  onChanged: (action: () => Promise<unknown>) => Promise<void>;
-}) {
-  return (
-    <div class="detail-gallery">
-      {imageLinks.length === 0 ? (
-        <p class="muted">No gallery images stored for this product.</p>
-      ) : (
-        <ul class="gallery-grid">
-          {imageLinks.map((link) => (
-            <li class="gallery-card" key={link.id}>
-              <div class="gallery-card__media">
-                <AssetBlobImage
-                  db={db}
-                  assetId={link.assetId}
-                  alt={link.fileName ?? `Image for ${product.name}`}
-                  class="gallery-card__image"
-                />
-              </div>
-              <div class="gallery-card__body">
-                <p class="gallery-card__name">
-                  {link.fileName ?? 'Image'}
-                  {link.isPrimary ? <span class="flag flag--favourite">Primary</span> : null}
-                </p>
-                <AssetSize db={db} assetId={link.assetId} />
-                <p class="muted gallery-card__source">{link.sourceUrl ?? ''}</p>
-                <div class="detail-inline-form">
-                  {!link.isPrimary ? (
-                    <button
-                      type="button"
-                      class="capture__secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void onChanged(() =>
-                          setPrimaryProductImage(db, product.id, link.id),
-                        )
-                      }
-                    >
-                      Set primary
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    class="capture__secondary"
-                    disabled={busy}
-                    onClick={() => void onChanged(() => removeProductAsset(db, link.id))}
-                  >
-                    Remove image
-                  </button>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="muted detail-hint">
-        Original images are stored locally unchanged. Up to three gallery images are allowed per
-        product.
-      </p>
     </div>
   );
 }

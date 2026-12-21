@@ -14,7 +14,6 @@ import {
   updateProduct,
   type CustodariumDatabase,
   type FolderRecord,
-  type TagRecord,
   type ProductRecord,
 } from '../../database';
 import {
@@ -156,7 +155,6 @@ export function App() {
   });
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
   const [retailerFilter, setRetailerFilter] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [openProductId, setOpenProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -260,27 +258,17 @@ export function App() {
     return data.products.filter((product) => inCollection(product, collection, membership));
   }, [data, collection, folderIdsByProduct]);
 
-  const tagProductIds = useMemo(() => {
-    if (!data || !tagFilter) return null;
-    return new Set(
-      data.productTags
-        .filter((membership) => membership.tagId === tagFilter)
-        .map((membership) => membership.productId),
-    );
-  }, [data, tagFilter]);
-
   const filteredProducts = useMemo(
     () =>
       sortProducts(
         filterProducts(collectionProducts, {
           search,
           retailer: retailerFilter || undefined,
-          tagProductIds,
           searchIndex,
         }),
         sort,
       ),
-    [collectionProducts, search, retailerFilter, tagProductIds, searchIndex, sort],
+    [collectionProducts, search, retailerFilter, searchIndex, sort],
   );
 
   const retailers = useMemo(
@@ -290,22 +278,6 @@ export function App() {
       ),
     [data?.products],
   );
-  const sortedTags = useMemo(
-    () => [...(data?.tags ?? [])].sort((left, right) => left.name.localeCompare(right.name)),
-    [data?.tags],
-  );
-  const tagsByProduct = useMemo(() => {
-    const tagsById = new Map((data?.tags ?? []).map((tag) => [tag.id, tag]));
-    const result = new Map<string, TagRecord[]>();
-    for (const membership of data?.productTags ?? []) {
-      const tag = tagsById.get(membership.tagId);
-      if (!tag) continue;
-      const list = result.get(membership.productId) ?? [];
-      list.push(tag);
-      result.set(membership.productId, list);
-    }
-    return result;
-  }, [data?.tags, data?.productTags]);
   const primaryAssetByProduct = useMemo(() => {
     const primary = new Map<string, string>();
     const fallback = new Map<string, string>();
@@ -512,7 +484,7 @@ export function App() {
     }
   }
 
-  const hasActiveFilters = Boolean(search.trim() || retailerFilter || tagFilter);
+  const hasActiveFilters = Boolean(search.trim() || retailerFilter);
   const emptyMessage = !data || data.products.length === 0
     ? 'Open a product page and use the Custodarium toolbar icon to capture your first product.'
     : hasActiveFilters
@@ -558,7 +530,7 @@ export function App() {
           <input
             id="library-search"
             type="search"
-            placeholder="Search products, notes, tags, specs…"
+            placeholder="Search products, notes, specs…"
             value={search}
             onInput={(event) => {
               setSearch(event.currentTarget.value);
@@ -676,23 +648,6 @@ export function App() {
                   ))}
                 </select>
               </label>
-              <label class="library__control">
-                <span>Tag</span>
-                <select
-                  value={tagFilter}
-                  onChange={(event) => {
-                    setTagFilter(event.currentTarget.value);
-                    setSelectedIds(new Set());
-                  }}
-                >
-                  <option value="">All tags</option>
-                  {sortedTags.map((tag) => (
-                    <option key={tag.id} value={tag.id}>
-                      {tag.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
               {hasActiveFilters ? (
                 <button
                   type="button"
@@ -700,7 +655,6 @@ export function App() {
                   onClick={() => {
                     setSearch('');
                     setRetailerFilter('');
-                    setTagFilter('');
                     setSelectedIds(new Set());
                   }}
                 >
@@ -824,7 +778,6 @@ export function App() {
             onToggleSelect={(productId) => void toggleSelect(productId)}
             onOpen={(productId) => setOpenProductId(productId)}
             primaryAssetByProduct={primaryAssetByProduct}
-            tagsByProduct={tagsByProduct}
             emptyMessage={emptyMessage}
             hasAnyProducts={data.products.length > 0}
           />

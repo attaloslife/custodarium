@@ -437,29 +437,29 @@ async function main() {
     );
     await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'detail panel');
     await sleep(250);
+    await waitFor(
+      cdp,
+      `(() => { const img = document.querySelector('.detail-overview-image'); return Boolean(img && img.complete && img.naturalWidth > 0); })()`,
+      'overview thumbnail image loaded',
+    );
     results.detailInitial = await evaluateJson(
       cdp,
-      `({ title: document.querySelector('#detail-title')?.textContent, tabs: Array.from(document.querySelectorAll('.detail-tab')).map((el) => el.textContent) })`,
+      `({
+        title: document.querySelector('#detail-title')?.textContent,
+        tabs: Array.from(document.querySelectorAll('.detail-tab')).map((el) => el.textContent),
+        overviewThumb: (() => {
+          const img = document.querySelector('.detail-overview-image');
+          return Boolean(img && img.complete && img.naturalWidth > 0);
+        })(),
+        hasTagsSection: Boolean(document.querySelector('.detail-tags')),
+        hasTagFilter: Array.from(document.querySelectorAll('.library__control span')).some((el) => el.textContent.trim() === 'Tag'),
+      })`,
     );
 
     // Edit name.
     await setInputValue(cdp, '.detail-form input', 'Cordless Drill Pro');
     await clickButtonContaining(cdp, 'Save details');
     await waitFor(cdp, `document.querySelector('#detail-title')?.textContent === 'Cordless Drill Pro'`, 'detail name saved');
-
-    // Gallery tab image loads from Blob.
-    await clickButtonContaining(cdp, 'Gallery (1)');
-    await waitFor(cdp, `Boolean(document.querySelector('.gallery-card__image'))`, 'gallery image');
-    await waitFor(
-      cdp,
-      `(() => { const img = document.querySelector('.gallery-card__image'); return img && img.complete && img.naturalWidth > 0; })()`,
-      'gallery blob image loaded',
-    );
-    await waitFor(cdp, `Boolean(document.querySelector('.gallery-card .asset-size'))`, 'gallery file size');
-    results.gallery = await evaluateJson(
-      cdp,
-      `({ cards: document.querySelectorAll('.gallery-card').length, fileName: document.querySelector('.gallery-card__name')?.textContent, sizeText: document.querySelector('.gallery-card .asset-size')?.textContent ?? '' })`,
-    );
 
     // Documents tab.
     await clickButtonContaining(cdp, 'Documents (1)');
@@ -499,15 +499,12 @@ async function main() {
       })`,
     );
 
-    // Back to overview: create and add a new tag.
+    // Back to overview: tags UI is removed.
     await clickButtonContaining(cdp, 'Overview');
-    await waitFor(cdp, `Boolean(document.querySelector('.detail-tags'))`, 'overview tags');
-    await setInputValue(cdp, 'input[aria-label="New tag name"]', 'testing');
-    await clickButtonContaining(cdp, 'Create & add');
-    await waitFor(cdp, `Array.from(document.querySelectorAll('.detail-tags .tag-chip')).some((el) => el.textContent.includes('testing'))`, 'tag added');
-    results.tags = await evaluateJson(
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-overview'))`, 'overview tab');
+    results.tagsRemoved = await evaluateJson(
       cdp,
-      `Array.from(document.querySelectorAll('.detail-tags .tag-chip')).map((el) => el.textContent.replace('×', '').trim()).sort()`,
+      `!document.querySelector('.detail-tags') && !Array.from(document.querySelectorAll('.library__control span')).some((el) => el.textContent.trim() === 'Tag')`,
     );
 
     // Close detail, restore trashed product.
@@ -1102,13 +1099,13 @@ async function main() {
       folderCreated: results.folderCreated.hasGarden,
       detailTabs:
         results.detailInitial.tabs.some((tab) => tab.startsWith('Specifications')) &&
-        results.detailInitial.tabs.some((tab) => tab.startsWith('Gallery')) &&
+        !results.detailInitial.tabs.some((tab) => tab.startsWith('Gallery')) &&
         results.detailInitial.tabs.some((tab) => tab.startsWith('Documents')) &&
         results.detailInitial.tabs.some((tab) => tab.startsWith('Linked')),
-      galleryLoaded:
-        results.gallery.cards === 1 &&
-        results.gallery.fileName.includes('drill.png') &&
-        results.gallery.sizeText.startsWith('Original file:'),
+      overviewThumbnail:
+        results.detailInitial.overviewThumb && !results.detailInitial.hasTagsSection,
+      tagsRemoved:
+        !results.detailInitial.hasTagFilter && results.tagsRemoved === true,
       documents:
         results.documents.items === 1 &&
         results.documents.text.includes('manual.pdf') &&
@@ -1120,7 +1117,6 @@ async function main() {
         !results.notes.preview.includes('<img') &&
         !results.notes.preview.includes('javascript:') &&
         results.notes.xss === null,
-      tags: results.tags.includes('testing') && results.tags.includes('woodworking'),
       restored: results.finalCounts['All products'] === '4' && results.finalCounts['Trash'] === '0',
       detailFolderMove:
         results.unsortedAfterDetailMoveNames.length === 1 &&

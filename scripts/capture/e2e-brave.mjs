@@ -485,8 +485,9 @@ async function main() {
         name: document.querySelector('input[maxlength="600"]')?.value,
         price: document.querySelector('input[inputmode="decimal"]')?.value,
         currency: document.querySelector('input[placeholder="EUR"]')?.value,
-        imageCheckboxes: Array.from(document.querySelectorAll('input[type="checkbox"]')).filter((el) => el.closest('section[aria-labelledby="images-heading"]')).length,
-        checkedImages: Array.from(document.querySelectorAll('input[type="checkbox"]')).filter((el) => el.closest('section[aria-labelledby="images-heading"]') && el.checked).length,
+        thumbChoices: document.querySelectorAll('.capture__thumb-choice').length,
+        selectedThumbnails: document.querySelectorAll('.capture__thumb-choice.is-selected').length,
+        hasGallerySection: Boolean(document.querySelector('section[aria-labelledby="images-heading"]')),
         documents: document.querySelectorAll('section[aria-labelledby="documents-heading"] .capture__media-item').length,
         variationValues: Array.from(document.querySelectorAll('input[placeholder="Selected value"]')).map((el) => el.value),
         folderId: document.querySelector('select[aria-label="Save to folder"]')?.value,
@@ -496,14 +497,12 @@ async function main() {
     await evaluateJson(
       captureCdp,
       `(() => {
-        const imageSection = document.querySelector('section[aria-labelledby="images-heading"]');
-        const checkboxes = Array.from(imageSection.querySelectorAll('.capture__media-item input[type="checkbox"]'));
-        checkboxes[1].click();
-        checkboxes[2].click();
+        const choices = Array.from(document.querySelectorAll('.capture__thumb-choice'));
+        if (choices.length < 3) throw new Error('Thumbnail choices missing');
+        choices[2].click();
         const docSection = document.querySelector('section[aria-labelledby="documents-heading"]');
         docSection.querySelector('.capture__media-item input[type="checkbox"]').click();
-        const folderLabel = Array.from(document.querySelectorAll('.capture__field')).find((label) => label.textContent.includes('Save to folder'));
-        const select = folderLabel?.querySelector('select');
+        const select = document.querySelector('select[aria-label="Save to folder"]');
         if (!select) throw new Error('Destination folder select missing');
         const option = Array.from(select.options).find((entry) => entry.textContent.trim() === 'Imports');
         if (!option) throw new Error('Imports folder option missing: ' + Array.from(select.options).map((entry) => entry.textContent).join(','));
@@ -514,14 +513,18 @@ async function main() {
       })()`,
     );
     await sleep(300);
-    await evaluateJson(
+    results.advancedThumbSelection = await evaluateJson(
       captureCdp,
       `(() => {
-        const imageSection = document.querySelector('section[aria-labelledby="images-heading"]');
-        const radio = imageSection.querySelectorAll('.capture__media-item')[1].querySelector('input[type="radio"]');
-        if (!radio) throw new Error('Primary radio not rendered for selected second image');
-        radio.click();
-        return true;
+        const choices = Array.from(document.querySelectorAll('.capture__thumb-choice'));
+        return {
+          selectedCount: choices.filter((el) => el.classList.contains('is-selected')).length,
+          selectedIndex: choices.findIndex((el) => el.classList.contains('is-selected')),
+          selectedImageLoaded: (() => {
+            const img = choices.find((el) => el.classList.contains('is-selected'))?.querySelector('.capture__thumb-image');
+            return Boolean(img && img.complete && img.naturalWidth > 0);
+          })(),
+        };
       })()`,
     );
     await sleep(200);
@@ -578,10 +581,21 @@ async function main() {
       quickSavePrice: results.afterQuickSave.products[0]?.price?.amount === '129.90',
       quickSaveVariation:
         results.afterQuickSave.products[0]?.selectedVariation?.colour === 'Red',
+      advancedThumbnailLayout:
+        results.captureInitial.thumbChoices === 3 &&
+        results.captureInitial.selectedThumbnails === 1 &&
+        !results.captureInitial.hasGallerySection &&
+        results.advancedThumbSelection.selectedCount === 1 &&
+        results.advancedThumbSelection.selectedIndex === 2 &&
+        results.advancedThumbSelection.selectedImageLoaded,
       productCountAfterAdvanced: results.afterAdvancedSave.products.length === 2,
       advancedImages:
         results.afterAdvancedSave.productAssets.filter((link) => link.type === 'image')
-          .length === 4,
+          .length === 2 &&
+        Boolean(advancedBlueProduct) &&
+        results.afterAdvancedSave.productAssets.filter(
+          (link) => link.type === 'image' && link.productId === advancedBlueProduct.id,
+        ).length === 1,
       advancedDocs:
         results.afterAdvancedSave.productAssets.filter((link) => link.type === 'document')
           .length === 1,
@@ -589,15 +603,19 @@ async function main() {
         results.afterAdvancedSave.productAssets.filter(
           (link) => link.type === 'image' && link.isPrimary,
         ).length === 2,
-      advancedExactBytes: results.afterAdvancedSave.assetSummaries.some(
-        (asset) => asset.base64 === IMAGES['side.png'],
-      ),
+      advancedExactBytes:
+        results.afterAdvancedSave.assetSummaries.some(
+          (asset) => asset.base64 === IMAGES['detail.png'],
+        ) &&
+        results.afterAdvancedSave.assetSummaries.some(
+          (asset) => asset.base64 === IMAGES['side.png'],
+        ),
       advancedDocBytes: results.afterAdvancedSave.assetSummaries.some(
         (asset) => asset.text === DOCUMENTS['manual.pdf'],
       ),
-      advancedDedup: results.afterAdvancedSave.assetSummaries.length === 4,
+      advancedDedup: results.afterAdvancedSave.assetSummaries.length === 3,
       advancedThumbnails:
-        results.afterAdvancedSave.thumbnails.length === 3 &&
+        results.afterAdvancedSave.thumbnails.length === 2 &&
         imageAssetIds.every((assetId) =>
           results.afterAdvancedSave.thumbnails.some(
             (thumbnail) => thumbnail.assetId === assetId && thumbnail.size > 0,

@@ -50,7 +50,7 @@ The project is intended for everyday shoppers, makers, engineers, researchers, h
 1. **Discover:** Visit a product page on a marketplace, manufacturer's website or specialist supplier.
 2. **Capture:** Use the browser toolbar to save the selected product variation. Choose Quick Save or Advanced Save to review the captured information.
 3. **Preserve:** Download the product's primary image and selected supporting files into local storage, together with structured product information.
-4. **Organise:** Assign the product to one or more folders, add tags and personal notes, or mark it as a favourite.
+4. **Organise:** Assign the product to one or more folders, add personal notes, or mark it as a favourite.
 5. **Revisit:** Search and compare saved products, even without an internet connection or after the original listing disappears.
 6. **Transfer:** Export the entire library or a selected collection and import it into another supported browser or computer.
 
@@ -77,8 +77,8 @@ Custodarium prioritises preservation while keeping storage and resource use unde
 | Content | Planned behaviour |
 |---|---|
 | Primary product image | Download one original-quality image by default |
-| Additional gallery images | User may select up to two more |
-| Gallery limit | Three images per product |
+| Thumbnail image | User chooses one thumbnail per product in the current UI |
+| Gallery limit | Legacy maximum three images per product retained in database |
 | Thumbnails | Generated locally for efficient browsing |
 | Datasheets, manuals and technical drawings | Stored as separate accessible attachments |
 | Personal attachments | Supported separately from the gallery |
@@ -103,7 +103,7 @@ Retailer access will be read-only and use the user's existing authorised browser
 
 The main library will open in a dedicated browser tab, with grid and table views, a hierarchical folder sidebar and searchable product details.
 
-Users will be able to create their own folder structure, place products in multiple folders without duplicating their data, assign tags and favourites, maintain rich-text notes, filter and sort records, and move unwanted products to Trash before permanent deletion.
+Users will be able to create their own folder structure, place products in multiple folders without duplicating their data, mark favourites, maintain rich-text notes, filter and sort records, and move unwanted products to Trash before permanent deletion.
 
 For example:
 
@@ -134,7 +134,7 @@ Automatic currency conversion and automatic equivalent-product discovery are out
 
 When a user naturally revisits an archived product, Custodarium is designed to detect accessible changes and present a review of the differences. The user can approve all changes, select individual changes, keep the original or dismiss the suggestion.
 
-Saved information will never be silently overwritten. Missing fields will not replace known information, and personal notes, folders, tags and previously downloaded assets will be protected.
+Saved information will never be silently overwritten. Missing fields will not replace known information, and personal notes, folders and previously downloaded assets will be protected.
 
 Automatic background price and availability tracking is reserved for future versions.
 

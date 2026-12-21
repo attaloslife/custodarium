@@ -73,6 +73,49 @@ function folderSelectOptions(folders: FolderRecord[]): Array<{ id: string; label
   return options;
 }
 
+function CaptureThumbnail({ url, alt }: { url: string; alt: string }) {
+  const [objectUrl, setObjectUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let createdUrl = '';
+    setObjectUrl('');
+    setFailed(false);
+    if (!url || !/^https?:\/\//i.test(url)) {
+      setFailed(true);
+      return;
+    }
+    void (async () => {
+      try {
+        const response = await fetch(url, {
+          credentials: 'omit',
+          cache: 'force-cache',
+          referrerPolicy: 'no-referrer',
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.startsWith('image/')) throw new Error('Not an image');
+        const blob = await response.blob();
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [url]);
+  if (objectUrl) return <img class="capture__thumb-image" src={objectUrl} alt={alt} />;
+  return (
+    <span class="capture__thumb-placeholder">
+      {failed ? 'Thumbnail unavailable' : 'Loading...'}
+    </span>
+  );
+}
+
 function describeSaveError(error: unknown): { message: string; failures?: AssetFetchFailure[] } {
   if (
     error instanceof DuplicateProductError ||
@@ -180,26 +223,11 @@ export function App() {
     setDraft((previous) => ({ ...previous, [field]: value }));
   }
 
-  function toggleImage(url: string, checked: boolean): void {
-    setSelectedImageUrls((previous) => {
-      if (checked) {
-        if (previous.includes(url)) return previous;
-        if (previous.length >= 3) {
-          setFormNotice('You can select at most three gallery images.');
-          return previous;
-        }
-        const next = [...previous, url];
-        if (!primaryImageUrl || !next.includes(primaryImageUrl)) {
-          setPrimaryImageUrl(url);
-        }
-        return next;
-      }
-      const next = previous.filter((entry) => entry !== url);
-      if (primaryImageUrl === url) {
-        setPrimaryImageUrl(next[0] ?? '');
-      }
-      return next;
-    });
+  function selectPrimaryImage(url: string): void {
+    if (!draft.images.some((image) => image.url === url)) return;
+    setPrimaryImageUrl(url);
+    setSelectedImageUrls([url]);
+    setFormNotice('');
   }
 
   function toggleDocument(url: string, checked: boolean): void {
@@ -236,10 +264,9 @@ export function App() {
     }));
     setNewImageUrl('');
     setFormNotice('');
-    if (selectedImageUrls.length < 3) {
-      const next = [...selectedImageUrls, url];
-      setSelectedImageUrls(next);
-      if (!primaryImageUrl) setPrimaryImageUrl(url);
+    if (!primaryImageUrl) {
+      setPrimaryImageUrl(url);
+      setSelectedImageUrls([url]);
     }
   }
 
@@ -269,15 +296,16 @@ export function App() {
   }
 
   function removeImageCandidate(url: string): void {
+    const remaining = draft.images.filter((image) => image.url !== url);
     setDraft((previous) => ({
       ...previous,
       images: previous.images.filter((image) => image.url !== url),
     }));
-    setSelectedImageUrls((previous) => {
-      const next = previous.filter((entry) => entry !== url);
-      if (primaryImageUrl === url) setPrimaryImageUrl(next[0] ?? '');
-      return next;
-    });
+    if (primaryImageUrl === url) {
+      const nextPrimary = remaining[0]?.url ?? '';
+      setPrimaryImageUrl(nextPrimary);
+      setSelectedImageUrls(nextPrimary ? [nextPrimary] : []);
+    }
   }
 
   function removeDocumentCandidate(url: string): void {
@@ -437,7 +465,66 @@ export function App() {
 
           <section class="capture__card" aria-labelledby="details-heading">
             <h2 id="details-heading">Product details</h2>
-            <div class="capture__grid">
+            <div class="capture__details-layout">
+              <aside class="capture__thumb-panel" aria-label="Possible thumbnails">
+                <div class="capture__thumb-panel-header">
+                  <h3>Thumbnail</h3>
+                  <span class="muted">
+                    {draft.images.length} candidate{draft.images.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                {draft.images.length === 0 ? (
+                  <p class="muted">No image candidates detected.</p>
+                ) : (
+                  <ul class="capture__thumb-grid">
+                    {draft.images.map((image) => {
+                      const selected = primaryImageUrl === image.url;
+                      return (
+                        <li class="capture__thumb-item" key={image.url}>
+                          <button
+                            type="button"
+                            class={`capture__thumb-choice ${selected ? 'is-selected' : ''}`}
+                            aria-label={`Use thumbnail: ${image.alt || image.url}`}
+                            aria-pressed={selected}
+                            onClick={() => selectPrimaryImage(image.url)}
+                          >
+                            <CaptureThumbnail
+                              url={image.url}
+                              alt={image.alt || draft.name || 'Product thumbnail'}
+                            />
+                            {selected ? (
+                              <span class="capture__thumb-selected">Selected</span>
+                            ) : null}
+                          </button>
+                          <button
+                            type="button"
+                            class="capture__link-button"
+                            onClick={() => removeImageCandidate(image.url)}
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <div class="capture__thumb-add">
+                  <input
+                    type="url"
+                    aria-label="Manual image URL"
+                    placeholder="https://./original-image.jpg"
+                    value={newImageUrl}
+                    onInput={(event) => setNewImageUrl(event.currentTarget.value)}
+                  />
+                  <button type="button" class="capture__secondary" onClick={addManualImage}>
+                    Add image URL
+                  </button>
+                </div>
+                <p class="muted capture__hint">
+                  Choose one thumbnail. Only the selected image is downloaded and saved.
+                </p>
+              </aside>
+              <div class="capture__grid">
               <label class="capture__field capture__field--wide">
                 <span>Product name *</span>
                 <input
@@ -625,6 +712,7 @@ export function App() {
                   onInput={(event) => updateField('description', event.currentTarget.value)}
                 />
               </label>
+              </div>
             </div>
           </section>
 
@@ -717,73 +805,10 @@ export function App() {
             )}
           </section>
 
-          <section class="capture__card" aria-labelledby="images-heading">
-            <h2 id="images-heading">Gallery images</h2>
-            <p class="muted capture__hint">
-              One primary image is selected by default. You may select up to two more (maximum
-              three total). Only selected images are downloaded and stored locally.
-            </p>
-            {draft.images.length === 0 ? (
-              <p class="muted">No image candidates detected. Add an original image URL below.</p>
-            ) : (
-              <ul class="capture__media-list">
-                {draft.images.map((image) => {
-                  const checked = selectedImageUrls.includes(image.url);
-                  return (
-                    <li class="capture__media-item" key={image.url}>
-                      <label class="capture__media-check">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={!checked && selectedImageUrls.length >= 3}
-                          onChange={(event) =>
-                            toggleImage(image.url, event.currentTarget.checked)
-                          }
-                        />
-                        <span class="capture__media-url">{image.url}</span>
-                      </label>
-                      <span class="muted capture__media-source">{image.source}</span>
-                      {checked ? (
-                        <label class="capture__primary-choice">
-                          <input
-                            type="radio"
-                            name="primary-image"
-                            checked={primaryImageUrl === image.url}
-                            onChange={() => setPrimaryImageUrl(image.url)}
-                          />
-                          Primary
-                        </label>
-                      ) : null}
-                      <button
-                        type="button"
-                        class="capture__link-button"
-                        onClick={() => removeImageCandidate(image.url)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <div class="capture__add-row">
-              <input
-                type="url"
-                aria-label="Manual image URL"
-                placeholder="https://…/original-image.jpg"
-                value={newImageUrl}
-                onInput={(event) => setNewImageUrl(event.currentTarget.value)}
-              />
-              <button type="button" class="capture__secondary" onClick={addManualImage}>
-                Add image URL
-              </button>
-            </div>
-          </section>
-
           <section class="capture__card" aria-labelledby="documents-heading">
             <h2 id="documents-heading">Documents</h2>
             <p class="muted capture__hint">
-              Datasheets, manuals and drawings are stored separately from gallery images.
+              Datasheets, manuals and drawings are stored separately from the thumbnail image.
             </p>
             {draft.documents.length === 0 ? (
               <p class="muted">No document links detected. Add a document URL below if needed.</p>

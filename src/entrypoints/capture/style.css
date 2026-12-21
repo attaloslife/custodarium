@@ -100,6 +100,132 @@ body {
   background: var(--surface);
 }
 
+.capture__details-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.capture__thumb-panel {
+  display: grid;
+  gap: 0.55rem;
+  align-content: start;
+}
+
+.capture__thumb-panel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.capture__thumb-panel-header h3 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.capture__thumb-panel-header .muted {
+  font-size: 0.72rem;
+}
+
+.capture__thumb-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.capture__thumb-item {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+}
+
+.capture__thumb-choice {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.capture__thumb-choice:hover {
+  border-color: var(--brand-turquoise);
+}
+
+.capture__thumb-choice.is-selected {
+  border-color: var(--brand-turquoise);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-turquoise) 25%, transparent);
+}
+
+.capture__thumb-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.capture__thumb-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0.25rem;
+  text-align: center;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.capture__thumb-selected {
+  position: absolute;
+  left: 0.25rem;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  background: var(--brand-turquoise);
+  color: #032b2b;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.capture__thumb-add {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.capture__thumb-add input {
+  font: inherit;
+  font-weight: 400;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .capture__details-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .capture__thumb-grid {
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  }
+}
+
 .capture__field input,
 .capture__field select,
 .capture__field textarea,
