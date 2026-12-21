@@ -79,9 +79,7 @@ describe('storage status formatting and warnings', () => {
     expect(summary.text).toContain('Local library: 1.02 MB stored');
     expect(summary.text).toContain('6 files');
     expect(summary.text).toContain('includes 548 KB in Trash');
-    expect(summary.text).toContain(
-      'Browser-reported storage (includes IndexedDB overhead): 2.50 MB used of 2.00 GB',
-    );
+    expect(summary.text).toContain('Browser-reported storage: 2.50 MB used of 2.00 GB');
     expect(summary.title).toContain('IndexedDB overhead');
 
     const empty = describeStorage(2.47 * 1024 * 1024, 2 * 1024 * 1024 * 1024, {
@@ -95,7 +93,7 @@ describe('storage status formatting and warnings', () => {
       thumbnailCount: 0,
     });
     expect(empty.text).toContain('Local library: 0 B stored (0 files, 0 thumbnails)');
-    expect(empty.text).toContain('Browser-reported storage (includes IndexedDB overhead): 2.47 MB');
+    expect(empty.text).toContain('Browser-reported storage: 2.47 MB');
     expect(empty.status.level).toBe('ok');
 
     const warning = describeStorage(
