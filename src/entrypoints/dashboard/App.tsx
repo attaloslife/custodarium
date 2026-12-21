@@ -3,6 +3,7 @@ import { BrandMark } from '../../components/BrandMark';
 import { useFocusTrap } from '../../components/useFocusTrap';
 import { getDatabase } from '../../database/client';
 import {
+  cleanupOrphanedData,
   createFolder,
   deleteFolder,
   deleteProductPermanently,
@@ -30,7 +31,12 @@ import {
   type SortKey,
   type SystemCollection,
 } from '../../dashboard/filters';
-import { BACKUP_REMINDER, computeStorageStatus, formatBytes } from '../../dashboard/storage';
+import {
+  BACKUP_REMINDER,
+  describeStorage,
+  measureLibraryStorage,
+  type LibraryStorageStats,
+} from '../../dashboard/storage';
 import type { DashboardData } from '../../dashboard/types';
 import { openBulkImporter } from '../../utils/extension';
 import { ProductDetail } from './ProductDetail';
@@ -136,6 +142,7 @@ export function App() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loadError, setLoadError] = useState('');
   const [storage, setStorage] = useState<StorageInfo>({ usage: null, quota: null });
+  const [libraryStorage, setLibraryStorage] = useState<LibraryStorageStats | null>(null);
   const [collection, setCollection] = useState<CollectionKey>('all');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
@@ -163,8 +170,10 @@ export function App() {
   async function refresh(): Promise<void> {
     const db = database ?? (await getDatabase());
     const loaded = await loadDashboardData(db);
+    const measuredLibrary = await measureLibraryStorage(db).catch(() => null);
     setDatabase(db);
     setData(loaded);
+    setLibraryStorage(measuredLibrary);
     try {
       const estimate = await navigator.storage.estimate();
       setStorage({ usage: estimate.usage ?? null, quota: estimate.quota ?? null });
@@ -178,10 +187,20 @@ export function App() {
     void (async () => {
       try {
         const db = await getDatabase();
-        const loaded = await loadDashboardData(db);
+        try {
+          // Release any unreferenced blobs/links left by interrupted older sessions.
+          await cleanupOrphanedData(db);
+        } catch {
+          // Cleanup is best-effort; the library still loads.
+        }
+        const [loaded, measuredLibrary] = await Promise.all([
+          loadDashboardData(db),
+          measureLibraryStorage(db).catch(() => null),
+        ]);
         if (cancelled) return;
         setDatabase(db);
         setData(loaded);
+        setLibraryStorage(measuredLibrary);
         try {
           const estimate = await navigator.storage.estimate();
           setStorage({ usage: estimate.usage ?? null, quota: estimate.quota ?? null });
@@ -305,7 +324,7 @@ export function App() {
   const openProduct: ProductRecord | null =
     data?.products.find((product) => product.id === openProductId) ?? null;
   const folderOptions = folderOptionsWithDepth(data?.folders ?? []);
-  const storageStatus = computeStorageStatus(storage.usage, storage.quota);
+  const storageSummary = describeStorage(storage.usage, storage.quota, libraryStorage);
 
   async function toggleSelect(productId: string): Promise<void> {
     setSelectedIds((previous) => {
@@ -814,30 +833,23 @@ export function App() {
 
       <footer
         class={`library__footer muted ${
-          storageStatus.level === 'warning' || storageStatus.level === 'critical'
+          storageSummary.status.level === 'warning' || storageSummary.status.level === 'critical'
             ? 'library__footer--alert'
             : ''
         }`}
       >
         <span>Local-first library · data stays in this browser profile</span>
         <span
-          class={`storage-status storage-status--${storageStatus.level}`}
-          title="Includes original-quality images/documents, local thumbnails and browser IndexedDB overhead. Original files are intentionally not recompressed."
+          class={`storage-status storage-status--${storageSummary.status.level}`}
+          title={storageSummary.title}
           role={
-            storageStatus.level === 'warning' || storageStatus.level === 'critical'
+            storageSummary.status.level === 'warning' ||
+            storageSummary.status.level === 'critical'
               ? 'status'
               : undefined
           }
         >
-          {storageStatus.usage !== null && storageStatus.quota !== null
-            ? `Local storage: ${formatBytes(storageStatus.usage)} used of ${formatBytes(
-                storageStatus.quota,
-              )}${
-                storageStatus.percent !== null
-                  ? ` (${storageStatus.percent < 1 ? storageStatus.percent.toFixed(2) : storageStatus.percent.toFixed(1)}%)`
-                  : ''
-              }${storageStatus.label ? ` · ${storageStatus.label}` : ''}`
-            : 'Local storage information unavailable'}
+          {storageSummary.text}
         </span>
         <span class="backup-reminder">{BACKUP_REMINDER}</span>
       </footer>

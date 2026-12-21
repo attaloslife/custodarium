@@ -1025,6 +1025,15 @@ async function main() {
       `document.querySelector('.library__count')?.textContent.includes('0 products') && (document.body.innerText.includes('Your product library is empty.') || document.body.innerText.includes('Trash is empty.')) && Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products'))?.querySelector('.sidebar__count')?.textContent === '0'`,
       'trash deleted forever',
     );
+    await waitFor(
+      cdp,
+      `document.querySelector('.library__footer')?.innerText.includes('Local library: 0 B stored (0 files, 0 thumbnails)') ?? false`,
+      'library storage footer updated after delete',
+    );
+    results.afterDeleteAllFooter = await evaluateJson(
+      cdp,
+      `document.querySelector('.library__footer')?.innerText ?? ''`,
+    );
     results.afterDeleteAll = await evaluateJson(
       cdp,
       `(async () => {
@@ -1145,6 +1154,8 @@ async function main() {
         results.cordlessFolderNames[0] === 'Old Clamp',
       lazyThumbnailGenerated: results.lazyThumbnailCount >= 1,
       storageFooter:
+        results.storageFooter.includes('Local library:') &&
+        results.storageFooter.includes('Browser-reported storage:') &&
         results.storageFooter.includes('used of') &&
         results.storageFooter.includes('clearing browser data'),
       bulkUnfavouriteUnarchiveRemoved:
@@ -1180,7 +1191,9 @@ async function main() {
         results.afterDeleteAll.assets === 0 &&
         results.afterDeleteAll.productAssets === 0 &&
         results.afterDeleteAll.notes === 0 &&
-        results.afterDeleteAll.specifications === 0,
+        results.afterDeleteAll.specifications === 0 &&
+        results.afterDeleteAllFooter.includes('Local library: 0 B stored (0 files, 0 thumbnails)') &&
+        results.afterDeleteAllFooter.includes('Browser-reported storage:'),
       noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
     };
 

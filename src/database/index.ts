@@ -4,6 +4,7 @@ export * from './errors';
 export * from './folders';
 export * from './import-jobs';
 export * from './links';
+export * from './maintenance';
 export * from './notes';
 export * from './products';
 export * from './schema';

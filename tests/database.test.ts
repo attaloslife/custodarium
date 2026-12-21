@@ -13,6 +13,7 @@ import {
   addProductToFolder,
   addTagToProduct,
   attachAssetToProduct,
+  cleanupOrphanedData,
   createFolder,
   createImportJob,
   createNote,
@@ -65,6 +66,7 @@ import {
   updateSpecification,
   updateTag,
 } from '../src/database';
+import { measureLibraryStorage } from '../src/dashboard/storage';
 import { sha256Hex } from '../src/utils/hash';
 
 const testDatabases: CustodariumDatabase[] = [];
@@ -757,5 +759,172 @@ describe('import jobs, settings and metadata', () => {
     });
     expect(updated.lastBackupAt).toBe(backupAt);
     expect((await getMetadata(db))?.libraryId).toBe(updated.libraryId);
+  });
+
+  it('cleans up orphaned blobs, thumbnails and broken relationship rows', async () => {
+    const db = await freshDatabase();
+    const now = '2026-01-01T00:00:00.000Z';
+    const product = await createProduct(db, productInput());
+    const keepAsset = await storeAsset(db, blobFrom('keep'));
+    await setThumbnail(db, keepAsset.asset.id, {
+      blob: blobFrom('keep-thumb', 'image/webp'),
+      width: 32,
+      height: 32,
+    });
+    await attachAssetToProduct(db, {
+      productId: product.id,
+      assetId: keepAsset.asset.id,
+      type: 'image',
+    });
+    const orphanAsset = await storeAsset(db, blobFrom('orphan'));
+    await setThumbnail(db, orphanAsset.asset.id, {
+      blob: blobFrom('orphan-thumb', 'image/webp'),
+      width: 32,
+      height: 32,
+    });
+    await db.thumbnails.put({
+      assetId: 'missing-asset',
+      width: 16,
+      height: 16,
+      mimeType: 'image/webp',
+      blob: blobFrom('ghost-thumb', 'image/webp'),
+    });
+    await db.product_assets.add({
+      id: 'broken-link-1',
+      productId: product.id,
+      assetId: 'missing-asset',
+      type: 'image',
+      isPrimary: false,
+      isPrimaryKey: 0,
+      displayOrder: 1,
+      capturedAt: now,
+    });
+    await db.product_assets.add({
+      id: 'broken-link-2',
+      productId: 'missing-product',
+      assetId: keepAsset.asset.id,
+      type: 'image',
+      isPrimary: false,
+      isPrimaryKey: 0,
+      displayOrder: 2,
+      capturedAt: now,
+    });
+    await db.specifications.add({
+      id: 'orphan-spec',
+      productId: 'missing-product',
+      section: 'General',
+      name: 'Size',
+      value: 'L',
+      displayOrder: 0,
+    });
+    await db.notes.add({
+      id: 'orphan-note',
+      productId: 'missing-product',
+      content: 'orphan',
+      format: 'plain',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.product_folders.add({
+      productId: 'missing-product',
+      folderId: 'missing-folder',
+      addedAt: now,
+    });
+    await db.product_tags.add({ productId: 'missing-product', tagId: 'missing-tag' });
+    await db.product_links.add({
+      id: 'orphan-link',
+      productIdA: product.id,
+      productIdB: 'missing-product',
+      relationshipType: 'same_product',
+      createdAt: now,
+    });
+
+    const result = await cleanupOrphanedData(db);
+    expect(result).toEqual({
+      removedAssets: 1,
+      removedThumbnails: 2,
+      removedProductAssetLinks: 2,
+      removedMetadataRecords: 5,
+    });
+    expect(await getAsset(db, keepAsset.asset.id)).toBeDefined();
+    expect(await getThumbnail(db, keepAsset.asset.id)).toBeDefined();
+    expect(await getAsset(db, orphanAsset.asset.id)).toBeUndefined();
+    expect(await getThumbnail(db, orphanAsset.asset.id)).toBeUndefined();
+    expect(await db.thumbnails.get('missing-asset')).toBeUndefined();
+    expect(await db.product_assets.get('broken-link-1')).toBeUndefined();
+    expect(await db.product_assets.get('broken-link-2')).toBeUndefined();
+    expect(await db.specifications.get('orphan-spec')).toBeUndefined();
+    expect(await db.notes.get('orphan-note')).toBeUndefined();
+    expect(await db.product_folders.count()).toBe(0);
+    expect(await db.product_tags.count()).toBe(0);
+    expect(await db.product_links.count()).toBe(0);
+    expect(await getProduct(db, product.id)).toBeDefined();
+
+    expect(await cleanupOrphanedData(db)).toEqual({
+      removedAssets: 0,
+      removedThumbnails: 0,
+      removedProductAssetLinks: 0,
+      removedMetadataRecords: 0,
+    });
+  });
+
+  it('measures exact library file bytes with active and trashed breakdown', async () => {
+    const db = await freshDatabase();
+    const active = await createProduct(db, productInput({ id: 'active-product' }));
+    const trashed = await createProduct(db, productInput({ id: 'trashed-product' }));
+    await trashProduct(db, trashed.id);
+    const activeAsset = await db.assets.add({
+      id: 'active-asset',
+      sha256: 'a'.repeat(64),
+      mimeType: 'image/png',
+      fileSize: 100,
+      originalBlob: new Blob([new Uint8Array(100)], { type: 'image/png' }),
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const trashedAsset = await db.assets.add({
+      id: 'trashed-asset',
+      sha256: 'b'.repeat(64),
+      mimeType: 'image/png',
+      fileSize: 200,
+      originalBlob: new Blob([new Uint8Array(200)], { type: 'image/png' }),
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    expect(activeAsset).toBeDefined();
+    expect(trashedAsset).toBeDefined();
+    await db.thumbnails.put({
+      assetId: 'active-asset',
+      width: 16,
+      height: 16,
+      mimeType: 'image/webp',
+      blob: new Blob([new Uint8Array(10)], { type: 'image/webp' }),
+    });
+    await db.thumbnails.put({
+      assetId: 'trashed-asset',
+      width: 16,
+      height: 16,
+      mimeType: 'image/webp',
+      blob: new Blob([new Uint8Array(20)], { type: 'image/webp' }),
+    });
+    await attachAssetToProduct(db, {
+      productId: active.id,
+      assetId: 'active-asset',
+      type: 'image',
+    });
+    await attachAssetToProduct(db, {
+      productId: trashed.id,
+      assetId: 'trashed-asset',
+      type: 'image',
+    });
+
+    expect(await measureLibraryStorage(db)).toEqual({
+      originalBytes: 300,
+      thumbnailBytes: 30,
+      totalBytes: 330,
+      activeBytes: 110,
+      trashBytes: 220,
+      orphanBytes: 0,
+      fileCount: 2,
+      thumbnailCount: 2,
+    });
   });
 });

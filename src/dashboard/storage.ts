@@ -1,7 +1,147 @@
+import type { CustodariumDatabase } from '../database';
+
 export const BACKUP_REMINDER =
   'Local-only data: clearing browser data or removing the extension deletes this library. Archive export/backup is planned for v0.7.0.';
 
 export type StorageLevel = 'unknown' | 'ok' | 'warning' | 'critical';
+
+export interface LibraryStorageStats {
+  originalBytes: number;
+  thumbnailBytes: number;
+  totalBytes: number;
+  activeBytes: number;
+  trashBytes: number;
+  orphanBytes: number;
+  fileCount: number;
+  thumbnailCount: number;
+}
+
+export async function measureLibraryStorage(
+  db: CustodariumDatabase,
+): Promise<LibraryStorageStats> {
+  const [assets, thumbnails, productAssets, productIds, activeProductIds] =
+    await Promise.all([
+      db.assets.toArray(),
+      db.thumbnails.toArray(),
+      db.product_assets.toArray(),
+      db.products.toCollection().primaryKeys() as Promise<string[]>,
+      db.products.where('status').equals('active').primaryKeys() as Promise<string[]>,
+    ]);
+  const allProducts = new Set(productIds);
+  const activeProducts = new Set(activeProductIds);
+  const activeAssetIds = new Set<string>();
+  const trashedAssetIds = new Set<string>();
+  for (const link of productAssets) {
+    if (!allProducts.has(link.productId)) continue;
+    if (activeProducts.has(link.productId)) activeAssetIds.add(link.assetId);
+    else trashedAssetIds.add(link.assetId);
+  }
+
+  const categoryByAsset = new Map<string, 'active' | 'trash' | 'orphan'>();
+  let originalBytes = 0;
+  let activeBytes = 0;
+  let trashBytes = 0;
+  let orphanBytes = 0;
+  for (const asset of assets) {
+    const size = Math.max(0, asset.originalBlob?.size ?? asset.fileSize ?? 0);
+    originalBytes += size;
+    const category = activeAssetIds.has(asset.id)
+      ? 'active'
+      : trashedAssetIds.has(asset.id)
+        ? 'trash'
+        : 'orphan';
+    categoryByAsset.set(asset.id, category);
+    if (category === 'active') activeBytes += size;
+    else if (category === 'trash') trashBytes += size;
+    else orphanBytes += size;
+  }
+
+  let thumbnailBytes = 0;
+  for (const thumbnail of thumbnails) {
+    const size = Math.max(0, thumbnail.blob?.size ?? 0);
+    thumbnailBytes += size;
+    const category = categoryByAsset.get(thumbnail.assetId) ?? 'orphan';
+    if (category === 'active') activeBytes += size;
+    else if (category === 'trash') trashBytes += size;
+    else orphanBytes += size;
+  }
+
+  return {
+    originalBytes,
+    thumbnailBytes,
+    totalBytes: originalBytes + thumbnailBytes,
+    activeBytes,
+    trashBytes,
+    orphanBytes,
+    fileCount: assets.length,
+    thumbnailCount: thumbnails.length,
+  };
+}
+
+export interface StorageSummary {
+  status: StorageStatus;
+  text: string;
+  title: string;
+  library: LibraryStorageStats | null;
+}
+
+export function describeStorage(
+  browserUsage: number | null,
+  quota: number | null,
+  library: LibraryStorageStats | null,
+): StorageSummary {
+  const hasBrowserUsage = browserUsage !== null && Number.isFinite(browserUsage);
+  const effectiveUsage = Math.max(
+    hasBrowserUsage ? (browserUsage as number) : 0,
+    library?.totalBytes ?? 0,
+  );
+  const status = computeStorageStatus(
+    hasBrowserUsage || library ? effectiveUsage : null,
+    quota,
+  );
+  const percentText =
+    status.percent !== null
+      ? `${status.percent < 1 ? status.percent.toFixed(2) : status.percent.toFixed(1)}%`
+      : '';
+  const warningSuffix = status.label ? ` - ${status.label}` : '';
+  const title = library
+    ? 'Library size is the exact total of saved original-quality files, documents and thumbnails (product metadata is not counted). Items in Trash keep their files until permanently deleted. Browser-reported storage is the browser estimate for this extension origin and can include IndexedDB overhead or space not yet compacted after deletions. Original files are intentionally not recompressed.'
+    : 'Includes original-quality images/documents, local thumbnails and browser IndexedDB overhead. Original files are intentionally not recompressed.';
+
+  if (library) {
+    const detailParts = [
+      `${library.fileCount} file${library.fileCount === 1 ? '' : 's'}`,
+      `${library.thumbnailCount} thumbnail${library.thumbnailCount === 1 ? '' : 's'}`,
+    ];
+    if (library.trashBytes > 0) {
+      detailParts.push(`includes ${formatBytes(library.trashBytes)} in Trash`);
+    }
+    if (library.orphanBytes > 0) {
+      detailParts.push(`includes ${formatBytes(library.orphanBytes)} unreferenced`);
+    }
+    const libraryText = `Local library: ${formatBytes(library.totalBytes)} stored (${detailParts.join(', ')})`;
+    const browserText =
+      hasBrowserUsage && quota !== null
+        ? `Browser-reported storage: ${formatBytes(browserUsage)} used of ${formatBytes(quota)}${percentText ? ` (${percentText})` : ''}`
+        : quota !== null && percentText
+          ? `Browser quota: ${formatBytes(quota)} (${percentText})`
+          : 'Browser storage quota unavailable';
+    return {
+      status,
+      library,
+      title,
+      text: `${libraryText} · ${browserText}${warningSuffix}`,
+    };
+  }
+
+  const fallbackText =
+    hasBrowserUsage && quota !== null
+      ? `Local storage: ${formatBytes(browserUsage)} used of ${formatBytes(quota)}${
+          percentText ? ` (${percentText})` : ''
+        }${warningSuffix}`
+      : 'Local storage information unavailable';
+  return { status, library: null, title, text: fallbackText };
+}
 
 export interface StorageStatus {
   usage: number | null;

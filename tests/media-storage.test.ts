@@ -3,6 +3,7 @@ import { computeThumbnailDimensions, generateThumbnail } from '../src/media/thum
 import {
   BACKUP_REMINDER,
   computeStorageStatus,
+  describeStorage,
   formatBytes,
 } from '../src/dashboard/storage';
 
@@ -60,5 +61,47 @@ describe('storage status formatting and warnings', () => {
     expect(computeStorageStatus(10, 0)).toMatchObject({ level: 'unknown' });
     expect(BACKUP_REMINDER).toContain('clearing browser data');
     expect(BACKUP_REMINDER).toContain('v0.7.0');
+  });
+
+  it('separates exact library size from browser-reported storage and highlights Trash', () => {
+    const library = {
+      originalBytes: 1024 * 1024,
+      thumbnailBytes: 24 * 1024,
+      totalBytes: 1048576 + 24576,
+      activeBytes: 512 * 1024,
+      trashBytes: 548 * 1024,
+      orphanBytes: 0,
+      fileCount: 6,
+      thumbnailCount: 6,
+    };
+    const summary = describeStorage(2.5 * 1024 * 1024, 2 * 1024 * 1024 * 1024, library);
+    expect(summary.status.level).toBe('ok');
+    expect(summary.text).toContain('Local library: 1.02 MB stored');
+    expect(summary.text).toContain('6 files');
+    expect(summary.text).toContain('includes 548 KB in Trash');
+    expect(summary.text).toContain('Browser-reported storage: 2.50 MB used of 2.00 GB');
+    expect(summary.title).toContain('IndexedDB overhead');
+
+    const empty = describeStorage(2.47 * 1024 * 1024, 2 * 1024 * 1024 * 1024, {
+      ...library,
+      originalBytes: 0,
+      thumbnailBytes: 0,
+      totalBytes: 0,
+      activeBytes: 0,
+      trashBytes: 0,
+      fileCount: 0,
+      thumbnailCount: 0,
+    });
+    expect(empty.text).toContain('Local library: 0 B stored (0 files, 0 thumbnails)');
+    expect(empty.text).toContain('Browser-reported storage: 2.47 MB');
+    expect(empty.status.level).toBe('ok');
+
+    const warning = describeStorage(
+      0.85 * 1024 * 1024 * 1024,
+      1024 * 1024 * 1024,
+      empty.library,
+    );
+    expect(warning.status.level).toBe('warning');
+    expect(warning.text).toContain('over 80% full');
   });
 });
