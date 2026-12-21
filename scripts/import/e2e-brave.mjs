@@ -79,9 +79,9 @@ function startServer() {
       response.end(TINY_PNG);
       return;
     }
-    if (url.pathname === '/wishlist') {
+    if (url.pathname === '/wishlist' || url.pathname === '/cart') {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      response.end('<!doctype html><html><body><h1>Wishlist source tab</h1></body></html>');
+      response.end('<!doctype html><html><body><h1>List source tab</h1></body></html>');
       return;
     }
     response.writeHead(404, { 'content-type': 'text/plain' });
@@ -281,7 +281,7 @@ async function main() {
             if (id === tabId && info.status === 'complete') finish();
           };
           chrome.tabs.onUpdated.addListener(onUpdated);
-          chrome.tabs.create({ url: ${JSON.stringify(`${base}/wishlist`)}, active: false }, (tab) => {
+          chrome.tabs.create({ url: ${JSON.stringify(`${base}/cart`)}, active: false }, (tab) => {
             if (!tab || typeof tab.id !== 'number') {
               finish();
               return;
@@ -294,13 +294,13 @@ async function main() {
           setTimeout(finish, 3000);
         });
         const handoff = {
-          sourceType: 'wishlist',
-          sourceUrl: ${JSON.stringify(`${base}/wishlist`)},
+          sourceType: 'cart',
+          sourceUrl: ${JSON.stringify(`${base}/cart`)},
           sourceTabId,
           items: [
-            { id: 'i1', retailer: '127.0.0.1', retailerProductId: 'B0OK000001', title: 'Product One', url: ${JSON.stringify(`${base}/product/ok1`)}, status: 'pending', attempts: 0 },
-            { id: 'i2', retailer: '127.0.0.1', retailerProductId: 'B0DUP00002', title: 'Duplicate Lamp', url: ${JSON.stringify(`${base}/product/ok2`)}, status: 'pending', attempts: 0 },
-            { id: 'i3', retailer: '127.0.0.1', retailerProductId: 'B0FAIL00003', title: 'Broken Product', url: ${JSON.stringify(`${base}/product/fail`)}, status: 'pending', attempts: 0 },
+            { id: 'i1', retailer: '127.0.0.1', retailerProductId: 'B0OK000001', title: 'Product One', url: ${JSON.stringify(`${base}/product/ok1`)}, listType: 'cart', status: 'pending', attempts: 0 },
+            { id: 'i2', retailer: '127.0.0.1', retailerProductId: 'B0DUP00002', title: 'Duplicate Lamp', url: ${JSON.stringify(`${base}/product/ok2`)}, listType: 'saved-for-later', status: 'pending', attempts: 0 },
+            { id: 'i3', retailer: '127.0.0.1', retailerProductId: 'B0FAIL00003', title: 'Broken Product', url: ${JSON.stringify(`${base}/product/fail`)}, listType: 'cart', status: 'pending', attempts: 0 },
           ],
         };
         localStorage.setItem('custodarium.import.e2etest', JSON.stringify(handoff));
@@ -333,6 +333,12 @@ async function main() {
           disabledCount: Array.from(document.querySelectorAll('.import__item input[type="checkbox"]')).filter((input) => input.disabled).length,
           checkedCount: Array.from(document.querySelectorAll('.import__item input[type="checkbox"]')).filter((input) => input.checked).length,
           startButton: Array.from(document.querySelectorAll('button')).find((button) => button.textContent.includes('Start import'))?.textContent ?? '',
+          groupHeadings: Array.from(document.querySelectorAll('.import__group-title')).map((el) => el.textContent),
+          groupItems: Array.from(document.querySelectorAll('.import__item-group')).map((group) => ({
+            heading: group.querySelector('.import__group-title')?.textContent ?? '',
+            count: group.querySelectorAll('.import__item').length,
+          })),
+          groupDividers: document.querySelectorAll('.import__group-divider').length,
         };
       })()`,
     );
@@ -434,6 +440,12 @@ async function main() {
         results.createdFolderSelection.label.endsWith('Imported Batch') &&
         results.createdFolderSelection.notice.includes('Imported Batch'),
       previewItems: results.preview.count === 3,
+      cartAndSavedForLaterSeparated:
+        JSON.stringify(results.preview.groupHeadings) === JSON.stringify(['Cart (2)', 'Saved for Later (1)']) &&
+        results.preview.groupItems.length === 2 &&
+        results.preview.groupItems[0].count === 2 &&
+        results.preview.groupItems[1].count === 1 &&
+        results.preview.groupDividers === 1,
       duplicateDetected:
         results.preview.duplicateText.includes('Existing Lamp') &&
         results.preview.disabledCount === 1 &&

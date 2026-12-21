@@ -120,6 +120,32 @@ body {
   gap: 0.45rem;
 }
 
+.import__item-groups,
+.import__item-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.import__item-groups {
+  gap: 0.75rem;
+}
+
+.import__group-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.import__group-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 .import__item,
 .import__queue-item,
 .import__job-row {

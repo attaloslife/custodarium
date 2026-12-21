@@ -10,7 +10,7 @@
   - Import page also accepts **pasted product URLs** (one per line, http/https only, deduplicated, Amazon ASIN extracted where possible).
   - Dashboard header **Import** button opens the importer.
 - **Import wizard (`import.html`):**
-  - Preview with selectable items, title/price/retailer/identifier, Saved-for-Later indicator, and duplicate detection against existing library records (duplicates are shown and disabled from selection; engine also re-checks and skips duplicates).
+  - Preview with selectable items, title/price/retailer/identifier, Saved-for-Later indicator, and duplicate detection against existing library records (duplicates are shown and disabled from selection; engine also re-checks and skips duplicates). Cart imports group items under separate **Cart (N)** and **Saved for Later (N)** headings with a divider line between them when both are present.
   - Destination folder selector (nested folder options or No folder/Unsorted) with an inline **New folder** action: name the folder, optionally choose a parent folder (top level or nested), create it, and it becomes the selected destination immediately.
   - **Load next list page** button when a discovered next-page link exists (background fetch, bounded, read-only, user-clicked).
   - Recent persistent import jobs list with Open to inspect/report/resume/retry.
@@ -28,7 +28,7 @@
   - `tests/bulk-import.test.ts`: handoff sanitisation/merge (including `sourceTabId` preservation/validation), discovery conversion, pasted URL parsing/dedupe, Amazon list URL detection, duplicate matching (ASIN/URL/marketplace/trash), runner concurrency+retry+skip+folder+persisted report, retry-failed reset, pause/resume/cancel with persisted state, interrupted running item normalisation, and background HTML fetch/parse product+list enrichment bound/rejection checks.
 - `npm run build` / `npm run build:brave` — passed (includes new `import.html` entrypoint; production still excludes feasibility lab).
 - `node scripts/import/e2e-brave.mjs` — headless Brave fixture e2e passed all assertions:
-  - Seeded handoff of 3 items with one existing-library duplicate, one valid product page and one invalid product page, plus existing folder `Imports`.
+  - Seeded cart handoff of 3 items (2 cart, 1 Saved for Later) with one existing-library duplicate, one valid product page and one invalid product page, plus existing folder `Imports`; preview grouped them under `Cart (2)` and `Saved for Later (1)` with a divider between.
   - Preview showed 3 items, duplicate disabled/marked `Already in library: Existing Lamp`, 2 non-duplicates auto-selected and Start button `Start import (2 selected)`.
   - Started import by creating a new nested folder `Imported Batch` under `Imports` via the wizard's **New folder** form; the created folder was auto-selected as destination and persisted with the job and product membership.
   - Seeded handoff carried a `sourceTabId` pointing at an open fixture list tab; trusted click started the persistent job, product HTML was fetched through that source tab context (no permission prompt and no product tabs opened — tab count unchanged), enriched/saved 1 product with primary image + thumbnail + folder membership; invalid item failed after 3 attempts with actionable `Product name is required.` error.

@@ -463,6 +463,44 @@ export function App() {
     await refreshJobs();
   }
 
+  const cartItems = items.filter((item) => item.listType !== 'saved-for-later');
+  const savedForLaterItems = items.filter((item) => item.listType === 'saved-for-later');
+  const showCartSections = sourceType === 'cart';
+
+  function renderPreviewItem(item: BulkImportItem) {
+    const duplicateName = duplicateNames.get(item.id);
+    const checked = selectedIds.has(item.id) && !duplicateName;
+    return (
+      <li
+        class={`import__item ${duplicateName ? 'import__item--duplicate' : ''}`}
+        key={item.id}
+      >
+        <label class="import__item-label">
+          <input
+            type="checkbox"
+            checked={checked}
+            disabled={Boolean(duplicateName)}
+            onChange={() => toggleSelection(item.id)}
+          />
+          <span class="import__item-body">
+            <span class="import__item-title">{item.title}</span>
+            <span class="muted import__item-url">
+              {item.priceText ? `${item.priceText} � ` : ''}
+              {item.retailer}
+              {item.retailerProductId ? ` � ${item.retailerProductId}` : ''}
+              {!showCartSections && item.listType === 'saved-for-later' ? ' � Saved for Later' : ''}
+            </span>
+            {duplicateName ? (
+              <span class="import__item-duplicate">
+                Already in library: {duplicateName} - will be skipped
+              </span>
+            ) : null}
+          </span>
+        </label>
+      </li>
+    );
+  }
+
   if (job) {
     const processedPercent =
       job.counts.discovered > 0
@@ -682,42 +720,26 @@ export function App() {
             Open an Amazon wishlist or cart page and use the Custodarium toolbar icon, or paste
             product URLs below.
           </p>
+        ) : showCartSections ? (
+          <div class="import__item-groups">
+            {cartItems.length > 0 ? (
+              <section class="import__item-group" aria-label="Cart items">
+                <h3 class="import__group-title">Cart ({cartItems.length})</h3>
+                <ul class="import__items">{cartItems.map(renderPreviewItem)}</ul>
+              </section>
+            ) : null}
+            {cartItems.length > 0 && savedForLaterItems.length > 0 ? (
+              <hr class="import__group-divider" />
+            ) : null}
+            {savedForLaterItems.length > 0 ? (
+              <section class="import__item-group" aria-label="Saved for Later items">
+                <h3 class="import__group-title">Saved for Later ({savedForLaterItems.length})</h3>
+                <ul class="import__items">{savedForLaterItems.map(renderPreviewItem)}</ul>
+              </section>
+            ) : null}
+          </div>
         ) : (
-          <ul class="import__items">
-            {items.map((item) => {
-              const duplicateName = duplicateNames.get(item.id);
-              const checked = selectedIds.has(item.id) && !duplicateName;
-              return (
-                <li
-                  class={`import__item ${duplicateName ? 'import__item--duplicate' : ''}`}
-                  key={item.id}
-                >
-                  <label class="import__item-label">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={Boolean(duplicateName)}
-                      onChange={() => toggleSelection(item.id)}
-                    />
-                    <span class="import__item-body">
-                      <span class="import__item-title">{item.title}</span>
-                      <span class="muted import__item-url">
-                        {item.priceText ? `${item.priceText} · ` : ''}
-                        {item.retailer}
-                        {item.retailerProductId ? ` · ${item.retailerProductId}` : ''}
-                        {item.listType === 'saved-for-later' ? ' · Saved for Later' : ''}
-                      </span>
-                      {duplicateName ? (
-                        <span class="import__item-duplicate">
-                          Already in library: {duplicateName} — will be skipped
-                        </span>
-                      ) : null}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
+          <ul class="import__items">{items.map(renderPreviewItem)}</ul>
         )}
 
         {nextPageUrl ? (
