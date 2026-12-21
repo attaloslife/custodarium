@@ -6,14 +6,23 @@ export interface AliExpressSearchRating {
   ratingCount?: string;
 }
 
-export function buildAliExpressSearchUrl(title: string): string | null {
+export function buildAliExpressSearchUrl(
+  title: string,
+  sortType?: string,
+): string | null {
   const slug = title
     .normalize('NFKC')
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 120);
   if (!slug) return null;
-  return `https://www.aliexpress.com/w/wholesale-${encodeURIComponent(slug)}.html`;
+  const base = `https://www.aliexpress.com/w/wholesale-${encodeURIComponent(slug)}.html`;
+  return sortType ? `${base}?SortType=${encodeURIComponent(sortType)}` : base;
+}
+
+function searchHtmlHasProduct(html: string, productId: string): boolean {
+  const escaped = productId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`"productId"\\s*:\\s*"?${escaped}"?`).test(html);
 }
 
 /**
@@ -62,12 +71,21 @@ export async function fetchAliExpressRatingFromSearch(
   title: string,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch; maxChars?: number } = {},
 ): Promise<AliExpressSearchRating | null> {
-  const url = buildAliExpressSearchUrl(title);
-  if (!url) return null;
-  const fetched = await fetchHtmlDocument(url, {
-    timeoutMs: options.timeoutMs ?? 15000,
-    fetchImpl: options.fetchImpl,
-    maxChars: options.maxChars ?? 2_500_000,
-  });
-  return parseAliExpressSearchRating(fetched.html, productId);
+  if (!/^\d{5,20}$/.test(productId)) return null;
+  const urls = [
+    buildAliExpressSearchUrl(title),
+    buildAliExpressSearchUrl(title, 'create_desc'),
+  ].filter((value, index, list): value is string => Boolean(value) && list.indexOf(value) === index);
+  for (const url of urls) {
+    const fetched = await fetchHtmlDocument(url, {
+      timeoutMs: options.timeoutMs ?? 15000,
+      fetchImpl: options.fetchImpl,
+      maxChars: options.maxChars ?? 2_500_000,
+    });
+    const rating = parseAliExpressSearchRating(fetched.html, productId);
+    if (rating) return rating;
+    // If the exact product is present but has no evaluation/rating, don't waste another search.
+    if (searchHtmlHasProduct(fetched.html, productId)) return null;
+  }
+  return null;
 }

@@ -376,6 +376,9 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
     expect(buildAliExpressSearchUrl('  Original Lenovo LP40  ')).toBe(
       'https://www.aliexpress.com/w/wholesale-Original-Lenovo-LP40.html',
     );
+    expect(buildAliExpressSearchUrl('Original Lenovo LP40', 'create_desc')).toBe(
+      'https://www.aliexpress.com/w/wholesale-Original-Lenovo-LP40.html?SortType=create_desc',
+    );
     expect(parseAliExpressSearchRating(html, '1005006255429323')).toEqual({
       ratingValue: '4.2',
       ratingScale: '5',
@@ -405,6 +408,51 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
       ratingScale: '5',
       ratingCount: '210',
     });
+
+    const calls: string[] = [];
+    const firstPageWithoutProduct = `<!doctype html><html><body><script>{"productId":"1005000000000009","evaluation":{"starRating":4.9,"evalNumber":"10"}}</script></body></html>`;
+    const sortedPageWithLowRating = `<!doctype html><html><body><script>{"productId":"1005006255429323","evaluation":{"starRating":2.1,"evalNumber":"4"}}</script></body></html>`;
+    const fallbackFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      const html = url.includes('SortType=create_desc')
+        ? sortedPageWithLowRating
+        : firstPageWithoutProduct;
+      return new Response(html, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    };
+    expect(
+      await fetchAliExpressRatingFromSearch(
+        '1005006255429323',
+        'Original Lenovo LP40',
+        { fetchImpl: fallbackFetch },
+      ),
+    ).toEqual({
+      ratingValue: '2.1',
+      ratingScale: '5',
+      ratingCount: '4',
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toContain('SortType=create_desc');
+
+    const foundWithoutRatingCalls: string[] = [];
+    const foundWithoutRatingFetch: typeof fetch = async (input) => {
+      foundWithoutRatingCalls.push(String(input));
+      return new Response(
+        '<html><script>{"productId":"1005006255429323","evaluation":{}}</script></html>',
+        { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } },
+      );
+    };
+    expect(
+      await fetchAliExpressRatingFromSearch(
+        '1005006255429323',
+        'Original Lenovo LP40',
+        { fetchImpl: foundWithoutRatingFetch },
+      ),
+    ).toBeNull();
+    expect(foundWithoutRatingCalls).toHaveLength(1);
   });
 });
 
