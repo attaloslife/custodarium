@@ -296,7 +296,8 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
   it('extracts embedded product state when fetched server HTML lacks rendered product DOM', () => {
     const result = withPage(
       `<!doctype html><html lang="en"><head><title>AliExpress</title>
-        <script>window.runParams = {"data":{"productInfo":{"productId":"1005008000000001"},"title":{"displayTitle":"Embedded Data Drill"},"salePrice":{"formattedPrice":"US $27.45"},"storeInfo":{"name":"Embedded Store"},"averageStar":"4.7","totalValidNum":456,"imagePathList":["//ae01.alicdn.com/kf/Sembed.jpg_640x640.jpg"]}};</script>
+        <meta property="og:image" content="https://ae-pic-a1.aliexpress-media.com/kf/Sembed.jpg" />
+        <script>window.runParams = {"data":{"productInfo":{"productId":"1005008000000001"},"title":{"displayTitle":"Embedded Data Drill"},"salePrice":{"formattedPrice":"US $27.45"},"storeInfo":{"name":"Embedded Store"},"averageStar":"4.7","totalValidNum":456,"imagePathList":["https://ae-pic-a1.aliexpress-media.com/kf/Sembed.jpg","https://ae-pic-a1.aliexpress-media.com/kf/Sembed2.jpg","https://ae-pic-a1.aliexpress-media.com/kf/Sembed3.jpg_640x640.jpg"]}};</script>
       </head><body><div id="root"></div></body></html>`,
       'https://www.aliexpress.com/item/1005008000000001.html?skuId=777000111222',
       () => extractAliExpressProduct(),
@@ -312,7 +313,9 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
     expect(result.ratingScale).toBe('5');
     expect(result.ratingCount).toBe('456');
     expect(result.images.map((image) => image.url)).toEqual([
-      'https://ae01.alicdn.com/kf/Sembed.jpg',
+      'https://ae-pic-a1.aliexpress-media.com/kf/Sembed.jpg',
+      'https://ae-pic-a1.aliexpress-media.com/kf/Sembed2.jpg',
+      'https://ae-pic-a1.aliexpress-media.com/kf/Sembed3.jpg',
     ]);
     expect(result.canonicalUrl).toBe(
       'https://www.aliexpress.com/item/1005008000000001.html?skuId=777000111222',

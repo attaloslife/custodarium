@@ -986,10 +986,10 @@ export function extractAliExpressProduct(
         if (normalizedCount) assignField('ratingCount', normalizedCount, 'embedded-data', 40);
       }
 
-      if (finalResult.images.length === 0) {
+      if (finalResult.images.length < MAX_IMAGES) {
         let scriptImagesFound = 0;
         const listMatch = combined.match(
-          /"(?:imagePathList|imageList|images)"\s*:\s*\[([^\]]{1,8000})\]/i,
+          /"(?:imagePathList|imageList|images)"\s*:\s*\[([^\]]{1,12000})\]/i,
         );
         if (listMatch?.[1]) {
           const quotedUrls =
@@ -1005,7 +1005,7 @@ export function extractAliExpressProduct(
         if (scriptImagesFound === 0) {
           const globalUrls =
             combined.match(
-              /["'](?:https?:)?\/\/[^"'\s]+alicdn\.com\/kf\/[^"'\s]+["']/gi,
+              /["'](?:https?:)?\/\/[^"'\s]+(?:alicdn\.com\/kf\/|aliexpress-media\.com\/kf\/)[^"'\s]+["']/gi,
             ) ?? [];
           for (const quoted of globalUrls) {
             if (finalResult.images.length >= MAX_IMAGES) break;
