@@ -2,13 +2,56 @@ import type { ExtractedCandidate } from '../../capture/types';
 
 export type RetailerId = 'universal' | 'amazon' | 'aliexpress' | 'ebay';
 
+export type RetailerPageType =
+  | 'product'
+  | 'wishlist'
+  | 'cart'
+  | 'watchlist'
+  | 'search'
+  | 'unknown';
+
+export type RetailerListType =
+  | 'wishlist'
+  | 'cart'
+  | 'saved-for-later'
+  | 'watchlist'
+  | 'list';
+
 export type AmazonPageType = 'product' | 'wishlist' | 'cart' | 'search' | 'unknown';
 
 export type AmazonListType = 'wishlist' | 'cart' | 'saved-for-later';
 
 export interface RetailerCapabilities {
   productCapture: boolean;
-  listDiscovery: AmazonListType[];
+  listDiscovery: RetailerListType[];
+}
+
+export interface RetailerDiscoveredItem {
+  retailer: string;
+  retailerProductId: string;
+  title: string;
+  url: string;
+  imageUrl?: string;
+  priceText?: string;
+  listType: RetailerListType;
+  position: number;
+}
+
+export interface RetailerListDiscoveryResult {
+  retailer: string;
+  pageType: RetailerPageType;
+  items: RetailerDiscoveredItem[];
+  nextPageUrl?: string;
+}
+
+export interface ListDiscoveryAdapterDescriptor {
+  id: RetailerId;
+  name: string;
+  pageType: 'wishlist' | 'cart' | 'watchlist';
+  discover: (
+    providedDocument?: Document,
+    providedPageUrl?: string,
+  ) => RetailerListDiscoveryResult;
 }
 
 export interface AmazonMarket {

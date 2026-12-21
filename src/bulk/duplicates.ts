@@ -1,4 +1,5 @@
 import type { CustodariumDatabase, ProductRecord } from '../database';
+import { isAliExpressHost } from '../retailers/aliexpress/detect';
 import { isAmazonHost } from '../retailers/amazon/detect';
 import type { BulkImportItem } from './types';
 
@@ -34,10 +35,10 @@ export async function findListItemDuplicate(
       const productUrl = new URL(product.canonicalUrl || product.sourceUrl);
       const itemKey = itemUrl.pathname.replace(/\/+$/, '');
       const productKey = productUrl.pathname.replace(/\/+$/, '');
-      if (
-        itemUrl.hostname.replace(/^www\./, '') === productUrl.hostname.replace(/^www\./, '') &&
-        itemKey === productKey
-      ) {
+      const sameUrlHost =
+        itemUrl.hostname.replace(/^www\./, '') === productUrl.hostname.replace(/^www\./, '') ||
+        (isAliExpressHost(itemUrl.hostname) && isAliExpressHost(productUrl.hostname));
+      if (sameUrlHost && itemKey === productKey) {
         return product;
       }
     } catch {

@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha — up to v0.5.0 bulk importer with Amazon adapter, universal/manual capture, offline dashboard and database engine (unreleased; manual Amazon live smoke passed, full regional/list matrix pending) |
+| Development status | Pre-alpha - up to v0.6.0 with Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests passed, live AliExpress/eBay and full regional/list matrix pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.5.0 build adds a bulk importer (Amazon wishlist/cart/Saved-for-Later preview, pasted URLs, persistent queue with progress/pause/resume/cancel/retry and partial report) alongside the Amazon adapter, universal/manual capture, local original storage and offline dashboard. AliExpress/eBay adapters, browser bookmark import, archive export/import, comparison and revisit updates described below represent the approved product design and are not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.6.0 build adds fixture-tested AliExpress and eBay adapters (product capture, watchlist/wishlist/cart list discovery and pasted-URL import) alongside the Amazon adapter, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, archive export/import, comparison and revisit updates described below remain unverified or not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -142,13 +142,13 @@ Automatic background price and availability tracking is reserved for future vers
 
 ### Initial dedicated retailer integrations
 
-| Retailer | Planned capture | Planned collection import |
-|---|---|---|
-| Amazon | Product details, selected variant, ASIN, specifications, ratings | Wishlist, cart, Saved for Later |
-| AliExpress | Product details, selected variant, seller and pricing | Wishlist, cart |
-| eBay | Listing details, selected variant, condition and seller | Watchlist, cart |
+| Retailer | Capture target | Collection import target | Verification status |
+|---|---|---|---|
+| Amazon | Product details, selected variant, ASIN, specifications, ratings | Wishlist, cart, Saved for Later | Implemented; manual product-page smoke passed, regional/list matrix pending |
+| AliExpress | Product details, selected variant, seller and pricing | Wishlist, cart | Implemented with synthetic fixtures; live pages pending |
+| eBay | Listing details, selected variant, condition and seller | Watchlist, cart | Implemented with synthetic fixtures; live pages pending |
 
-These integrations are planned, not currently verified. Regional domains, authenticated collection access and available fields will be tested before compatibility claims are made.
+Live regional domains, authenticated collection access and available fields must be tested before compatibility claims are made.
 
 A universal extraction engine and manual capture fallback will also target other shops, manufacturers and industrial suppliers, even when no dedicated adapter exists.
 
@@ -323,6 +323,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Dashboard performance](docs/testing/DASHBOARD_PERFORMANCE.md) | Focused 10k-product helper performance check |
 | [Amazon results](docs/testing/AMAZON_RESULTS.md) | v0.4.0 Amazon adapter checks and limitations |
 | [Bulk import results](docs/testing/BULK_IMPORT_RESULTS.md) | v0.5.0 bulk importer checks and limitations |
+| [AliExpress/eBay results](docs/testing/ALIEXPRESS_EBAY_RESULTS.md) | v0.6.0 AliExpress/eBay adapter checks and limitations |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |

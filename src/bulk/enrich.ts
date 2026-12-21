@@ -1,6 +1,8 @@
 import { normalizeCandidate } from '../capture/normalize';
 import type { ExtractedCandidate } from '../capture/types';
+import { extractAliExpressProduct } from '../retailers/aliexpress/extract-page';
 import { extractAmazonProduct } from '../retailers/amazon/extract-page';
+import { extractEbayProduct } from '../retailers/ebay/extract-page';
 import { captureAdapterForUrl } from '../retailers/registry';
 import { extractPageProduct } from '../retailers/universal/extract-page';
 import { fetchHtmlDocument, parseHtmlDocument } from './fetch-html';
@@ -44,16 +46,24 @@ export async function enrichProductFromUrl(
   const parsedDocument = parseHtmlDocument(fetched.html);
   const adapter = captureAdapterForUrl(fetched.finalUrl);
   try {
-    if (adapter.id === 'amazon') {
-      const amazon = extractAmazonProduct(parsedDocument, fetched.finalUrl);
+    const dedicatedExtractor =
+      adapter.id === 'amazon'
+        ? extractAmazonProduct
+        : adapter.id === 'aliexpress'
+          ? extractAliExpressProduct
+          : adapter.id === 'ebay'
+            ? extractEbayProduct
+            : null;
+    if (dedicatedExtractor) {
+      const dedicated = dedicatedExtractor(parsedDocument, fetched.finalUrl);
       try {
-        return normalizeCandidate(amazon);
-      } catch (amazonError) {
+        return normalizeCandidate(dedicated);
+      } catch (adapterError) {
         const fallback = extractPageProduct(parsedDocument, fetched.finalUrl);
         try {
           return normalizeCandidate(fallback);
         } catch {
-          throw amazonError;
+          throw adapterError;
         }
       }
     }

@@ -1,5 +1,5 @@
 import { createId } from '../utils/ids';
-import type { AmazonListDiscoveryResult } from '../retailers/shared/types';
+import type { RetailerListDiscoveryResult } from '../retailers/shared/types';
 import type { BulkImportHandoff, BulkImportItem } from './types';
 
 const STORAGE_PREFIX = 'custodarium.import.';
@@ -115,7 +115,7 @@ export function removeImportHandoff(key: string): void {
 }
 
 export function discoveryToHandoff(
-  discovery: AmazonListDiscoveryResult,
+  discovery: RetailerListDiscoveryResult,
   sourceUrl: string,
   sourceTabId?: number | null,
 ): BulkImportHandoff {
@@ -145,7 +145,12 @@ export function discoveryToHandoff(
       attempts: 0,
     };
   });
-  const sourceType = discovery.pageType === 'wishlist' ? 'wishlist' : 'cart';
+  const sourceType =
+    discovery.pageType === 'wishlist'
+      ? 'wishlist'
+      : discovery.pageType === 'watchlist'
+        ? 'watchlist'
+        : 'cart';
   return {
     sourceType,
     sourceUrl,

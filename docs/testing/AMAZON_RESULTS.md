@@ -21,7 +21,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **86 tests passed** (10 files)
+- `npm test` — **98 tests passed** (11 files)
   - `tests/amazon.test.ts` (8 tests, synthetic JSDOM fixtures only): domain/currency whitelist, ASIN/page-type/URL normalisation, adapter selection, full product fixture extraction (selected variation, parent/variant ASIN, price/shipping, specs, rating, seller, images high-res, document, video exclusion), US/JP price/rating formats, missing optional fields left absent, wishlist discovery with next page, cart vs Saved for Later discovery, non-Amazon rejection.
   - Capture tests cover specification sanitisation/save with product and existing regression suites (database, dashboard, notes sanitisation, extraction, capture).
 - `npm run build` / `npm run build:brave` — passed; popup bundle includes Amazon adapter and self-contained extraction functions.

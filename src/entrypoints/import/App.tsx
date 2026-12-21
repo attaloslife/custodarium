@@ -32,6 +32,7 @@ import {
   type BulkImportItem,
 } from '../../bulk/types';
 import { parsePastedUrls } from '../../bulk/urls';
+import { isAmazonHost } from '../../retailers/amazon/detect';
 import { openDashboard } from '../../utils/extension';
 
 function readInitialHandoff(): { key: string; handoff: BulkImportHandoff | null } {
@@ -56,8 +57,25 @@ function folderOptions(folders: FolderRecord[]): Array<{ id: string; label: stri
   return options;
 }
 
+function sourceTypeLabel(sourceType: string, sourceUrl: string): string {
+  if (sourceType === 'wishlist') return 'Wishlist';
+  if (sourceType === 'watchlist') return 'Watchlist';
+  if (sourceType === 'cart') {
+    try {
+      if (isAmazonHost(new URL(sourceUrl).hostname)) return 'Cart / Saved for Later';
+    } catch {
+      // Fall back to generic label.
+    }
+    return 'Cart';
+  }
+  return 'List';
+}
+
 function jobSourceLabel(job: ImportJobRecord): string {
-  const source = job.sourceType === 'pasted-urls' ? 'Pasted URLs' : job.sourceType;
+  const source =
+    job.sourceType === 'pasted-urls'
+      ? 'Pasted URLs'
+      : sourceTypeLabel(job.sourceType, job.sourceUrl ?? '');
   return job.sourceUrl ? `${source} · ${job.sourceUrl}` : source;
 }
 
@@ -699,7 +717,7 @@ export function App() {
             <h2>Preview</h2>
             <p class="muted">
               {sourceUrl
-                ? `Source: ${sourceType === 'wishlist' ? 'Wishlist' : 'Cart / Saved for Later'} — ${sourceUrl}`
+                ? `Source: ${sourceTypeLabel(sourceType, sourceUrl)} — ${sourceUrl}`
                 : 'Paste product URLs or open the importer from a supported list page.'}
             </p>
           </div>

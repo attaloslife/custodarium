@@ -1,5 +1,5 @@
-import { discoverAmazonListInPage } from '../retailers/amazon/discover-page';
-import type { AmazonListDiscoveryResult } from '../retailers/shared/types';
+import type { RetailerListDiscoveryResult } from '../retailers/shared/types';
+import { listDiscoveryAdapterForUrl } from '../retailers/registry';
 import { fetchHtmlDocument, parseHtmlDocument } from './fetch-html';
 import { fetchHtmlViaSourceTab } from './source-tab';
 
@@ -12,7 +12,7 @@ export interface DiscoverListOptions {
 export async function discoverListFromUrl(
   url: string,
   options: DiscoverListOptions = {},
-): Promise<AmazonListDiscoveryResult> {
+): Promise<RetailerListDiscoveryResult> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -36,6 +36,11 @@ export async function discoverListFromUrl(
   } else {
     fetched = await fetchHtmlDocument(parsed.href, options);
   }
+  const adapter =
+    listDiscoveryAdapterForUrl(fetched.finalUrl) ?? listDiscoveryAdapterForUrl(parsed.href);
+  if (!adapter) {
+    throw new Error('This page is not a supported wishlist, watchlist or cart URL.');
+  }
   const document = parseHtmlDocument(fetched.html);
-  return discoverAmazonListInPage(document, fetched.finalUrl);
+  return adapter.discover(document, fetched.finalUrl);
 }

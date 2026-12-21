@@ -21,10 +21,8 @@ import {
 import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
 import { discoveryToHandoff, storeImportHandoff } from '../../bulk/handoff';
 import { getAppVersion, openDashboard } from '../../utils/extension';
-import { isAmazonListUrl } from '../../retailers/amazon/detect';
-import { discoverAmazonListInPage } from '../../retailers/amazon/discover-page';
-import { captureAdapterForUrl } from '../../retailers/registry';
-import type { AmazonListDiscoveryResult } from '../../retailers/shared/types';
+import { captureAdapterForUrl, listDiscoveryAdapterForUrl } from '../../retailers/registry';
+import type { RetailerListDiscoveryResult } from '../../retailers/shared/types';
 import { extractPageProduct } from '../../retailers/universal/extract-page';
 
 type PopupState =
@@ -32,7 +30,7 @@ type PopupState =
   | { status: 'error'; message: string; tabId: number | null; tabUrl: string; tabTitle: string }
   | {
       status: 'list-ready';
-      discovery: AmazonListDiscoveryResult;
+      discovery: RetailerListDiscoveryResult;
       tabId: number;
       tabUrl: string;
     }
@@ -97,16 +95,17 @@ export function App() {
         if (!tab?.id) {
           throw new Error('No active tab is available.');
         }
-        if (tab.url && isAmazonListUrl(tab.url)) {
+        const listAdapter = tab.url ? listDiscoveryAdapterForUrl(tab.url) : null;
+        if (tab.url && listAdapter) {
           const listUrl = tab.url;
           const injection = await browser.scripting.executeScript({
             target: { tabId: tab.id },
-            func: discoverAmazonListInPage,
+            func: listAdapter.discover,
           });
-          const discovery = injection[0]?.result as AmazonListDiscoveryResult | undefined;
+          const discovery = injection[0]?.result as RetailerListDiscoveryResult | undefined;
           if (!discovery || discovery.items.length === 0) {
             throw new Error(
-              'No products were found on this list page. Open a populated wishlist or cart page to import.',
+              'No products were found on this list page. Open a populated wishlist, watchlist or cart page to import.',
             );
           }
           if (!cancelled) {
@@ -239,7 +238,7 @@ export function App() {
   }
 
   async function handleOpenBulkImporter(
-    discovery: AmazonListDiscoveryResult,
+    discovery: RetailerListDiscoveryResult,
     tabUrl: string,
     tabId: number,
   ) {
@@ -276,7 +275,11 @@ export function App() {
           <h2 class="popup__product-name">
             {state.discovery.pageType === 'wishlist'
               ? 'Wishlist detected'
-              : 'Cart / Saved for Later detected'}
+              : state.discovery.pageType === 'watchlist'
+                ? 'Watchlist detected'
+                : state.discovery.retailer === 'amazon'
+                  ? 'Cart / Saved for Later detected'
+                  : 'Cart detected'}
           </h2>
           <p class="muted popup__meta">
             {state.discovery.items.length} product

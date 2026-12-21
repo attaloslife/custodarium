@@ -8,7 +8,7 @@
 | Library dashboard | v0.3.0 | Implemented (unreleased; grid/table, thumbnails, storage visibility, move-to-folder default + explicit multi-folder detail) |
 | Amazon | v0.4.0 | Implemented; fixture tests + user manual live smoke passed 2026-12-19 (full regional matrix pending) |
 | Bulk importer | v0.5.0 | Implemented with fixture tests + Brave e2e (live Amazon list/permission checks pending; bookmarks deferred) |
-| AliExpress/eBay | v0.6.0 | Pending |
+| AliExpress/eBay | v0.6.0 | Implemented with synthetic fixture tests (live regional/authenticated checks pending) |
 | Archive interoperability | v0.7.0 | Pending |
 | Compare/link | v0.8.0 | Pending |
 | Approved revisit updates/snapshots | v0.9.0 | Pending |
