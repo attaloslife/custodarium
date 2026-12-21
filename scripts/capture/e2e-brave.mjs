@@ -181,6 +181,17 @@ async function clickButtonByText(cdp, text) {
   });
 }
 
+async function waitForCondition(cdp, expression, label, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await evaluateJson(cdp, `Boolean(${expression})`);
+    if (found) return;
+    await sleep(150);
+  }
+  const body = await evaluateJson(cdp, 'document.body.innerText.slice(0, 1000)');
+  throw new Error(`Timed out waiting for ${label}. Body: ${body}`);
+}
+
 async function waitForText(cdp, text, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -301,9 +312,48 @@ async function main() {
     pageCdp.close();
 
     const firstPopup = await openBackgroundPopup(brave.port, extensionId);
+    await waitForCondition(
+      firstPopup.cdp,
+      `(() => {
+        const img = document.querySelector('.popup__thumb-image');
+        const next = document.querySelectorAll('.popup__thumb-arrow')[1];
+        return Boolean(img && img.complete && img.naturalWidth > 0) &&
+          Boolean(next && !next.disabled);
+      })()`,
+      'popup thumbnail chooser ready',
+    );
+    await evaluateJson(
+      firstPopup.cdp,
+      `(() => {
+        const next = document.querySelectorAll('.popup__thumb-arrow')[1];
+        if (!next || next.disabled) throw new Error('Next thumbnail button missing/disabled');
+        next.click();
+        return true;
+      })()`,
+    );
+    await waitForCondition(
+      firstPopup.cdp,
+      `(() => {
+        const img = document.querySelector('.popup__thumb-image');
+        return document.querySelector('.popup__thumb-count')?.textContent === '2/3' &&
+          Boolean(img && img.complete && img.naturalWidth > 0);
+      })()`,
+      'popup alternate thumbnail selected',
+    );
     results.popupPreview = await evaluateJson(
       firstPopup.cdp,
       `document.querySelector('.popup').innerText`,
+    );
+    results.popupThumbnail = await evaluateJson(
+      firstPopup.cdp,
+      `(() => ({
+        count: document.querySelector('.popup__thumb-count')?.textContent,
+        loaded: (() => {
+          const img = document.querySelector('.popup__thumb-image');
+          return Boolean(img && img.complete && img.naturalWidth > 0);
+        })(),
+        arrows: document.querySelectorAll('.popup__thumb-arrow').length,
+      }))()`,
     );
     await clickButtonByText(firstPopup.cdp, 'Quick Save');
     await waitForText(firstPopup.cdp, 'Saved');
@@ -439,9 +489,13 @@ async function main() {
     ];
     results.assertions = {
       quickSaveProduct: results.afterQuickSave.products.length === 1,
-      quickSaveImageBytes: results.afterQuickSave.assetSummaries.some(
-        (asset) => asset.base64 === IMAGES['main.png'],
-      ),
+      popupThumbnailSelection:
+        results.popupThumbnail.count === '2/3' &&
+        results.popupThumbnail.loaded &&
+        results.popupThumbnail.arrows === 2,
+      quickSaveImageBytes:
+        results.afterQuickSave.assetSummaries.length === 1 &&
+        results.afterQuickSave.assetSummaries[0]?.base64 === IMAGES['side.png'],
       quickSaveThumbnail:
         results.afterQuickSave.thumbnails.length === 1 &&
         results.afterQuickSave.thumbnails[0]?.width > 0 &&

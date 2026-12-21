@@ -96,7 +96,14 @@ export function App() {
       value,
     })),
   );
-  const firstImageUrl = initial.handoff.candidate.images[0]?.url ?? '';
+  const handoffPrimaryImageUrl =
+    initial.handoff.primaryImageUrl &&
+    initial.handoff.candidate.images.some(
+      (image) => image.url === initial.handoff.primaryImageUrl,
+    )
+      ? initial.handoff.primaryImageUrl
+      : '';
+  const firstImageUrl = handoffPrimaryImageUrl || initial.handoff.candidate.images[0]?.url || '';
   const [selectedImageUrls, setSelectedImageUrls] = useState<string[]>(
     firstImageUrl ? [firstImageUrl] : [],
   );

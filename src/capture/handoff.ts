@@ -5,6 +5,7 @@ const STORAGE_PREFIX = 'custodarium.capture.';
 export interface CaptureHandoff {
   candidate: ExtractedCandidate;
   tabId: number | null;
+  primaryImageUrl?: string;
 }
 
 function stringValue(value: unknown, maxLength: number): string {
@@ -116,9 +117,18 @@ export function sanitizeCandidate(value: unknown): ExtractedCandidate {
 export function storeCaptureHandoff(
   candidate: ExtractedCandidate,
   tabId: number | null,
+  primaryImageUrl?: string,
 ): string {
   const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  const handoff: CaptureHandoff = { candidate: sanitizeCandidate(candidate), tabId };
+  const sanitized = sanitizeCandidate(candidate);
+  const primary = stringValue(primaryImageUrl, 2048);
+  const handoff: CaptureHandoff = {
+    candidate: sanitized,
+    tabId,
+    ...(primary && sanitized.images.some((image) => image.url === primary)
+      ? { primaryImageUrl: primary }
+      : {}),
+  };
   localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(handoff));
   return key;
 }
@@ -131,9 +141,14 @@ export function loadCaptureHandoff(key: string): CaptureHandoff | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
     const record = parsed as Record<string, unknown>;
+    const candidate = sanitizeCandidate(record.candidate);
+    const primary = stringValue(record.primaryImageUrl, 2048);
     return {
-      candidate: sanitizeCandidate(record.candidate),
+      candidate,
       tabId: typeof record.tabId === 'number' && Number.isInteger(record.tabId) ? record.tabId : null,
+      ...(primary && candidate.images.some((image) => image.url === primary)
+        ? { primaryImageUrl: primary }
+        : {}),
     };
   } catch {
     return null;

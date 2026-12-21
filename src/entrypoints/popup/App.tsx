@@ -55,10 +55,54 @@ async function getActiveTab(): Promise<{ id?: number; url?: string; title?: stri
 async function openCapturePage(
   candidate: ExtractedCandidate,
   tabId: number | null,
+  primaryImageUrl?: string,
 ): Promise<void> {
-  const key = storeCaptureHandoff(candidate, tabId);
+  const key = storeCaptureHandoff(candidate, tabId, primaryImageUrl);
   const url = browser.runtime.getURL(`/capture.html?capture=${encodeURIComponent(key)}`);
   await browser.tabs.create({ url });
+}
+
+function PopupThumbnail({ url, alt }: { url: string; alt: string }) {
+  const [objectUrl, setObjectUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let createdUrl = '';
+    setObjectUrl('');
+    setFailed(false);
+    if (!url || !/^https?:\/\//i.test(url)) {
+      setFailed(true);
+      return;
+    }
+    void (async () => {
+      try {
+        const response = await fetch(url, {
+          credentials: 'omit',
+          cache: 'force-cache',
+          referrerPolicy: 'no-referrer',
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.startsWith('image/')) throw new Error('Not an image');
+        const blob = await response.blob();
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [url]);
+  if (objectUrl) return <img class="popup__thumb-image" src={objectUrl} alt={alt} />;
+  return (
+    <span class="popup__thumb-placeholder">
+      {failed ? 'Thumbnail unavailable' : 'Loading thumbnail...'}
+    </span>
+  );
 }
 
 function describeError(error: unknown): {
@@ -85,6 +129,7 @@ function describeError(error: unknown): {
 
 export function App() {
   const [state, setState] = useState<PopupState>({ status: 'loading' });
+  const [selectedImageUrl, setSelectedImageUrl] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +194,7 @@ export function App() {
           // Capture remains available; duplicate check repeats at save time.
         }
         if (!cancelled) {
+          setSelectedImageUrl(candidate.images[0]?.url ?? '');
           setState({ status: 'ready', candidate, tabId: tab.id, duplicate });
         }
       } catch (error) {
@@ -172,11 +218,19 @@ export function App() {
     };
   }, []);
 
-  async function handleQuickSave(candidate: ExtractedCandidate, tabId: number) {
+  async function handleQuickSave(
+    candidate: ExtractedCandidate,
+    tabId: number,
+    chosenImageUrl?: string,
+  ) {
     try {
+      const chosen =
+        chosenImageUrl && candidate.images.some((image) => image.url === chosenImageUrl)
+          ? chosenImageUrl
+          : candidate.images[0]?.url;
       const selection = {
-        selectedImageUrls: candidate.images.slice(0, 1).map((image) => image.url),
-        primaryImageUrl: candidate.images[0]?.url,
+        selectedImageUrls: chosen ? [chosen] : [],
+        primaryImageUrl: chosen,
         selectedDocumentUrls: [] as string[],
       };
       const resolved = resolveSelectionForPermissions(candidate, selection);
@@ -203,9 +257,13 @@ export function App() {
     }
   }
 
-  async function handleAdvancedSave(candidate: ExtractedCandidate, tabId: number) {
+  async function handleAdvancedSave(
+    candidate: ExtractedCandidate,
+    tabId: number,
+    chosenImageUrl?: string,
+  ) {
     try {
-      await openCapturePage(candidate, tabId);
+      await openCapturePage(candidate, tabId, chosenImageUrl);
       window.close();
     } catch {
       setState({
@@ -250,6 +308,20 @@ export function App() {
     } catch {
       // Keep popup open.
     }
+  }
+
+  const readyImageUrls =
+    state.status === 'ready' ? state.candidate.images.map((image) => image.url) : [];
+  const readyChosenImage = readyImageUrls.includes(selectedImageUrl)
+    ? selectedImageUrl
+    : (readyImageUrls[0] ?? '');
+  const readyChosenIndex = Math.max(0, readyImageUrls.indexOf(readyChosenImage));
+
+  function cyclePreviewImage(direction: -1 | 1): void {
+    if (readyImageUrls.length <= 1) return;
+    const next =
+      readyImageUrls[(readyChosenIndex + direction + readyImageUrls.length) % readyImageUrls.length];
+    if (next) setSelectedImageUrl(next);
   }
 
   return (
@@ -332,9 +404,42 @@ export function App() {
               ))}
             </p>
           ) : null}
+          {readyImageUrls.length > 0 ? (
+            <div class="popup__thumb">
+              <div class="popup__thumb-frame">
+                <PopupThumbnail url={readyChosenImage} alt={state.candidate.name} />
+              </div>
+              <div class="popup__thumb-controls">
+                <button
+                  type="button"
+                  class="popup__thumb-arrow"
+                  aria-label="Previous thumbnail"
+                  title="Previous thumbnail"
+                  disabled={readyImageUrls.length <= 1}
+                  onClick={() => cyclePreviewImage(-1)}
+                >
+                  ‹
+                </button>
+                <span class="popup__thumb-count" aria-live="polite">
+                  {readyChosenIndex + 1}/{readyImageUrls.length}
+                </span>
+                <button
+                  type="button"
+                  class="popup__thumb-arrow"
+                  aria-label="Next thumbnail"
+                  title="Next thumbnail"
+                  disabled={readyImageUrls.length <= 1}
+                  onClick={() => cyclePreviewImage(1)}
+                >
+                  ›
+                </button>
+              </div>
+              <p class="muted popup__thumb-hint">Use arrows to choose the saved thumbnail image.</p>
+            </div>
+          ) : null}
           <p class="muted popup__media-summary">
             {state.candidate.images.length > 0
-              ? `${state.candidate.images.length} image candidate${state.candidate.images.length === 1 ? '' : 's'} · first selected as primary`
+              ? `${state.candidate.images.length} image candidate${state.candidate.images.length === 1 ? '' : 's'} - chosen thumbnail saved as primary`
               : 'No image candidates detected'}
             {state.candidate.documents.length > 0
               ? ` · ${state.candidate.documents.length} document candidate${state.candidate.documents.length === 1 ? '' : 's'}`
@@ -356,21 +461,23 @@ export function App() {
               type="button"
               class="popup__primary"
               disabled={Boolean(state.duplicate)}
-              onClick={() => void handleQuickSave(state.candidate, state.tabId)}
+              onClick={() => void handleQuickSave(state.candidate, state.tabId, readyChosenImage)}
             >
               Quick Save
             </button>
             <button
               type="button"
               class="popup__secondary"
-              onClick={() => void handleAdvancedSave(state.candidate, state.tabId)}
+              onClick={() =>
+                void handleAdvancedSave(state.candidate, state.tabId, readyChosenImage)
+              }
             >
               Advanced Save
             </button>
           </div>
           <p class="muted popup__hint">
-            Quick Save stores metadata and the primary image only. Advanced Save lets you edit
-            fields, choose up to two extra images and select documents.
+            Quick Save stores metadata and the chosen thumbnail image only. Advanced Save lets
+            you edit fields, choose up to two extra images and select documents.
           </p>
         </section>
       ) : null}
