@@ -294,18 +294,7 @@ export function ProductDetail({
         <div class="detail-panel__body" role="tabpanel">
           {tab === 'overview' ? (
             <div class="detail-overview">
-              <div class="detail-overview-thumb">
-                {primaryImageLink ? (
-                  <AssetBlobImage
-                    db={db}
-                    assetId={primaryImageLink.assetId}
-                    alt={`Saved thumbnail for ${product.name}`}
-                    class="detail-overview-image"
-                  />
-                ) : (
-                  <span class="muted">No saved thumbnail</span>
-                )}
-              </div>
+              <div class="detail-overview-main">
               <div class="detail-actions">
                 <button
                   type="button"
@@ -585,6 +574,19 @@ export function ProductDetail({
                   </dd>
                 </dl>
               </section>
+              </div>
+              <aside class="detail-overview-thumb" aria-label="Saved thumbnail">
+                {primaryImageLink ? (
+                  <AssetBlobImage
+                    db={db}
+                    assetId={primaryImageLink.assetId}
+                    alt={`Saved thumbnail for ${product.name}`}
+                    class="detail-overview-image"
+                  />
+                ) : (
+                  <span class="muted">No saved thumbnail</span>
+                )}
+              </aside>
             </div>
           ) : null}
 

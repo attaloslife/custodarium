@@ -295,19 +295,6 @@ export function App() {
     setFormNotice('');
   }
 
-  function removeImageCandidate(url: string): void {
-    const remaining = draft.images.filter((image) => image.url !== url);
-    setDraft((previous) => ({
-      ...previous,
-      images: previous.images.filter((image) => image.url !== url),
-    }));
-    if (primaryImageUrl === url) {
-      const nextPrimary = remaining[0]?.url ?? '';
-      setPrimaryImageUrl(nextPrimary);
-      setSelectedImageUrls(nextPrimary ? [nextPrimary] : []);
-    }
-  }
-
   function removeDocumentCandidate(url: string): void {
     setDraft((previous) => ({
       ...previous,
@@ -495,13 +482,6 @@ export function App() {
                             {selected ? (
                               <span class="capture__thumb-selected">Selected</span>
                             ) : null}
-                          </button>
-                          <button
-                            type="button"
-                            class="capture__link-button"
-                            onClick={() => removeImageCandidate(image.url)}
-                          >
-                            Remove
                           </button>
                         </li>
                       );

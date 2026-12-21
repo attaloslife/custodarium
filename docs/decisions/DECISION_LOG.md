@@ -52,8 +52,8 @@ Changes to approved scope require a new documented decision and acceptance-test 
 - Media asset downloads now use `credentials: 'omit'` so public CORS-enabled CDNs (including Amazon image hosts) can be fetched without extra optional host permissions and session cookies are never sent to asset origins. Extraction/validation rules and read-only/no-CAPTCHA-bypass constraints are unchanged.
 
 ## 2026-12-21 - Advanced Save thumbnail panel, dashboard overview thumbnail, tags UI removal
-- Advanced Save (`capture.html`) now shows candidate thumbnails in a left-side **Possible thumbnails** panel beside Product details (single selected thumbnail; manual image URL add/remove remains there). The bottom Gallery images section was removed; the capture UI saves only the chosen thumbnail image plus selected documents/folder. Database max-three capacity and legacy data remain untouched for compatibility.
-- Dashboard product overview now displays the saved Blob-backed thumbnail image; the separate Gallery tab (and its primary/remove controls) was removed. Product cards/table thumbnails remain.
+- Advanced Save (`capture.html`) now shows candidate thumbnails in a left-side **Possible thumbnails** panel beside Product details (single selected thumbnail; manual image URL add remains there; per-thumbnail Remove buttons removed as only one image is kept). The bottom Gallery images section was removed; the capture UI saves only the chosen thumbnail image plus selected documents/folder. Database max-three capacity and legacy data remain untouched for compatibility.
+- Dashboard product overview now displays the saved Blob-backed thumbnail image in a right-side column beside the overview details (not as a large top image); the separate Gallery tab (and its primary/remove controls) was removed. Product cards/table thumbnails remain.
 - Tags UI was removed at the project owner's request: product-detail Tags section, dashboard Tag filter, and card tag chips are gone; underlying database stores/legacy records remain for compatibility/archive work.
 
 ## 2026-12-21 - single-item popup thumbnail chooser and folders

@@ -451,6 +451,11 @@ async function main() {
           const img = document.querySelector('.detail-overview-image');
           return Boolean(img && img.complete && img.naturalWidth > 0);
         })(),
+        thumbOnRight: (() => {
+          const main = document.querySelector('.detail-overview-main')?.getBoundingClientRect();
+          const thumb = document.querySelector('.detail-overview-thumb')?.getBoundingClientRect();
+          return Boolean(main && thumb && thumb.left >= main.right - 2 && thumb.width <= 220);
+        })(),
         hasTagsSection: Boolean(document.querySelector('.detail-tags')),
         hasTagFilter: Array.from(document.querySelectorAll('.library__control span')).some((el) => el.textContent.trim() === 'Tag'),
       })`,
@@ -1103,7 +1108,9 @@ async function main() {
         results.detailInitial.tabs.some((tab) => tab.startsWith('Documents')) &&
         results.detailInitial.tabs.some((tab) => tab.startsWith('Linked')),
       overviewThumbnail:
-        results.detailInitial.overviewThumb && !results.detailInitial.hasTagsSection,
+        results.detailInitial.overviewThumb &&
+        results.detailInitial.thumbOnRight &&
+        !results.detailInitial.hasTagsSection,
       tagsRemoved:
         !results.detailInitial.hasTagFilter && results.tagsRemoved === true,
       documents:

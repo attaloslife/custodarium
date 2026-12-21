@@ -487,6 +487,7 @@ async function main() {
         currency: document.querySelector('input[placeholder="EUR"]')?.value,
         thumbChoices: document.querySelectorAll('.capture__thumb-choice').length,
         selectedThumbnails: document.querySelectorAll('.capture__thumb-choice.is-selected').length,
+        thumbRemoveButtons: document.querySelectorAll('.capture__thumb-panel .capture__link-button').length,
         hasGallerySection: Boolean(document.querySelector('section[aria-labelledby="images-heading"]')),
         documents: document.querySelectorAll('section[aria-labelledby="documents-heading"] .capture__media-item').length,
         variationValues: Array.from(document.querySelectorAll('input[placeholder="Selected value"]')).map((el) => el.value),
@@ -584,6 +585,7 @@ async function main() {
       advancedThumbnailLayout:
         results.captureInitial.thumbChoices === 3 &&
         results.captureInitial.selectedThumbnails === 1 &&
+        results.captureInitial.thumbRemoveButtons === 0 &&
         !results.captureInitial.hasGallerySection &&
         results.advancedThumbSelection.selectedCount === 1 &&
         results.advancedThumbSelection.selectedIndex === 2 &&
