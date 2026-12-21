@@ -22,7 +22,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **101 tests passed** (11 files)
+- `npm test` — **102 tests passed** (11 files)
   - `tests/dashboard.test.ts`: collection routing, counts, search across tags/notes/specs, multi-token search, filters, sorting, folder tree depths/orphans, virtual window bounds.
   - `tests/notes-sanitize.test.ts`: formatting preservation, XSS/script/event/iframe/media stripping, unknown-tag unwrapping, link protocol allowlist, plain-text conversion.
   - `tests/media-storage.test.ts`: thumbnail dimensions/failure handling, byte formatting, storage warning/critical/unknown thresholds and backup reminder.

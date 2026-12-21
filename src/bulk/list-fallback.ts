@@ -76,10 +76,41 @@ export function mergeListMetadataIntoExtracted(
   candidate: ExtractedCandidate,
   item: Pick<
     BulkImportItem,
-    'title' | 'priceText' | 'imageUrl' | 'selectedImageUrl'
+    | 'title'
+    | 'priceText'
+    | 'imageUrl'
+    | 'selectedImageUrl'
+    | 'ratingValue'
+    | 'ratingScale'
+    | 'ratingCount'
   >,
 ): ExtractedCandidate {
   let next = candidate;
+  const listRatingValue =
+    item.ratingValue && /^\d+(?:\.\d+)?$/.test(item.ratingValue) ? item.ratingValue : '';
+  const listRatingScale =
+    item.ratingScale && /^\d+(?:\.\d+)?$/.test(item.ratingScale) ? item.ratingScale : '';
+  const listRatingCount =
+    item.ratingCount && /^\d+$/.test(item.ratingCount) ? item.ratingCount : '';
+  if (
+    listRatingValue &&
+    listRatingScale &&
+    (!next.ratingValue || !next.ratingScale)
+  ) {
+    next = {
+      ...next,
+      ratingValue: listRatingValue,
+      ratingScale: listRatingScale,
+      sources: { ...next.sources, ratingValue: 'list-page' },
+    };
+  }
+  if (listRatingCount && !next.ratingCount) {
+    next = {
+      ...next,
+      ratingCount: listRatingCount,
+      sources: { ...next.sources, ratingCount: 'list-page' },
+    };
+  }
   const parsedPrice = parseListPriceText(item.priceText);
   if (
     parsedPrice.amount &&
@@ -128,6 +159,9 @@ export function buildListMetadataCandidate(
     | 'priceText'
     | 'imageUrl'
     | 'selectedImageUrl'
+    | 'ratingValue'
+    | 'ratingScale'
+    | 'ratingCount'
   >,
 ): ExtractedCandidate | null {
   const url = (item.url ?? '').trim();
@@ -180,6 +214,18 @@ export function buildListMetadataCandidate(
     ];
   }
   candidate.sources = { name: 'list-page' };
+  const ratingValue = item.ratingValue && /^\d+(?:\.\d+)?$/.test(item.ratingValue) ? item.ratingValue : '';
+  const ratingScale = item.ratingScale && /^\d+(?:\.\d+)?$/.test(item.ratingScale) ? item.ratingScale : '';
+  if (ratingValue && ratingScale && Number(ratingValue) > 0 && Number(ratingValue) <= Number(ratingScale)) {
+    candidate.ratingValue = ratingValue;
+    candidate.ratingScale = ratingScale;
+    candidate.sources.ratingValue = 'list-page';
+  }
+  const ratingCount = item.ratingCount && /^\d+$/.test(item.ratingCount) ? item.ratingCount : '';
+  if (ratingCount) {
+    candidate.ratingCount = ratingCount;
+    candidate.sources.ratingCount = 'list-page';
+  }
   if (price.amount && price.currency) candidate.sources.priceAmount = 'list-page';
   if (candidate.images.length > 0) candidate.sources.images = 'list-page';
   return candidate;

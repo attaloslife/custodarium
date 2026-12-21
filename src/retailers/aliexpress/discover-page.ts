@@ -319,6 +319,58 @@ export function discoverAliExpressListInPage(
     return '';
   };
 
+  const ratingForContainer = (
+    container: Element,
+  ): { ratingValue: string; ratingScale: string; ratingCount?: string } | null => {
+    const candidates = [
+      ...Array.from(
+        container.querySelectorAll(
+          '[aria-label*="star" i], [aria-label*="rating" i], [title*="out of" i], [data-rating], [class*="rating" i], [class*="star" i]',
+        ),
+      ).slice(0, 12),
+      container,
+    ];
+    for (const element of candidates) {
+      const text = clean(
+        [
+          element.getAttribute('aria-label'),
+          element.getAttribute('title'),
+          element.getAttribute('data-rating'),
+          element.textContent,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        240,
+      );
+      if (!text) continue;
+      let match = text.match(
+        /(\d+(?:[.,]\d+)?)\s*(?:\/\s*(\d+(?:[.,]\d+)?)|out of\s*(\d+(?:[.,]\d+)?))/i,
+      );
+      let value = match?.[1]?.replace(',', '.') ?? '';
+      let scale = (match?.[2] ?? match?.[3] ?? '').replace(',', '.');
+      if (!value || !scale) {
+        match = text.match(/(\d+(?:[.,]\d+)?)\s*stars?/i);
+        if (match?.[1]) {
+          value = match[1].replace(',', '.');
+          scale = '5';
+        }
+      }
+      if (!value || !scale || Number(value) <= 0 || Number(value) > Number(scale)) continue;
+      const containerText = clean(container.textContent, 800);
+      const countMatch =
+        containerText.match(
+          /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorumlar?|avis|valoraciones|recensioni)/i,
+        ) || containerText.match(/\(([\d.,]+)\)/);
+      const ratingCount = countMatch?.[1]?.replace(/[^\d]/g, '').slice(0, 18) ?? '';
+      return {
+        ratingValue: value.slice(0, 40),
+        ratingScale: scale.slice(0, 40),
+        ...(ratingCount ? { ratingCount } : {}),
+      };
+    }
+    return null;
+  };
+
   const addItem = (
     container: Element,
     link: Element | null,
@@ -334,6 +386,7 @@ export function discoverAliExpressListInPage(
     if (!url) return;
     const imageUrl = imageForContainer(container);
     const priceText = priceForContainer(container);
+    const rating = ratingForContainer(container);
     seen.add(key);
     result.items.push({
       retailer: 'aliexpress',
@@ -342,6 +395,7 @@ export function discoverAliExpressListInPage(
       url,
       ...(imageUrl ? { imageUrl } : {}),
       ...(priceText ? { priceText } : {}),
+      ...(rating ?? {}),
       listType,
       position: result.items.length,
     });

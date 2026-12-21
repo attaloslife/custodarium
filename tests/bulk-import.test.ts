@@ -700,6 +700,10 @@ describe('bulk import runner', () => {
       selectedImageUrl: chosen,
       priceText: '€19,99',
       imageUrl: 'https://cdn.example.test/img/original.jpg',
+      ratingValue: '4.8',
+      ratingScale: '5',
+      ratingCount: '123',
+      listType: 'wishlist',
     });
     const created = await createImportJob(
       db,
@@ -722,6 +726,9 @@ describe('bulk import runner', () => {
         ...candidateForItem(entry),
         priceAmount: '',
         priceCurrency: '',
+        ratingValue: '',
+        ratingScale: '',
+        ratingCount: '',
       }),
       saveItem: async (candidate, entry, folder, primary) => {
         savedCalls.push({ candidate, primaryImageUrl: primary });
@@ -734,6 +741,9 @@ describe('bulk import runner', () => {
     expect(savedCalls[0]?.primaryImageUrl).toBe(chosen);
     expect(savedCalls[0]?.candidate.priceAmount).toBe('19.99');
     expect(savedCalls[0]?.candidate.priceCurrency).toBe('EUR');
+    expect(savedCalls[0]?.candidate.ratingValue).toBe('4.8');
+    expect(savedCalls[0]?.candidate.ratingScale).toBe('5');
+    expect(savedCalls[0]?.candidate.ratingCount).toBe('123');
     expect(savedCalls[0]?.candidate.images[0]?.url).toBe(chosen);
     expect(
       savedCalls[0]?.candidate.images.filter((image) => image.url === chosen),

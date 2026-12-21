@@ -674,40 +674,112 @@ export function extractAliExpressProduct(
     }
   }
 
-  if (!finalResult.ratingValue) {
+  if (!finalResult.ratingValue || !finalResult.ratingCount) {
+    const parseRatingContext = (
+      text: string,
+    ): { value: string; scale: string } | null => {
+      let match = text.match(
+        /(\d+(?:[.,]\d+)?)\s*(?:\/\s*(\d+(?:[.,]\d+)?)|out of\s*(\d+(?:[.,]\d+)?))/i,
+      );
+      if (match) {
+        const value = match[1]?.replace(',', '.') ?? '';
+        const scale = (match[2] ?? match[3] ?? '').replace(',', '.');
+        if (value && scale && Number(value) > 0 && Number(value) <= Number(scale)) {
+          return { value, scale };
+        }
+      }
+      match = text.match(/(\d+(?:[.,]\d+)?)\s*stars?/i);
+      if (match?.[1]) {
+        const value = match[1].replace(',', '.');
+        if (Number(value) > 0 && Number(value) <= 5) return { value, scale: '5' };
+      }
+      match = text.match(/(?:^|\s)([0-5](?:[.,]\d{1,2})?)(?:\s|$)/);
+      if (match?.[1]) {
+        const value = match[1].replace(',', '.');
+        if (Number(value) > 0 && Number(value) <= 5) return { value, scale: '5' };
+      }
+      return null;
+    };
     const ratingSelectors = [
+      'a[class*="reviewer--reviews"]',
+      '[class*="reviewer--"] [class*="rating" i]',
+      '[class*="rating--wrap"]',
+      '[class*="reviewer--"]',
       '[class*="reviewer-summary"] [class*="rating"]',
       '[class*="rating-value"]',
       '[class*="star"] [class*="value"]',
+      '[class*="stars--box--"]',
+      '[data-pl*="review" i]',
       '[data-testid*="rating"]',
     ];
-    for (const selector of ratingSelectors) {
-      if (finalResult.ratingValue) break;
-      for (const element of scopedQuery(selector, 8)) {
-        const text = clean(element.textContent, 200);
-        const match = text.match(/(\d+(?:[.,]\d+)?)\s*(?:\/\s*(\d+(?:[.,]\d+)?)|out of\s*(\d+(?:[.,]\d+)?))/i);
-        if (!match) continue;
-        const value = match[1]?.replace(',', '.') ?? '';
-        const scale = (match[2] ?? match[3] ?? '').replace(',', '.');
-        if (!value || !scale) continue;
-        assignField('ratingValue', value, 'aliexpress', 40);
-        assignField('ratingScale', scale, 'aliexpress', 40);
-        const contextText = clean(
-          (element.closest('[class*="reviewer-summary"], [class*="rating-summary"], [class*="review"]') ?? element)
-            .textContent ?? text,
-          300,
-        );
-        const countMatch =
-          contextText.match(/\(([\d.,]+)\)/) ||
-          contextText.match(/([\d.,]+)\s*(?:ratings?|reviews?)/i);
-        if (countMatch?.[1]) {
-          assignField('ratingCount', normalizeInteger(countMatch[1]), 'aliexpress', 40);
+    if (!finalResult.ratingValue) {
+      outer: for (const selector of ratingSelectors) {
+        for (const element of scopedQuery(selector, 10)) {
+          const attrs = [
+            element.getAttribute('aria-label'),
+            element.getAttribute('title'),
+            element.getAttribute('data-rating'),
+            element.getAttribute('content'),
+          ]
+            .filter(Boolean)
+            .join(' ');
+          const text = clean(attrs || element.textContent, 300);
+          const parsed = parseRatingContext(text);
+          if (!parsed) continue;
+          const className = typeof element.className === 'string' ? element.className : '';
+          const hasExplicitScale = /out of|\/\s*\d|stars?/i.test(text);
+          const isRatingContext = /rating|reviewer|star|review/i.test(className) || /review|rating/i.test(selector);
+          if (!hasExplicitScale && !isRatingContext) continue;
+          finalResult.ratingValue = parsed.value;
+          finalResult.ratingScale = parsed.scale;
+          sources.ratingValue = 'aliexpress';
+          const contextElement =
+            element.closest(
+              '[class*="reviewer--"], [class*="reviewer-summary"], [class*="rating--wrap"], [class*="rating-summary"], [class*="review"]',
+            ) ?? element;
+          const contextText = clean(contextElement.textContent, 500);
+          const countMatch =
+            contextText.match(
+              /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorumlar?|avis|valoraciones|recensioni)/i,
+            ) || contextText.match(/\(([\d.,]+)\)/);
+          if (countMatch?.[1]) {
+            const count = normalizeInteger(countMatch[1]);
+            if (count) {
+              finalResult.ratingCount = count;
+              sources.ratingCount = 'aliexpress';
+            }
+          }
+          break outer;
         }
-        break;
+      }
+    }
+    if (!finalResult.ratingCount) {
+      for (const selector of [
+        'a[class*="reviewer--reviews"]',
+        '[class*="reviewer--reviews"]',
+        '[class*="reviewer--"]',
+        '[class*="rating--wrap"]',
+        '[data-pl*="review"]',
+      ]) {
+        let found = false;
+        for (const element of scopedQuery(selector, 8)) {
+          const text = clean(element.textContent, 400);
+          const countMatch =
+            text.match(
+              /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorumlar?|avis|valoraciones|recensioni)/i,
+            ) || text.match(/\(([\d.,]+)\)/);
+          if (!countMatch?.[1]) continue;
+          const count = normalizeInteger(countMatch[1]);
+          if (!count) continue;
+          finalResult.ratingCount = count;
+          sources.ratingCount = 'aliexpress';
+          found = true;
+          break;
+        }
+        if (found) break;
       }
     }
   }
-
   if (!finalResult.availability) {
     for (const selector of [
       '[class*="stock"]',
@@ -886,7 +958,7 @@ export function extractAliExpressProduct(
       const text = script.textContent ?? '';
       if (!text || text.length > 512000) continue;
       if (
-        !/productId|productInfo|runParams|INITIAL_STATE|NEXT_DATA|salePrice|formattedPrice|imagePathList|storeName|subject/i.test(
+        !/productId|productInfo|runParams|INITIAL_STATE|NEXT_DATA|salePrice|formatedPrice|formattedPrice|feedbackRating|averageStar|imagePathList|storeName|subject/i.test(
           text,
         )
       ) {
@@ -921,7 +993,7 @@ export function extractAliExpressProduct(
       };
 
       const scriptTitle = firstScriptString([
-        /"(?:productTitle|displayTitle|subject)"\s*:\s*"((?:[^"\\]|\\.){5,600})"/,
+        /(?:^|[,{\s])["']?(?:productTitle|displayTitle|subject)["']?\s*:\s*"((?:[^"\\]|\\.){5,600})"/,
         /"title"\s*:\s*"((?:[^"\\]|\\.){5,600})"/,
       ]);
       if (scriptTitle && !/^(aliexpress|online shopping|global online)/i.test(scriptTitle)) {
@@ -929,8 +1001,7 @@ export function extractAliExpressProduct(
       }
 
       const scriptProductId = firstScriptString([
-        /"productId"\s*:\s*"?(\d{5,20})"?/,
-        /"productID"\s*:\s*"?(\d{5,20})"?/,
+        /(?:^|[,{\s])["']?productI[dD]["']?\s*:\s*"?(\d{5,20})"?/,
       ]);
       if (/^\d{5,20}$/.test(scriptProductId)) {
         assignField('retailerProductId', scriptProductId, 'embedded-data', 200);
@@ -940,8 +1011,7 @@ export function extractAliExpressProduct(
         }
       }
       const scriptSkuId = firstScriptString([
-        /"skuId"\s*:\s*"?(\d{5,20})"?/,
-        /"skuIdStr"\s*:\s*"?(\d{5,20})"?/,
+        /(?:^|[,{\s])["']?skuId(?:Str)?["']?\s*:\s*"?(\d{5,20})"?/,
       ]);
       if (/^\d{5,20}$/.test(scriptSkuId)) {
         assignField('retailerVariantId', scriptSkuId, 'embedded-data', 200);
@@ -952,11 +1022,10 @@ export function extractAliExpressProduct(
       }
 
       const scriptPriceRaw = firstScriptString([
-        /"formattedPrice"\s*:\s*"([^"]{1,80})"/,
-        /"priceText"\s*:\s*"([^"]{1,80})"/,
-        /"salePrice"\s*:\s*\{[^{}]{0,300}"formattedPrice"\s*:\s*"([^"]+)"/,
-        /"salePrice"\s*:\s*\{[^{}]{0,300}"(?:amount|value)"\s*:\s*"?([0-9.,]+)"?/,
-        /"(?:tradePrice|minPrice|price)"\s*:\s*\{[^{}]{0,300}"(?:amount|value)"\s*:\s*"?([0-9.,]+)"?/,
+        /(?:^|[,{\s])["']?(?:formatedActivityPrice|formatedPrice|formattedPrice|priceText|salePriceString|promotionPrice)["']?\s*:\s*"([^"]{1,120})"/,
+        /(?:^|[,{\s])["']?salePrice["']?\s*:\s*\{[^{}]{0,300}["']?(?:formattedPrice|formatedPrice|amount|value)["']?\s*:\s*"?([0-9.,$€£¥₺]+)"?/,
+        /(?:^|[,{\s])["']?(?:tradePrice|minPrice|price)["']?\s*:\s*\{[^{}]{0,300}["']?(?:amount|value)["']?\s*:\s*"?([0-9.,]+)"?/,
+        /(?:^|[,{\s])["']?minAmount["']?\s*:\s*\{[^{}]{0,160}["']?value["']?\s*:\s*"?([0-9.,]+)"?/,
       ]);
       if (scriptPriceRaw) {
         const parsed = parsePriceText(scriptPriceRaw);
@@ -964,32 +1033,34 @@ export function extractAliExpressProduct(
         if (parsed.currency) assignField('priceCurrency', parsed.currency, 'embedded-data', 10);
       }
       const scriptCurrency = firstScriptString([
-        /"(?:priceCurrency|currencyCode|currency)"\s*:\s*"([A-Z]{3})"/,
+        /(?:^|[,{\s])["']?(?:priceCurrency|currencyCode|currency)["']?\s*:\s*"([A-Z]{3})"/,
       ]);
       if (/^[A-Z]{3}$/.test(scriptCurrency)) {
         assignField('priceCurrency', scriptCurrency, 'embedded-data', 10);
       }
 
       const scriptSeller = firstScriptString([
-        /"storeName"\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
-        /"sellerName"\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
-        /"storeInfo"\s*:\s*\{[^{}]{0,400}"name"\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
+        /(?:^|[,{\s])["']?(?:storeName|sellerName)["']?\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
+        /(?:^|[,{\s])["']?(?:storeInfo|storeModule)["']?\s*:\s*\{[^{}]{0,500}["']?name["']?\s*:\s*"((?:[^"\\]|\\.){2,200})"/,
       ]);
       if (scriptSeller) assignField('seller', scriptSeller, 'embedded-data', 300);
 
       const scriptRating = firstScriptString([
-        /"averageStar"\s*:\s*"?(\d+(?:\.\d+)?)"?/,
-        /"starRating"\s*:\s*"?(\d+(?:\.\d+)?)"?/,
-        /"ratingValue"\s*:\s*"?(\d+(?:\.\d+)?)"?/,
+        /(?:^|[,{\s])["']?feedbackRating["']?\s*:\s*\{[^{}]{0,500}["']?(?:averageStar|evarageStar|rating)["']?\s*:\s*["']?(\d+(?:[.,]\d+)?)["']?/i,
+        /(?:^|[,{\s])["']?PC_RATING["']?\s*:\s*\{[^{}]{0,400}["']?rating["']?\s*:\s*["']?(\d+(?:[.,]\d+)?)["']?/i,
+        /(?:^|[,{\s])["']?(?:averageStar|evarageStar|starRating|ratingValue)["']?\s*:\s*["']?(\d+(?:[.,]\d+)?)["']?/i,
       ]);
-      if (scriptRating && /^\d+(?:\.\d+)?$/.test(scriptRating)) {
-        assignField('ratingValue', scriptRating, 'embedded-data', 40);
+      const normalizedScriptRating = scriptRating.replace(',', '.');
+      if (
+        /^\d+(?:\.\d+)?$/.test(normalizedScriptRating) &&
+        Number(normalizedScriptRating) > 0 &&
+        Number(normalizedScriptRating) <= 5
+      ) {
+        assignField('ratingValue', normalizedScriptRating, 'embedded-data', 40);
         assignField('ratingScale', '5', 'embedded-data', 40);
       }
       const scriptRatingCount = firstScriptString([
-        /"totalValidNum"\s*:\s*"?(\d{1,9})"?/,
-        /"ratingCount"\s*:\s*"?(\d{1,9})"?/,
-        /"reviewCount"\s*:\s*"?(\d{1,9})"?/,
+        /(?:^|[,{\s])["']?(?:totalValidNum|totalStartCount|ratingCount|reviewCount|totalReviews)["']?\s*:\s*"?(\d{1,9})"?/i,
       ]);
       if (scriptRatingCount) {
         const normalizedCount = normalizeInteger(scriptRatingCount);
@@ -999,7 +1070,7 @@ export function extractAliExpressProduct(
       if (finalResult.images.length < MAX_IMAGES) {
         let scriptImagesFound = 0;
         const listMatch = combined.match(
-          /"(?:imagePathList|imageList|images)"\s*:\s*\[([^\]]{1,12000})\]/i,
+          /(?:^|[,{\s])["']?(?:imagePathList|imageList|images)["']?\s*:\s*\[([^\]]{1,12000})\]/i,
         );
         if (listMatch?.[1]) {
           const quotedUrls =

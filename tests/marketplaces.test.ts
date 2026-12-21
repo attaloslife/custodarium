@@ -321,6 +321,42 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
       'https://www.aliexpress.com/item/1005008000000001.html?skuId=777000111222',
     );
   });
+
+  it('extracts review DOM ratings and runParams-style price/rating metadata', () => {
+    const domResult = withPage(
+      `<!doctype html><html><body><main>
+        <h1 data-pl="product-title">DOM Rated Drill</h1>
+        <div class="reviewer--wrap">
+          <div class="rating--wrap" aria-label="4.8 out of 5 stars">4.8</div>
+          <a class="reviewer--reviews" href="#">1,234 Reviews</a>
+        </div>
+      </main></body></html>`,
+      'https://www.aliexpress.com/item/1005009000000002.html',
+      () => extractAliExpressProduct(),
+    );
+    expect(domResult.name).toBe('DOM Rated Drill');
+    expect(domResult.ratingValue).toBe('4.8');
+    expect(domResult.ratingScale).toBe('5');
+    expect(domResult.ratingCount).toBe('1234');
+
+    const runResult = withPage(
+      `<!doctype html><html><head><title>AliExpress</title>
+        <script>window.runParams = { data: { titleModule: { subject: "RunParams Drill", feedbackRating: { averageStar: "4.6", totalValidNum: 321 } }, priceModule: { formatedActivityPrice: "US $18.50" }, currencyModule: { currencyCode: "USD" }, storeModule: { storeName: "RunParams Store" }, imageModule: { imagePathList: ["https://ae-pic-a1.aliexpress-media.com/kf/Srp.jpg"] } } };</script>
+      </head><body></body></html>`,
+      'https://www.aliexpress.com/item/1005009000000001.html',
+      () => extractAliExpressProduct(),
+    );
+    expect(runResult.name).toBe('RunParams Drill');
+    expect(runResult.priceAmount).toBe('18.50');
+    expect(runResult.priceCurrency).toBe('USD');
+    expect(runResult.seller).toBe('RunParams Store');
+    expect(runResult.ratingValue).toBe('4.6');
+    expect(runResult.ratingScale).toBe('5');
+    expect(runResult.ratingCount).toBe('321');
+    expect(runResult.images.map((image) => image.url)).toEqual([
+      'https://ae-pic-a1.aliexpress-media.com/kf/Srp.jpg',
+    ]);
+  });
 });
 
 describe('eBay product extraction (synthetic fixture)', () => {
@@ -521,6 +557,8 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
             </div>
             <div class="productCardV2--productCardSide--3yHvO9M">
               <span class="title--sideTitleText--2R6yObH">New Wishlist Card Drill</span>
+              <span class="rating--wrap">4.4 out of 5 stars</span>
+              <span class="reviewer--reviews">88 reviews</span>
               <div class="price--price--1bDoAeQ"><span class="es--wrap"><span>€</span><span>1</span><span>4</span><span>,</span><span>7</span><span>7</span></span></div>
             </div>
             <div class="productCardV2--bottom--2AMDIDT">
@@ -558,6 +596,9 @@ describe('AliExpress and eBay list discovery (synthetic fixtures)', () => {
       priceText: '€14,77',
       imageUrl: 'https://ae-pic-a1.aliexpress-media.com/kf/Snewcard.jpg',
       url: 'https://www.aliexpress.com/item/1005007864841421.html',
+      ratingValue: '4.4',
+      ratingScale: '5',
+      ratingCount: '88',
     });
 
     const embedded = withPage(

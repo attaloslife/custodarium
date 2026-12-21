@@ -16,6 +16,9 @@ export interface BulkImportItem {
   priceText?: string;
   imageUrl?: string;
   selectedImageUrl?: string;
+  ratingValue?: string;
+  ratingScale?: string;
+  ratingCount?: string;
   listType?: string;
   status: BulkImportItemStatus;
   attempts: number;
@@ -79,6 +82,18 @@ export function parseJobQueue(job: ImportJobRecord): BulkImportItem[] {
         /^https?:\/\//i.test(record.selectedImageUrl) &&
         !/^https?:\/\/[^/]*@/i.test(record.selectedImageUrl)
           ? record.selectedImageUrl.slice(0, 2048)
+          : undefined,
+      ratingValue:
+        typeof record.ratingValue === 'string' && /^\d+(?:\.\d+)?$/.test(record.ratingValue)
+          ? record.ratingValue.slice(0, 40)
+          : undefined,
+      ratingScale:
+        typeof record.ratingScale === 'string' && /^\d+(?:\.\d+)?$/.test(record.ratingScale)
+          ? record.ratingScale.slice(0, 40)
+          : undefined,
+      ratingCount:
+        typeof record.ratingCount === 'string' && /^\d+$/.test(record.ratingCount)
+          ? record.ratingCount.slice(0, 40)
           : undefined,
       listType:
         typeof record.listType === 'string' ? record.listType.slice(0, 80) : undefined,

@@ -45,6 +45,20 @@ export function sanitizeBulkItems(value: unknown): BulkImportItem[] {
       priceText: cleanString(record.priceText, 120) || undefined,
       imageUrl: sanitizeUrl(record.imageUrl) || undefined,
       selectedImageUrl: sanitizeUrl(record.selectedImageUrl) || undefined,
+      ratingValue:
+        cleanString(record.ratingValue, 40) &&
+        /^\d+(?:\.\d+)?$/.test(cleanString(record.ratingValue, 40))
+          ? cleanString(record.ratingValue, 40)
+          : undefined,
+      ratingScale:
+        cleanString(record.ratingScale, 40) &&
+        /^\d+(?:\.\d+)?$/.test(cleanString(record.ratingScale, 40))
+          ? cleanString(record.ratingScale, 40)
+          : undefined,
+      ratingCount:
+        cleanString(record.ratingCount, 40) && /^\d+$/.test(cleanString(record.ratingCount, 40))
+          ? cleanString(record.ratingCount, 40)
+          : undefined,
       listType: cleanString(record.listType, 80) || undefined,
       status:
         status === 'pending' ||
@@ -141,6 +155,9 @@ export function discoveryToHandoff(
       url: item.url,
       priceText: item.priceText,
       imageUrl: item.imageUrl,
+      ratingValue: item.ratingValue,
+      ratingScale: item.ratingScale,
+      ratingCount: item.ratingCount,
       listType: item.listType,
       status: 'pending',
       attempts: 0,

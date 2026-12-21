@@ -33,6 +33,9 @@ export interface RetailerDiscoveredItem {
   url: string;
   imageUrl?: string;
   priceText?: string;
+  ratingValue?: string;
+  ratingScale?: string;
+  ratingCount?: string;
   listType: RetailerListType;
   position: number;
 }

@@ -176,6 +176,17 @@ export function App() {
   const [selectedThumbnailUrls, setSelectedThumbnailUrls] = useState<Map<string, string>>(
     new Map(),
   );
+  const [previewMeta, setPreviewMeta] = useState<
+    Map<
+      string,
+      {
+        priceText?: string;
+        ratingValue?: string;
+        ratingScale?: string;
+        ratingCount?: string;
+      }
+    >
+  >(new Map());
   const [aliExpressAccess, setAliExpressAccess] = useState(false);
   const [aliExpressAccessBusy, setAliExpressAccessBusy] = useState(false);
   const [thumbnailReloadToken, setThumbnailReloadToken] = useState(0);
@@ -331,6 +342,37 @@ export function App() {
           const productImages = candidate.images
             .map((image) => image.url)
             .filter((url) => /^https?:\/\//i.test(url));
+          const metaUpdates: {
+            priceText?: string;
+            ratingValue?: string;
+            ratingScale?: string;
+            ratingCount?: string;
+          } = {};
+          if (
+            !item.priceText &&
+            candidate.priceAmount &&
+            candidate.priceCurrency
+          ) {
+            metaUpdates.priceText = `${candidate.priceAmount} ${candidate.priceCurrency}`;
+          }
+          if (
+            !item.ratingValue &&
+            candidate.ratingValue &&
+            candidate.ratingScale
+          ) {
+            metaUpdates.ratingValue = candidate.ratingValue;
+            metaUpdates.ratingScale = candidate.ratingScale;
+            if (candidate.ratingCount) metaUpdates.ratingCount = candidate.ratingCount;
+          } else if (!item.ratingCount && candidate.ratingCount) {
+            metaUpdates.ratingCount = candidate.ratingCount;
+          }
+          if (Object.keys(metaUpdates).length > 0) {
+            setPreviewMeta((previous) => {
+              const next = new Map(previous);
+              next.set(item.id, { ...previous.get(item.id), ...metaUpdates });
+              return next;
+            });
+          }
           if (productImages.length === 0) continue;
           setThumbnailOptions((previous) => {
             const existing =
@@ -372,6 +414,16 @@ export function App() {
     const fromState = thumbnailOptions.get(item.id);
     if (fromState && fromState.length > 0) return fromState;
     return item.imageUrl && /^https?:\/\//i.test(item.imageUrl) ? [item.imageUrl] : [];
+  }
+
+  function effectiveItemMeta(item: BulkImportItem) {
+    const extra = previewMeta.get(item.id);
+    return {
+      priceText: item.priceText || extra?.priceText || '',
+      ratingValue: item.ratingValue || extra?.ratingValue || '',
+      ratingScale: item.ratingScale || extra?.ratingScale || '',
+      ratingCount: item.ratingCount || extra?.ratingCount || '',
+    };
   }
 
   function currentThumbnailFor(item: BulkImportItem): string {
@@ -540,7 +592,19 @@ export function App() {
       }
       const itemsWithThumbnails = selectedItems.map((item) => {
         const chosen = currentThumbnailFor(item);
-        return chosen ? { ...item, selectedImageUrl: chosen } : { ...item };
+        const meta = effectiveItemMeta(item);
+        return {
+          ...item,
+          ...(meta.priceText && !item.priceText ? { priceText: meta.priceText } : {}),
+          ...(meta.ratingValue
+            ? {
+                ratingValue: meta.ratingValue,
+                ratingScale: meta.ratingScale || item.ratingScale,
+                ...(meta.ratingCount ? { ratingCount: meta.ratingCount } : {}),
+              }
+            : {}),
+          ...(chosen ? { selectedImageUrl: chosen } : {}),
+        };
       });
       const db = database ?? (await getDatabase());
       const created = await createImportJob(
@@ -686,6 +750,7 @@ export function App() {
     thumbnailRequestsRef.current = new Set();
     setThumbnailOptions(new Map());
     setSelectedThumbnailUrls(new Map());
+    setPreviewMeta(new Map());
     await refreshJobs();
   }
 
@@ -700,6 +765,7 @@ export function App() {
     const currentThumbnail = currentThumbnailFor(item);
     const hasMultipleThumbnails = choices.length > 1;
     const choiceIndex = Math.max(0, choices.indexOf(currentThumbnail));
+    const itemMeta = effectiveItemMeta(item);
     return (
       <li
         class={`import__item ${duplicateName ? 'import__item--duplicate' : ''}`}
@@ -747,9 +813,14 @@ export function App() {
           <label class="import__item-body" for={`import-item-${item.id}`}>
             <span class="import__item-title">{item.title}</span>
             <span class="muted import__item-url">
-              {item.priceText ? `${item.priceText} - ` : ''}
+              {itemMeta.priceText ? `${itemMeta.priceText} - ` : ''}
               {item.retailer}
               {item.retailerProductId ? ` - ${item.retailerProductId}` : ''}
+              {itemMeta.ratingValue && itemMeta.ratingScale
+                ? ` - ${itemMeta.ratingValue}/${itemMeta.ratingScale}${
+                    itemMeta.ratingCount ? ` (${itemMeta.ratingCount})` : ''
+                  }`
+                : ''}
               {!showCartSections && item.listType === 'saved-for-later' ? ' - Saved for Later' : ''}
             </span>
             {duplicateName ? (
