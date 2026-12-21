@@ -23,6 +23,10 @@ import {
   mergeBulkItems,
   removeImportHandoff,
 } from '../../bulk/handoff';
+import {
+  fetchAliExpressRatingFromSearch,
+  type AliExpressSearchRating,
+} from '../../bulk/aliexpress-rating';
 import { discoverListFromUrl } from '../../bulk/discover';
 import { findListItemDuplicate } from '../../bulk/duplicates';
 import { enrichProductFromUrl } from '../../bulk/enrich';
@@ -193,6 +197,23 @@ export function App() {
   const runnerRef = useRef<BulkImportRunner | null>(null);
   const knownItemIdsRef = useRef<Set<string>>(new Set());
   const thumbnailRequestsRef = useRef<Set<string>>(new Set());
+  const thumbnailOptionsRef = useRef<Map<string, string[]>>(new Map());
+  const selectedThumbnailUrlsRef = useRef<Map<string, string>>(new Map());
+  const previewMetaRef = useRef<
+    Map<
+      string,
+      {
+        priceText?: string;
+        ratingValue?: string;
+        ratingScale?: string;
+        ratingCount?: string;
+      }
+    >
+  >(new Map());
+  const aliExpressRatingCacheRef = useRef<Map<string, AliExpressSearchRating | null>>(
+    new Map(),
+  );
+  const prefetchPromiseRef = useRef<Promise<void>>(Promise.resolve());
 
   const isAliExpressSource = useMemo(() => {
     if (!sourceUrl) return false;
@@ -231,6 +252,7 @@ export function App() {
         return;
       }
       thumbnailRequestsRef.current = new Set();
+      aliExpressRatingCacheRef.current = new Map();
       setThumbnailReloadToken((value) => value + 1);
       setNotice('AliExpress access granted. Loading product thumbnails and full details.');
     } catch (accessError) {
@@ -366,17 +388,44 @@ export function App() {
           } else if (!item.ratingCount && candidate.ratingCount) {
             metaUpdates.ratingCount = candidate.ratingCount;
           }
-          if (Object.keys(metaUpdates).length > 0) {
-            setPreviewMeta((previous) => {
-              const next = new Map(previous);
-              next.set(item.id, { ...previous.get(item.id), ...metaUpdates });
-              return next;
-            });
+          if (
+            isAliExpressSource &&
+            !item.ratingValue &&
+            !metaUpdates.ratingValue &&
+            item.retailerProductId
+          ) {
+            let rating = aliExpressRatingCacheRef.current.get(item.retailerProductId);
+            if (rating === undefined) {
+              try {
+                rating = await fetchAliExpressRatingFromSearch(
+                  item.retailerProductId,
+                  item.title,
+                );
+              } catch {
+                rating = null;
+              }
+              if (!cancelled) {
+                aliExpressRatingCacheRef.current.set(item.retailerProductId, rating);
+              }
+            }
+            if (rating) {
+              metaUpdates.ratingValue = rating.ratingValue;
+              metaUpdates.ratingScale = rating.ratingScale;
+              if (rating.ratingCount) metaUpdates.ratingCount = rating.ratingCount;
+            }
           }
-          if (productImages.length === 0) continue;
-          setThumbnailOptions((previous) => {
+          if (Object.keys(metaUpdates).length > 0) {
+            const nextPreviewMeta = new Map(previewMetaRef.current);
+            nextPreviewMeta.set(item.id, {
+              ...previewMetaRef.current.get(item.id),
+              ...metaUpdates,
+            });
+            previewMetaRef.current = nextPreviewMeta;
+            setPreviewMeta(nextPreviewMeta);
+          }
+          if (productImages.length > 0) {
             const existing =
-              previous.get(item.id) ??
+              thumbnailOptionsRef.current.get(item.id) ??
               (item.imageUrl && /^https?:\/\//i.test(item.imageUrl)
                 ? [item.imageUrl]
                 : []);
@@ -387,18 +436,22 @@ export function App() {
                 ),
               ),
             ];
-            if (merged.length === existing.length) return previous;
-            const next = new Map(previous);
-            next.set(item.id, merged);
-            return next;
-          });
+            if (merged.length !== existing.length) {
+              const nextOptions = new Map(thumbnailOptionsRef.current);
+              nextOptions.set(item.id, merged);
+              thumbnailOptionsRef.current = nextOptions;
+              setThumbnailOptions(nextOptions);
+            }
+          }
+          if (cancelled) return;
         } catch {
           // Keep the list-card thumbnail if the product page cannot be fetched.
         }
       }
     };
     const workerCount = Math.min(3, pending.length);
-    for (let index = 0; index < workerCount; index += 1) void worker();
+    const workers = Array.from({ length: workerCount }, () => worker());
+    prefetchPromiseRef.current = Promise.allSettled(workers).then(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -441,11 +494,10 @@ export function App() {
     const currentIndex = Math.max(0, choices.indexOf(current));
     const next = choices[(currentIndex + direction + choices.length) % choices.length];
     if (!next) return;
-    setSelectedThumbnailUrls((previous) => {
-      const updated = new Map(previous);
-      updated.set(item.id, next);
-      return updated;
-    });
+    const updated = new Map(selectedThumbnailUrlsRef.current);
+    updated.set(item.id, next);
+    selectedThumbnailUrlsRef.current = updated;
+    setSelectedThumbnailUrls(updated);
   }
 
   function toggleSelection(id: string): void {
@@ -580,6 +632,7 @@ export function App() {
     setNotice('');
     setBusy(true);
     try {
+      await prefetchPromiseRef.current.catch(() => undefined);
       if (sourceTabId === null) {
         const urls = selectedItems.map((item) => item.url);
         const permissionPromise = requestMediaPermissions(urls);
@@ -590,20 +643,35 @@ export function App() {
           );
         }
       }
+      const latestOptions = thumbnailOptionsRef.current;
+      const latestSelected = selectedThumbnailUrlsRef.current;
+      const latestMeta = previewMetaRef.current;
       const itemsWithThumbnails = selectedItems.map((item) => {
-        const chosen = currentThumbnailFor(item);
-        const meta = effectiveItemMeta(item);
+        const choices =
+          latestOptions.get(item.id) ??
+          (item.imageUrl && /^https?:\/\//i.test(item.imageUrl) ? [item.imageUrl] : []);
+        const selected = latestSelected.get(item.id);
+        const chosen = selected && choices.includes(selected) ? selected : choices[0];
+        const extra = latestMeta.get(item.id);
+        const mergedMeta = {
+          priceText: item.priceText || extra?.priceText || '',
+          ratingValue: item.ratingValue || extra?.ratingValue || '',
+          ratingScale: item.ratingScale || extra?.ratingScale || '',
+          ratingCount: item.ratingCount || extra?.ratingCount || '',
+        };
         return {
           ...item,
-          ...(meta.priceText && !item.priceText ? { priceText: meta.priceText } : {}),
-          ...(meta.ratingValue
+          ...(chosen ? { selectedImageUrl: chosen } : {}),
+          ...(mergedMeta.priceText && !item.priceText
+            ? { priceText: mergedMeta.priceText }
+            : {}),
+          ...(mergedMeta.ratingValue && !item.ratingValue
             ? {
-                ratingValue: meta.ratingValue,
-                ratingScale: meta.ratingScale || item.ratingScale,
-                ...(meta.ratingCount ? { ratingCount: meta.ratingCount } : {}),
+                ratingValue: mergedMeta.ratingValue,
+                ratingScale: mergedMeta.ratingScale,
+                ...(mergedMeta.ratingCount ? { ratingCount: mergedMeta.ratingCount } : {}),
               }
             : {}),
-          ...(chosen ? { selectedImageUrl: chosen } : {}),
         };
       });
       const db = database ?? (await getDatabase());
@@ -748,6 +816,11 @@ export function App() {
     setNotice('');
     knownItemIdsRef.current = new Set();
     thumbnailRequestsRef.current = new Set();
+    thumbnailOptionsRef.current = new Map();
+    selectedThumbnailUrlsRef.current = new Map();
+    previewMetaRef.current = new Map();
+    aliExpressRatingCacheRef.current = new Map();
+    prefetchPromiseRef.current = Promise.resolve();
     setThumbnailOptions(new Map());
     setSelectedThumbnailUrls(new Map());
     setPreviewMeta(new Map());

@@ -359,7 +359,7 @@ export function discoverAliExpressListInPage(
       const containerText = clean(container.textContent, 800);
       const countMatch =
         containerText.match(
-          /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorumlar?|avis|valoraciones|recensioni)/i,
+          /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorum(?:lar)?|de[gğ]erlendirme\w*|avis|valoraciones|recensioni)/i,
         ) || containerText.match(/\(([\d.,]+)\)/);
       const ratingCount = countMatch?.[1]?.replace(/[^\d]/g, '').slice(0, 18) ?? '';
       return {

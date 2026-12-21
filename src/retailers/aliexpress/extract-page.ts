@@ -701,8 +701,9 @@ export function extractAliExpressProduct(
       return null;
     };
     const ratingSelectors = [
-      'a[class*="reviewer--reviews"]',
       '[class*="reviewer--"] [class*="rating" i]',
+      'a[class*="reviewer--rating"]',
+      '[class*="reviewer--reviews"]',
       '[class*="rating--wrap"]',
       '[class*="reviewer--"]',
       '[class*="reviewer-summary"] [class*="rating"]',
@@ -740,7 +741,7 @@ export function extractAliExpressProduct(
           const contextText = clean(contextElement.textContent, 500);
           const countMatch =
             contextText.match(
-              /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorumlar?|avis|valoraciones|recensioni)/i,
+              /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorum(?:lar)?|de[gğ]erlendirme\w*|avis|valoraciones|recensioni)/i,
             ) || contextText.match(/\(([\d.,]+)\)/);
           if (countMatch?.[1]) {
             const count = normalizeInteger(countMatch[1]);
@@ -766,7 +767,7 @@ export function extractAliExpressProduct(
           const text = clean(element.textContent, 400);
           const countMatch =
             text.match(
-              /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorumlar?|avis|valoraciones|recensioni)/i,
+              /([\d.,]+)\s*(?:reviews?|ratings?|bewertungen|yorum(?:lar)?|de[gğ]erlendirme\w*|avis|valoraciones|recensioni)/i,
             ) || text.match(/\(([\d.,]+)\)/);
           if (!countMatch?.[1]) continue;
           const count = normalizeInteger(countMatch[1]);

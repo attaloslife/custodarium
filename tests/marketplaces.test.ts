@@ -1,6 +1,11 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 // AliExpress obfuscated wishlist cards and embedded-state product fallback coverage.
+import {
+  buildAliExpressSearchUrl,
+  fetchAliExpressRatingFromSearch,
+  parseAliExpressSearchRating,
+} from '../src/bulk/aliexpress-rating';
 import { discoverListFromUrl } from '../src/bulk/discover';
 import { enrichProductFromUrl } from '../src/bulk/enrich';
 import { discoveryToHandoff } from '../src/bulk/handoff';
@@ -326,18 +331,21 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
     const domResult = withPage(
       `<!doctype html><html><body><main>
         <h1 data-pl="product-title">DOM Rated Drill</h1>
-        <div class="reviewer--wrap">
-          <div class="rating--wrap" aria-label="4.8 out of 5 stars">4.8</div>
-          <a class="reviewer--reviews" href="#">1,234 Reviews</a>
+        <div class="reviewer--wrap--x">
+          <div class="reviewer--box--y">
+            <a class="reviewer--rating--z" href="#">4.2</a>
+            <div class="rating--wrap--w"><span class="comet-icon comet-icon-starreviewfilled"></span></div>
+            <a class="reviewer--reviews--v" href="#">2949 Yorum</a>
+          </div>
         </div>
       </main></body></html>`,
       'https://www.aliexpress.com/item/1005009000000002.html',
       () => extractAliExpressProduct(),
     );
     expect(domResult.name).toBe('DOM Rated Drill');
-    expect(domResult.ratingValue).toBe('4.8');
+    expect(domResult.ratingValue).toBe('4.2');
     expect(domResult.ratingScale).toBe('5');
-    expect(domResult.ratingCount).toBe('1234');
+    expect(domResult.ratingCount).toBe('2949');
 
     const runResult = withPage(
       `<!doctype html><html><head><title>AliExpress</title>
@@ -356,6 +364,47 @@ describe('AliExpress product extraction (synthetic fixture)', () => {
     expect(runResult.images.map((image) => image.url)).toEqual([
       'https://ae-pic-a1.aliexpress-media.com/kf/Srp.jpg',
     ]);
+  });
+
+  it('looks up a product rating from AliExpress search SSR HTML by product id', async () => {
+    const html = `<!doctype html><html><body><script>window._dida_config_ = {
+      "items": [
+        {"productId":"1005000000000001","evaluation":{"starRating":3.0,"evalNumber":"55"}},
+        {"productId":"1005006255429323","evaluation":{"starRating":4.2,"evalNumber":"210"}}
+      ]
+    };</script></body></html>`;
+    expect(buildAliExpressSearchUrl('  Original Lenovo LP40  ')).toBe(
+      'https://www.aliexpress.com/w/wholesale-Original-Lenovo-LP40.html',
+    );
+    expect(parseAliExpressSearchRating(html, '1005006255429323')).toEqual({
+      ratingValue: '4.2',
+      ratingScale: '5',
+      ratingCount: '210',
+    });
+    expect(parseAliExpressSearchRating(html, '1005000000000001')).toEqual({
+      ratingValue: '3.0',
+      ratingScale: '5',
+      ratingCount: '55',
+    });
+    expect(parseAliExpressSearchRating(html, '1005009999999999')).toBeNull();
+    expect(parseAliExpressSearchRating('<html></html>', '1005006255429323')).toBeNull();
+
+    const fetchImpl: typeof fetch = async () =>
+      new Response(html, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    expect(
+      await fetchAliExpressRatingFromSearch(
+        '1005006255429323',
+        'Original Lenovo LP40',
+        { fetchImpl },
+      ),
+    ).toEqual({
+      ratingValue: '4.2',
+      ratingScale: '5',
+      ratingCount: '210',
+    });
   });
 });
 
