@@ -246,24 +246,26 @@ See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) an
 
 ## Development roadmap
 
-| Target version | Milestone |
-|---|---|
-| v0.0.1 | Repository and minimal Brave extension foundation |
-| v0.0.2 | Technical feasibility prototypes |
-| v0.1.0 | Core database engine |
-| v0.2.0 | Universal product capture |
-| v0.3.0 | Library dashboard |
-| v0.4.0 | Amazon integration |
-| v0.5.0 | Bulk import engine |
-| v0.6.0 | AliExpress and eBay integrations |
-| v0.7.0 | Portable archive system |
-| v0.8.0 | Product comparison and linking |
-| v0.9.0 | Product updates and optional snapshots |
-| v0.9.5 | Security and performance hardening |
-| v1.0.0-beta | Public Brave beta |
-| v1.0.0 | First stable Brave release |
-| v1.1.0 | Official Chrome support |
-| v1.2.0 | Firefox support and Turkish localisation |
+Last updated 2026-12-21 — implemented through v0.6.0 (unreleased); live retailer verification, archives, comparison, updates and hardening/release remain pending.
+
+| Target version | Milestone | Status |
+|---|---|---|
+| v0.0.1 | Repository and minimal Brave extension foundation | Implemented (unreleased) |
+| v0.0.2 | Technical feasibility prototypes | Results recorded; headed quota/eviction and idle RAM checks pending |
+| v0.1.0 | Core database engine | Implemented (unreleased) |
+| v0.2.0 | Universal product capture | Implemented (unreleased) |
+| v0.3.0 | Library dashboard | Implemented (unreleased) |
+| v0.4.0 | Amazon integration | Implemented with fixture tests + manual live smoke; regional matrix pending |
+| v0.5.0 | Bulk import engine | Implemented with fixture tests + Brave e2e; live list checks pending; bookmarks deferred |
+| v0.6.0 | AliExpress and eBay integrations | Implemented with synthetic fixture tests; live regional/authenticated checks pending |
+| v0.7.0 | Portable archive system | Pending (ZIP64 feasibility prototype recorded) |
+| v0.8.0 | Product comparison and linking | Pending (manual linking already available) |
+| v0.9.0 | Product updates and optional snapshots | Pending |
+| v0.9.5 | Security and performance hardening | Pending |
+| v1.0.0-beta | Public Brave beta | Pending |
+| v1.0.0 | First stable Brave release | Pending |
+| v1.1.0 | Official Chrome support | Pending |
+| v1.2.0 | Firefox support and Turkish localisation | Pending |
 
 Versions are proposed milestones rather than fixed release dates. Each milestone must meet its acceptance criteria before release.
 
@@ -279,7 +281,7 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no store release yet. The unreleased v0.3.0 source build can capture a product from a universal product page (Quick Save or Advanced Save) or manually, storing metadata, selected original images and separate documents locally in the browser, then browse and organise them offline in the library dashboard. Follow the repository's development issues and releases for progress.
+There is no store release yet. The unreleased v0.6.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, then browse and organise them offline in the library dashboard. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
