@@ -161,6 +161,39 @@ body {
   text-align: center;
 }
 
+.popup__folder {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.popup__field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.popup__field input,
+.popup__field select {
+  font: inherit;
+  font-weight: 400;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  width: 100%;
+}
+
+.popup__new-folder {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 .popup__chips {
   display: flex;
   flex-wrap: wrap;

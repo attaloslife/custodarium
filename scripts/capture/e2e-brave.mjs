@@ -225,6 +225,7 @@ async function readDatabase(dbCdp) {
       const assets = await readAll('assets');
       const productAssets = await readAll('product_assets');
       const productFolders = await readAll('product_folders');
+      const folders = await readAll('folders');
       const thumbnails = await readAll('thumbnails');
       const assetSummaries = [];
       for (const asset of assets) {
@@ -253,6 +254,11 @@ async function readDatabase(dbCdp) {
           status: p.status,
         })),
         assetSummaries,
+        folders: folders.map((folder) => ({
+          id: folder.id,
+          parentId: folder.parentId,
+          name: folder.name,
+        })),
         productAssets: productAssets.map((link) => ({
           productId: link.productId,
           assetId: link.assetId,
@@ -355,6 +361,35 @@ async function main() {
         arrows: document.querySelectorAll('.popup__thumb-arrow').length,
       }))()`,
     );
+    await clickButtonByText(firstPopup.cdp, 'New folder');
+    await waitForCondition(
+      firstPopup.cdp,
+      `Boolean(document.querySelector('input[aria-label="New folder name"]'))`,
+      'popup new folder form',
+    );
+    await evaluateJson(
+      firstPopup.cdp,
+      `(() => {
+        const input = document.querySelector('input[aria-label="New folder name"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(input, 'Wishlist Picks');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`,
+    );
+    await sleep(150);
+    await clickButtonByText(firstPopup.cdp, 'Create folder');
+    await waitForCondition(
+      firstPopup.cdp,
+      `(() => {
+        const select = document.querySelector('select[aria-label="Destination folder"]');
+        if (!select || !select.value) return false;
+        const option = select.options[select.selectedIndex];
+        return Boolean(option && option.textContent.trim().endsWith('Wishlist Picks')) &&
+          !document.querySelector('input[aria-label="New folder name"]');
+      })()`,
+      'popup folder created and selected',
+    );
     await clickButtonByText(firstPopup.cdp, 'Quick Save');
     await waitForText(firstPopup.cdp, 'Saved');
     results.quickSaveText = await evaluateJson(
@@ -383,6 +418,27 @@ async function main() {
       bluePopup.cdp,
       `document.querySelector('.popup').innerText`,
     );
+    const wishlistPicksFolder = results.afterQuickSave.folders.find(
+      (entry) => entry.name === 'Wishlist Picks',
+    );
+    await waitForCondition(
+      bluePopup.cdp,
+      `Array.from(document.querySelectorAll('select[aria-label="Destination folder"] option')).some((option) => option.textContent.trim().endsWith('Wishlist Picks'))`,
+      'popup folder options loaded',
+    );
+    await evaluateJson(
+      bluePopup.cdp,
+      `(() => {
+        const select = document.querySelector('select[aria-label="Destination folder"]');
+        const option = Array.from(select.options).find((entry) => entry.textContent.trim().endsWith('Wishlist Picks'));
+        if (!option) throw new Error('Wishlist Picks folder option missing');
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        setter.call(select, option.value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`,
+    );
+    await sleep(150);
     await evaluateJson(
       bluePopup.cdp,
       `(async () => {
@@ -433,6 +489,7 @@ async function main() {
         checkedImages: Array.from(document.querySelectorAll('input[type="checkbox"]')).filter((el) => el.closest('section[aria-labelledby="images-heading"]') && el.checked).length,
         documents: document.querySelectorAll('section[aria-labelledby="documents-heading"] .capture__media-item').length,
         variationValues: Array.from(document.querySelectorAll('input[placeholder="Selected value"]')).map((el) => el.value),
+        folderId: document.querySelector('select[aria-label="Save to folder"]')?.value,
       }))()`,
     );
 
@@ -493,6 +550,24 @@ async function main() {
         results.popupThumbnail.count === '2/3' &&
         results.popupThumbnail.loaded &&
         results.popupThumbnail.arrows === 2,
+      quickSaveFolderCreated:
+        (() => {
+          const quickProduct = results.afterQuickSave.products[0];
+          const folder = results.afterQuickSave.folders.find(
+            (entry) => entry.name === 'Wishlist Picks',
+          );
+          return (
+            Boolean(quickProduct) &&
+            Boolean(folder) &&
+            results.afterQuickSave.productFolders.some(
+              (membership) =>
+                membership.productId === quickProduct.id && membership.folderId === folder.id,
+            )
+          );
+        })(),
+      advancedHandoffFolder:
+        Boolean(wishlistPicksFolder) &&
+        results.captureInitial.folderId === wishlistPicksFolder.id,
       quickSaveImageBytes:
         results.afterQuickSave.assetSummaries.length === 1 &&
         results.afterQuickSave.assetSummaries[0]?.base64 === IMAGES['side.png'],

@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { BrandMark } from '../../components/BrandMark';
 import { getDatabase } from '../../database/client';
-import type { ProductRecord } from '../../database';
+import {
+  createFolder,
+  listFolders,
+  type FolderRecord,
+  type ProductRecord,
+} from '../../database';
+import { buildFolderTree } from '../../dashboard/filters';
 import { findDuplicateProduct } from '../../capture/duplicates';
 import {
   AssetFetchAggregateError,
@@ -56,10 +62,26 @@ async function openCapturePage(
   candidate: ExtractedCandidate,
   tabId: number | null,
   primaryImageUrl?: string,
+  destinationFolderId?: string,
 ): Promise<void> {
-  const key = storeCaptureHandoff(candidate, tabId, primaryImageUrl);
+  const key = storeCaptureHandoff(candidate, tabId, primaryImageUrl, destinationFolderId);
   const url = browser.runtime.getURL(`/capture.html?capture=${encodeURIComponent(key)}`);
   await browser.tabs.create({ url });
+}
+
+function folderSelectOptions(folders: FolderRecord[]): Array<{ id: string; label: string }> {
+  const options: Array<{ id: string; label: string }> = [];
+  const visit = (nodes: ReturnType<typeof buildFolderTree>) => {
+    for (const node of nodes) {
+      options.push({
+        id: node.folder.id,
+        label: `${'- '.repeat(node.depth)}${node.folder.name}`,
+      });
+      visit(node.children);
+    }
+  };
+  visit(buildFolderTree(folders));
+  return options;
 }
 
 function PopupThumbnail({ url, alt }: { url: string; alt: string }) {
@@ -130,6 +152,55 @@ function describeError(error: unknown): {
 export function App() {
   const [state, setState] = useState<PopupState>({ status: 'loading' });
   const [selectedImageUrl, setSelectedImageUrl] = useState('');
+  const [folders, setFolders] = useState<FolderRecord[]>([]);
+  const [destinationFolderId, setDestinationFolderId] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [newFolderParentId, setNewFolderParentId] = useState('');
+  const [folderError, setFolderError] = useState('');
+  const [folderBusy, setFolderBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getDatabase()
+      .then((db) => listFolders(db))
+      .then((loaded) => {
+        if (active) setFolders(loaded);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleCreateFolder(event: Event): Promise<void> {
+    event.preventDefault();
+    if (folderBusy) return;
+    const name = newFolderName.trim();
+    if (!name) {
+      setFolderError('Folder name is required.');
+      return;
+    }
+    setFolderBusy(true);
+    setFolderError('');
+    try {
+      const db = await getDatabase();
+      const created = await createFolder(db, {
+        name,
+        parentId: newFolderParentId || null,
+      });
+      const loaded = await listFolders(db);
+      setFolders(loaded);
+      setDestinationFolderId(created.id);
+      setCreatingFolder(false);
+      setNewFolderName('');
+      setNewFolderParentId('');
+    } catch (error) {
+      setFolderError(error instanceof Error ? error.message : 'Could not create the folder.');
+    } finally {
+      setFolderBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -243,7 +314,10 @@ export function App() {
         throw new MediaPermissionError(permission.origins);
       }
       const db = await getDatabase();
-      const result = await saveCapturedProduct(db, candidate, selection);
+      const result = await saveCapturedProduct(db, candidate, {
+        ...selection,
+        destinationFolderId: destinationFolderId || null,
+      });
       setState({ status: 'saved', result });
     } catch (error) {
       const described = describeError(error);
@@ -263,7 +337,7 @@ export function App() {
     chosenImageUrl?: string,
   ) {
     try {
-      await openCapturePage(candidate, tabId, chosenImageUrl);
+      await openCapturePage(candidate, tabId, chosenImageUrl, destinationFolderId || undefined);
       window.close();
     } catch {
       setState({
@@ -316,6 +390,7 @@ export function App() {
     ? selectedImageUrl
     : (readyImageUrls[0] ?? '');
   const readyChosenIndex = Math.max(0, readyImageUrls.indexOf(readyChosenImage));
+  const popupFolderOptions = useMemo(() => folderSelectOptions(folders), [folders]);
 
   function cyclePreviewImage(direction: -1 | 1): void {
     if (readyImageUrls.length <= 1) return;
@@ -451,9 +526,82 @@ export function App() {
 
           {state.duplicate ? (
             <p class="popup__notice popup__notice--warning" role="status">
-              Already archived on {state.duplicate.capturedAt.slice(0, 10)} as “
-              {state.duplicate.name}”. Existing records are not overwritten.
+              Already archived on {state.duplicate.capturedAt.slice(0, 10)} as "
+              {state.duplicate.name}". Existing records are not overwritten.
             </p>
+          ) : null}
+
+          <div class="popup__folder">
+            <label class="popup__field">
+              <span>Save to folder</span>
+              <select
+                aria-label="Destination folder"
+                value={destinationFolderId}
+                disabled={folderBusy}
+                onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
+              >
+                <option value="">No folder (Unsorted)</option>
+                {popupFolderOptions.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              class="popup__secondary"
+              disabled={folderBusy}
+              aria-expanded={creatingFolder}
+              onClick={() => {
+                setCreatingFolder((previous) => !previous);
+                setFolderError('');
+              }}
+            >
+              {creatingFolder ? 'Cancel new folder' : 'New folder'}
+            </button>
+          </div>
+          {creatingFolder ? (
+            <form class="popup__new-folder" onSubmit={(event) => void handleCreateFolder(event)}>
+              <label class="popup__field">
+                <span>New folder name</span>
+                <input
+                  aria-label="New folder name"
+                  maxLength={120}
+                  value={newFolderName}
+                  placeholder="e.g. Living room ideas"
+                  onInput={(event) => setNewFolderName(event.currentTarget.value)}
+                />
+              </label>
+              <label class="popup__field">
+                <span>Parent folder</span>
+                <select
+                  aria-label="New folder parent"
+                  value={newFolderParentId}
+                  disabled={folderBusy}
+                  onChange={(event) => setNewFolderParentId(event.currentTarget.value)}
+                >
+                  <option value="">None (top level)</option>
+                  {popupFolderOptions.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {folderError ? (
+                <p class="popup__notice popup__notice--warning" role="alert">
+                  {folderError}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                class="popup__secondary"
+                disabled={folderBusy || !newFolderName.trim()}
+              >
+                {folderBusy ? 'Creating folder...' : 'Create folder'}
+              </button>
+            </form>
           ) : null}
 
           <div class="popup__actions">

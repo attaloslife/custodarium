@@ -79,6 +79,27 @@ body {
   grid-column: 1 / -1;
 }
 
+.capture__folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+
+.capture__folder-row select {
+  flex: 1;
+  min-width: 160px;
+}
+
+.capture__new-folder {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 .capture__field input,
 .capture__field select,
 .capture__field textarea,

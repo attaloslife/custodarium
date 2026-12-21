@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { BrandMark } from '../../components/BrandMark';
 import { buildFolderTree } from '../../dashboard/filters';
-import { listFolders, type FolderRecord } from '../../database';
+import { createFolder, listFolders, type FolderRecord } from '../../database';
 import {
   AssetFetchAggregateError,
   CaptureValidationError,
@@ -114,14 +114,26 @@ export function App() {
   const [formNotice, setFormNotice] = useState('');
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const [folders, setFolders] = useState<FolderRecord[]>([]);
-  const [destinationFolderId, setDestinationFolderId] = useState('');
+  const [destinationFolderId, setDestinationFolderId] = useState(
+    initial.handoff.destinationFolderId ?? '',
+  );
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [newFolderParentId, setNewFolderParentId] = useState('');
+  const [folderError, setFolderError] = useState('');
+  const [folderBusy, setFolderBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     void getDatabase()
       .then((db) => listFolders(db))
       .then((loaded) => {
-        if (active) setFolders(loaded);
+        if (!active) return;
+        setFolders(loaded);
+        const handoffFolderId = initial.handoff.destinationFolderId ?? '';
+        if (handoffFolderId && !loaded.some((folder) => folder.id === handoffFolderId)) {
+          setDestinationFolderId('');
+        }
       })
       .catch(() => {
         if (active) setFolders([]);
@@ -129,7 +141,35 @@ export function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initial.handoff.destinationFolderId]);
+
+  async function handleCreateFolder(): Promise<void> {
+    if (folderBusy) return;
+    const name = newFolderName.trim();
+    if (!name) {
+      setFolderError('Folder name is required.');
+      return;
+    }
+    setFolderBusy(true);
+    setFolderError('');
+    try {
+      const db = await getDatabase();
+      const created = await createFolder(db, {
+        name,
+        parentId: newFolderParentId || null,
+      });
+      const loaded = await listFolders(db);
+      setFolders(loaded);
+      setDestinationFolderId(created.id);
+      setCreatingFolder(false);
+      setNewFolderName('');
+      setNewFolderParentId('');
+    } catch (error) {
+      setFolderError(error instanceof Error ? error.message : 'Could not create the folder.');
+    } finally {
+      setFolderBusy(false);
+    }
+  }
 
   const folderOptions = folderSelectOptions(folders);
 
@@ -503,20 +543,79 @@ export function App() {
                   onInput={(event) => updateField('availability', event.currentTarget.value)}
                 />
               </label>
-              <label class="capture__field">
+              <div class="capture__field capture__folder-field">
                 <span>Save to folder</span>
-                <select
-                  value={destinationFolderId}
-                  onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
-                >
-                  <option value="">No folder (Unsorted)</option>
-                  {folderOptions.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {folder.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <div class="capture__folder-row">
+                  <select
+                    aria-label="Save to folder"
+                    value={destinationFolderId}
+                    disabled={folderBusy}
+                    onChange={(event) => setDestinationFolderId(event.currentTarget.value)}
+                  >
+                    <option value="">No folder (Unsorted)</option>
+                    {folderOptions.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={folderBusy}
+                    aria-expanded={creatingFolder}
+                    onClick={() => {
+                      setCreatingFolder((previous) => !previous);
+                      setFolderError('');
+                    }}
+                  >
+                    {creatingFolder ? 'Cancel new folder' : 'New folder'}
+                  </button>
+                </div>
+              </div>
+              {creatingFolder ? (
+                <div class="capture__new-folder capture__field--wide">
+                  <label class="capture__field">
+                    <span>New folder name</span>
+                    <input
+                      aria-label="New folder name"
+                      maxLength={120}
+                      value={newFolderName}
+                      placeholder="e.g. Living room ideas"
+                      onInput={(event) => setNewFolderName(event.currentTarget.value)}
+                    />
+                  </label>
+                  <label class="capture__field">
+                    <span>Parent folder</span>
+                    <select
+                      aria-label="New folder parent"
+                      value={newFolderParentId}
+                      disabled={folderBusy}
+                      onChange={(event) => setNewFolderParentId(event.currentTarget.value)}
+                    >
+                      <option value="">None (top level)</option>
+                      {folderOptions.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {folderError ? (
+                    <p class="detail-notice detail-notice--error" role="alert">
+                      {folderError}
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    class="capture__secondary"
+                    disabled={folderBusy || !newFolderName.trim()}
+                    onClick={() => void handleCreateFolder()}
+                  >
+                    {folderBusy ? 'Creating folder...' : 'Create folder'}
+                  </button>
+                </div>
+              ) : null}
               <label class="capture__field capture__field--wide">
                 <span>Description</span>
                 <textarea

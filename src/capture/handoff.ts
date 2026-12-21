@@ -6,6 +6,7 @@ export interface CaptureHandoff {
   candidate: ExtractedCandidate;
   tabId: number | null;
   primaryImageUrl?: string;
+  destinationFolderId?: string;
 }
 
 function stringValue(value: unknown, maxLength: number): string {
@@ -118,16 +119,19 @@ export function storeCaptureHandoff(
   candidate: ExtractedCandidate,
   tabId: number | null,
   primaryImageUrl?: string,
+  destinationFolderId?: string,
 ): string {
   const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const sanitized = sanitizeCandidate(candidate);
   const primary = stringValue(primaryImageUrl, 2048);
+  const folderId = stringValue(destinationFolderId, 200);
   const handoff: CaptureHandoff = {
     candidate: sanitized,
     tabId,
     ...(primary && sanitized.images.some((image) => image.url === primary)
       ? { primaryImageUrl: primary }
       : {}),
+    ...(folderId ? { destinationFolderId: folderId } : {}),
   };
   localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(handoff));
   return key;
@@ -143,12 +147,14 @@ export function loadCaptureHandoff(key: string): CaptureHandoff | null {
     const record = parsed as Record<string, unknown>;
     const candidate = sanitizeCandidate(record.candidate);
     const primary = stringValue(record.primaryImageUrl, 2048);
+    const folderId = stringValue(record.destinationFolderId, 200);
     return {
       candidate,
       tabId: typeof record.tabId === 'number' && Number.isInteger(record.tabId) ? record.tabId : null,
       ...(primary && candidate.images.some((image) => image.url === primary)
         ? { primaryImageUrl: primary }
         : {}),
+      ...(folderId ? { destinationFolderId: folderId } : {}),
     };
   } catch {
     return null;
