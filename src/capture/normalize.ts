@@ -82,27 +82,26 @@ export function normalizeCandidate(candidate: ExtractedCandidate): NormalizedCan
 
   let priceAmount = clean(candidate.priceAmount, 40).replace(',', '.');
   let priceCurrency = clean(candidate.priceCurrency, 10).toUpperCase();
-  if (priceAmount && !/^\d+(?:\.\d+)?$/.test(priceAmount)) {
-    throw new CaptureValidationError('Price must be a positive decimal amount.');
+  // Extracted prices without a recognised ISO currency or valid decimal are left absent
+  // rather than inventing a currency or failing the whole capture/import.
+  if (
+    !priceAmount ||
+    !/^\d+(?:\.\d+)?$/.test(priceAmount) ||
+    !/^[A-Z]{3}$/.test(priceCurrency)
+  ) {
+    priceAmount = '';
+    priceCurrency = '';
   }
-  if (priceAmount && !/^[A-Z]{3}$/.test(priceCurrency)) {
-    throw new CaptureValidationError('Currency must be a three-letter ISO code when price is set.');
-  }
-  if (!priceAmount) priceCurrency = '';
 
   const shippingAmountRaw = clean(candidate.shippingAmount, 40).replace(',', '.');
   const shippingCurrencyRaw = clean(candidate.shippingCurrency, 10).toUpperCase();
-  let shippingAmount = '';
-  let shippingCurrency = '';
-  if (shippingAmountRaw) {
-    if (!/^\d+(?:\.\d+)?$/.test(shippingAmountRaw) || !/^[A-Z]{3}$/.test(shippingCurrencyRaw)) {
-      throw new CaptureValidationError(
-        'Shipping must include a decimal amount and three-letter ISO currency code.',
-      );
-    }
-    shippingAmount = shippingAmountRaw;
-    shippingCurrency = shippingCurrencyRaw;
-  }
+  const shippingAmount =
+    shippingAmountRaw &&
+    /^\d+(?:\.\d+)?$/.test(shippingAmountRaw) &&
+    /^[A-Z]{3}$/.test(shippingCurrencyRaw)
+      ? shippingAmountRaw
+      : '';
+  const shippingCurrency = shippingAmount ? shippingCurrencyRaw : '';
 
   const ratingValue = clean(candidate.ratingValue, 40);
   const ratingScale = clean(candidate.ratingScale, 40);

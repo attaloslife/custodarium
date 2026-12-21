@@ -339,6 +339,47 @@ describe('Amazon list discovery foundation (read-only synthetic fixtures)', () =
     expect(result.nextPageUrl).toBe('https://www.amazon.com/hz/wishlist/ls/ABC?page=2');
   });
 
+  it('discovers private/lazy wishlist items without data-asin containers via product links', () => {
+    const result = withPage(
+      `<!doctype html><html><body>
+        <header><a href="/dp/B0HEADER01">Header promo</a></header>
+        <div id="wishlist-page">
+          <ul id="g-items">
+            <li data-id="w1" class="g-item-sortable">
+              <a id="itemName_w1" class="a-link-normal" href="/dp/B0PRIV0001/ref=cm_wl_huc_item">Private Wishlist Drill</a>
+              <img data-old-hires="https://m.media-amazon.com/images/I/private-drill.jpg" alt="Private Wishlist Drill" />
+              <span class="a-price"><span class="a-offscreen">€39.99</span></span>
+            </li>
+            <li data-id="w2">
+              <a href="/gp/product/B0PRIV0002/ref=cm_wl_huc_item">Private Wishlist Lamp</a>
+              <img src="https://m.media-amazon.com/images/I/private-lamp.jpg" />
+              <span class="a-offscreen">€19.50</span>
+            </li>
+          </ul>
+          <div class="recommendations-carousel">
+            <a href="/dp/B0RECO0001">Recommended only</a>
+            <img src="https://m.media-amazon.com/images/I/reco.jpg" />
+          </div>
+        </div>
+      </body></html>`,
+      'https://www.amazon.de/hz/wishlist/ls/PRIVATE?ref_=wl_share',
+      () => discoverAmazonListInPage(),
+    );
+    expect(result.pageType).toBe('wishlist');
+    expect(result.items.map((item) => item.retailerProductId)).toEqual([
+      'B0PRIV0001',
+      'B0PRIV0002',
+    ]);
+    expect(result.items[0]).toMatchObject({
+      title: 'Private Wishlist Drill',
+      priceText: '€39.99',
+      imageUrl: 'https://m.media-amazon.com/images/I/private-drill.jpg',
+      listType: 'wishlist',
+      url: 'https://www.amazon.de/dp/B0PRIV0001/ref=cm_wl_huc_item',
+    });
+    expect(result.items[1]?.retailerProductId).toBe('B0PRIV0002');
+  });
+
   it('distinguishes cart and Saved for Later items and ignores non-Amazon pages', () => {
     const cart = withPage(
       `<!doctype html><html><body>

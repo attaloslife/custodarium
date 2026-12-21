@@ -113,12 +113,22 @@ describe('capture normalization and completeness', () => {
     expect(() =>
       normalizeCandidate(sampleCandidate({ sourceUrl: 'javascript:alert(1)' })),
     ).toThrow(CaptureValidationError);
-    expect(() =>
-      normalizeCandidate(sampleCandidate({ priceAmount: '10', priceCurrency: '' })),
-    ).toThrow(/Currency/);
-    expect(() =>
-      normalizeCandidate(sampleCandidate({ priceAmount: 'ten', priceCurrency: 'EUR' })),
-    ).toThrow(/Price/);
+    // Missing/invalid currency or amount leaves price absent instead of failing capture/import.
+    const missingCurrency = normalizeCandidate(
+      sampleCandidate({ priceAmount: '10', priceCurrency: '' }),
+    );
+    expect(missingCurrency.priceAmount).toBe('');
+    expect(missingCurrency.priceCurrency).toBe('');
+    const invalidPrice = normalizeCandidate(
+      sampleCandidate({ priceAmount: 'ten', priceCurrency: 'EUR' }),
+    );
+    expect(invalidPrice.priceAmount).toBe('');
+    expect(invalidPrice.priceCurrency).toBe('');
+    const invalidShipping = normalizeCandidate(
+      sampleCandidate({ shippingAmount: '5', shippingCurrency: '' }),
+    );
+    expect(invalidShipping.shippingAmount).toBe('');
+    expect(invalidShipping.shippingCurrency).toBe('');
   });
 
   it('maps to product input without inventing absent fields', () => {

@@ -24,7 +24,7 @@
 ## Automated checks actually run
 
 - `npm run typecheck` — passed
-- `npm test` — **79 tests passed** (10 files)
+- `npm test` — **80 tests passed** (10 files)
   - `tests/bulk-import.test.ts`: handoff sanitisation/merge, discovery conversion, pasted URL parsing/dedupe, Amazon list URL detection, duplicate matching (ASIN/URL/marketplace/trash), runner concurrency+retry+skip+folder+persisted report, retry-failed reset, pause/resume/cancel with persisted state, interrupted running item normalisation.
 - `npm run build` / `npm run build:brave` — passed (includes new `import.html` entrypoint; production still excludes feasibility lab).
 - `node scripts/import/e2e-brave.mjs` — headless Brave fixture e2e passed all assertions:
@@ -34,9 +34,14 @@
   - Report showed `1 succeeded, 0 skipped (already in library), 1 failed`, status Completed, Retry failed (1) button, persisted job counts `{discovered:2, processed:2, succeeded:1, failed:1}`, and successful recent-job entry after returning to preview.
 - Regression: capture + dashboard Brave e2e scripts re-run after final build.
 
+## Post-live-test fixes (2026-12-21)
+
+- **Private/lazy wishlist discovery:** added ASIN-from-href discovery over wishlist item containers without `data-asin` (`[data-id]`, `[data-itemid]`, `[id^="item_"]`, `.g-item-sortable`, reposition params) and a bounded product-link fallback that excludes nav/header/footer/recommendation/carousel regions. Synthetic private-wishlist fixture (links without `data-asin`, header/recommendation links) now discovers the 2 wishlist items only.
+- **Missing/incomplete currency:** capture/import normalization now omits a price (and shipping) when the amount is invalid or currency is not a three-letter ISO code instead of throwing “Currency must be a three-letter ISO code when price is set.” Missing fields stay absent; Advanced Save manual price input still validates with an actionable message.
+
 ## Not verified yet / limitations
 
-- Live Amazon wishlist/cart/Saved-for-Later discovery, pagination across real pages and real optional host-permission prompts (`amazon.*` + Amazon media CDN origins) require manual testing in a signed-in Brave profile. Automated tests use synthetic fixtures only; no credentials/cookies/private pages collected.
+- Live Amazon wishlist/cart/Saved-for-Later discovery, pagination across real pages and real optional host-permission prompts (`amazon.*` + Amazon media CDN origins) require manual testing in a signed-in Brave profile. Automated tests use synthetic fixtures only; no credentials/cookies/private pages collected. The private-wishlist and missing-currency fixes still need the owner's live re-test on the previously failing pages.
 - Pause/resume/cancel and retry-failed behavior are covered by runner unit tests; the e2e exercises the completed/partial-report UI path.
 - Browser-profile storage estimate/quota still uses the existing `unlimitedStorage` manifest permission; bulk concurrency/network behavior against real retailer rate limits/CAPTCHA pages needs live validation (engine stops with per-item failures and never bypasses).
 - Bookmark import (browser bookmarks) is not included in this iteration; pasted URLs and retailer list pages are supported. Bookmarks remain for a follow-up when optional bookmarks permission is decided.

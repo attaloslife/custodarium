@@ -261,6 +261,17 @@ export function App() {
 
     let candidateWithVariations: ExtractedCandidate;
     try {
+      const manualPriceAmount = draft.priceAmount.trim().replace(',', '.');
+      const manualPriceCurrency = draft.priceCurrency.trim().toUpperCase();
+      if (
+        manualPriceAmount &&
+        (!/^\d+(?:\.\d+)?$/.test(manualPriceAmount) ||
+          !/^[A-Z]{3}$/.test(manualPriceCurrency))
+      ) {
+        throw new CaptureValidationError(
+          'Price must be a decimal amount with a three-letter currency code, or left empty.',
+        );
+      }
       candidateWithVariations = {
         ...draft,
         selectedVariation: Object.fromEntries(

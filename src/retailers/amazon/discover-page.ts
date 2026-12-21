@@ -63,50 +63,95 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
 
   const isAsin = (value: string | null): value is string => Boolean(value && /^[A-Z0-9]{10}$/i.test(value));
   const seen = new Set<string>();
+  const isExcludedRegion = (element: Element | null): boolean =>
+    Boolean(
+      element?.closest(
+        'header, nav, footer, #navbar, #nav-main, #nav-hamburger-menu, #rhf, [id*="recommend" i], [class*="recommend" i], [id*="similar" i], [class*="similar" i], [id*="sponsor" i], [class*="sponsor" i], [data-testid*="recommend" i], [class*="carousel" i]',
+      ),
+    );
 
-  const candidates = Array.from(document.querySelectorAll('[data-asin]')).slice(0, MAX_CONTAINERS);
-  for (const container of candidates) {
-    if (result.items.length >= MAX_ITEMS) break;
-    const asinRaw = container.getAttribute('data-asin');
-    if (!isAsin(asinRaw)) continue;
-    const asin = asinRaw.toUpperCase();
-
-    const link = container.querySelector('a[href*="/dp/"], a[href*="/gp/product/"]');
-    const href = resolveUrl(link?.getAttribute('href'));
-    if (!link && !container.matches('.sc-list-item, [data-name="Active Items"] [data-asin]')) {
-      continue;
+  const asinFromHref = (href: string | null | undefined): string => {
+    const resolved = resolveUrl(href);
+    if (!resolved) return '';
+    try {
+      const url = new URL(resolved);
+      const patterns = [
+        /\/dp\/([A-Z0-9]{10})(?:[/?]|$)/i,
+        /\/gp\/product\/([A-Z0-9]{10})(?:[/?]|$)/i,
+        /\/gp\/aw\/d\/([A-Z0-9]{10})(?:[/?]|$)/i,
+        /\/product\/([A-Z0-9]{10})(?:[/?]|$)/i,
+      ];
+      for (const pattern of patterns) {
+        const match = url.pathname.match(pattern);
+        if (match?.[1]) return match[1].toUpperCase();
+      }
+      const query = url.searchParams.get('asin') ?? url.searchParams.get('ASIN');
+      if (isAsin(query)) return query.toUpperCase();
+    } catch {
+      // Ignore malformed href.
     }
-    const title = clean(
-      link?.textContent ||
-        container.querySelector('img[alt]')?.getAttribute('alt') ||
-        container.querySelector('h2, .a-size-base-plus, .a-size-medium')?.textContent ||
-        '',
-      500,
-    );
-    if (!title) continue;
+    return '';
+  };
 
-    const imageEl = container.querySelector('img[data-old-hires], img[data-a-dynamic-image], img[src]');
-    const imageUrl =
+  const listTypeForContainer = (container: Element): AmazonListType => {
+    if (result.pageType === 'wishlist') return 'wishlist';
+    return container.closest(
+      '[data-name="Saved for Later"], #saved-for-later, [id*="saved-for-later" i], [data-testid*="saved-for-later" i]',
+    )
+      ? 'saved-for-later'
+      : 'cart';
+  };
+
+  const titleForContainer = (container: Element, link: Element | null): string => {
+    const candidates = [
+      link?.textContent,
+      link?.getAttribute('title'),
+      container.querySelector('a[id^="itemName"], a.a-link-normal span')?.textContent,
+      container.querySelector('img[alt]')?.getAttribute('alt'),
+      container.querySelector('h2, h3, .a-size-base-plus, .a-size-medium')?.textContent,
+    ];
+    for (const candidate of candidates) {
+      const text = clean(candidate, 500);
+      if (text && text.length >= 2) return text;
+    }
+    return '';
+  };
+
+  const imageForContainer = (container: Element): string | undefined => {
+    const imageEl = container.querySelector(
+      'img[data-old-hires], img[data-a-dynamic-image], img[data-src], img[src]',
+    );
+    return (
       resolveHttpUrl(imageEl?.getAttribute('data-old-hires')) ||
+      resolveHttpUrl(imageEl?.getAttribute('data-src')) ||
       resolveHttpUrl(imageEl?.getAttribute('src')) ||
-      undefined;
-    const priceText =
-      clean(container.querySelector('.a-price .a-offscreen, .a-offscreen')?.textContent ?? '', 120) ||
-      undefined;
-
-    let listType: AmazonListType = result.pageType === 'wishlist' ? 'wishlist' : 'cart';
-    const ancestorText = clean(
-      container.closest('[data-name="Saved for Later"], #saved-for-later, [id*="saved-for-later" i]')
-        ? 'saved-for-later'
-        : '',
-      50,
+      undefined
     );
-    if (ancestorText === 'saved-for-later') listType = 'saved-for-later';
+  };
 
+  const priceForContainer = (container: Element): string | undefined =>
+    clean(
+      container.querySelector('.a-price .a-offscreen, .a-offscreen, [data-price]')?.textContent ??
+        container.querySelector('.a-price')?.textContent ??
+        '',
+      120,
+    ) || undefined;
+
+  const addFoundItem = (
+    container: Element,
+    asin: string,
+    link: Element | null,
+  ): void => {
+    if (result.items.length >= MAX_ITEMS) return;
+    const listType = listTypeForContainer(container);
     const key = `${listType}:${asin}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
+    const title = titleForContainer(container, link);
+    if (!title) return;
+    const href = resolveUrl(link?.getAttribute('href'));
+    const imageUrl = imageForContainer(container);
+    const priceText = priceForContainer(container);
     seen.add(key);
-
     result.items.push({
       retailer: 'amazon',
       retailerProductId: asin,
@@ -117,6 +162,76 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
       listType,
       position: result.items.length,
     });
+  };
+
+  // Pass 1: cart/wishlist containers exposing data-asin.
+  const candidates = Array.from(document.querySelectorAll('[data-asin]')).slice(0, MAX_CONTAINERS);
+  for (const container of candidates) {
+    if (result.items.length >= MAX_ITEMS) break;
+    if (isExcludedRegion(container)) continue;
+    const asinRaw = container.getAttribute('data-asin');
+    if (!isAsin(asinRaw)) continue;
+    const asin = asinRaw.toUpperCase();
+    const link = container.querySelector(
+      'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
+    );
+    if (!link && !container.matches('.sc-list-item, [data-name="Active Items"] [data-asin]')) {
+      continue;
+    }
+    addFoundItem(container, asin, link);
+  }
+
+  // Pass 2: wishlist-style item containers without data-asin (item id / title links).
+  const itemContainers = Array.from(
+    document.querySelectorAll(
+      '[data-id], [data-itemid], [id^="item_"], .g-item-sortable, [data-reposition-action-params], [data-testid*="wishlist-item" i]',
+    ),
+  ).slice(0, MAX_CONTAINERS);
+  for (const container of itemContainers) {
+    if (result.items.length >= MAX_ITEMS) break;
+    if (isExcludedRegion(container)) continue;
+    const link =
+      container.querySelector('a[id^="itemName"], a[href*="/dp/"], a[href*="/gp/product/"]') ??
+      container.querySelector('a[href*="/gp/aw/d/"], a[href*="/product/"]');
+    if (!link) continue;
+    const asin = asinFromHref(link.getAttribute('href'));
+    if (!asin) continue;
+    addFoundItem(container, asin, link);
+  }
+
+  // Pass 3: fallback product links in main content (e.g. private/lazy-rendered wishlists).
+  const productLinks = Array.from(
+    document.querySelectorAll(
+      'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
+    ),
+  ).slice(0, 800);
+  for (const link of productLinks) {
+    if (result.items.length >= MAX_ITEMS) break;
+    if (isExcludedRegion(link)) continue;
+    const asin = asinFromHref(link.getAttribute('href'));
+    if (!asin) continue;
+    let container = link.closest(
+      '[data-asin], [data-id], [data-itemid], [id^="item_"], .g-item-sortable, [data-reposition-action-params], [data-testid*="wishlist-item" i], li',
+    );
+    if (!container || container === document.body) {
+      let candidate: Element | null = link.parentElement;
+      container = null;
+      for (let depth = 0; depth < 6 && candidate && candidate !== document.body; depth += 1) {
+        if (
+          candidate.querySelector('img') &&
+          (candidate.querySelector('.a-price') || candidate.querySelector('.a-offscreen') || candidate.matches('[data-id], [data-itemid], li'))
+        ) {
+          container = candidate;
+          break;
+        }
+        candidate = candidate.parentElement;
+      }
+    }
+    if (!container) {
+      container = link.parentElement;
+    }
+    if (!container) continue;
+    addFoundItem(container, asin, link);
   }
 
   const nextLink = document.querySelector('a[rel="next"], li.a-last a[href]');
