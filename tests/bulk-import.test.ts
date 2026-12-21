@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CustodariumDatabase,
@@ -9,7 +10,10 @@ import {
   openDatabase,
   updateImportJob,
 } from '../src/database';
+import { discoverListFromUrl } from '../src/bulk/discover';
 import { findListItemDuplicate } from '../src/bulk/duplicates';
+import { enrichProductFromUrl } from '../src/bulk/enrich';
+import { fetchHtmlDocument } from '../src/bulk/fetch-html';
 import {
   discoveryToHandoff,
   mergeBulkItems,
@@ -161,6 +165,20 @@ describe('bulk import handoff and queue helpers', () => {
       attempts: 0,
     });
     expect(handoff.nextPageUrl).toContain('page=2');
+
+    const withSourceTab = sanitizeImportHandoff({
+      sourceType: 'wishlist',
+      sourceUrl: 'https://www.amazon.de/hz/wishlist/ls/ABC',
+      sourceTabId: 42,
+      items: [queueItem({ id: 'tab-item' })],
+    });
+    expect(withSourceTab.sourceTabId).toBe(42);
+    const invalidSourceTab = sanitizeImportHandoff({
+      sourceType: 'wishlist',
+      sourceTabId: -3,
+      items: [],
+    });
+    expect(invalidSourceTab.sourceTabId).toBeUndefined();
   });
 
   it('parses pasted product URLs and detects Amazon list URLs', () => {
@@ -447,6 +465,91 @@ describe('bulk import runner', () => {
     expect(finalQueue.find((item) => item.id === 'p3')?.status).toBe('pending');
     expect(finalQueue.find((item) => item.id === 'p4')?.status).toBe('pending');
     expect(finalJob.counts).toMatchObject({ discovered: 4, processed: 2, succeeded: 2 });
+  });
+
+  it('fetches and parses product/list HTML in the background without opening tabs', async () => {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>');
+    const originalDOMParser = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
+    Object.defineProperty(globalThis, 'DOMParser', {
+      value: dom.window.DOMParser,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const productHtml = `<!doctype html><html><head>
+        <title>Background Drill - Amazon.de</title>
+        <link rel="canonical" href="https://www.amazon.de/dp/B0ENRICH01" />
+      </head><body>
+        <span id="productTitle">Background Cordless Drill</span>
+        <input id="ASIN" value="B0ENRICH01" />
+        <div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">49,99 €</span></span></div>
+        <div id="imageBlock"><img id="landingImage" data-old-hires="https://m.media-amazon.com/images/I/main.jpg" alt="Drill" /></div>
+      </body></html>`;
+      const wishlistHtml = `<!doctype html><html><body><ul id="g-items">
+        <li data-id="w1" class="g-item-sortable">
+          <a id="itemName_w1" href="/dp/B0ENRICH01/ref=cm_wl_huc_item">Background Cordless Drill</a>
+          <img data-old-hires="https://m.media-amazon.com/images/I/main.jpg" />
+          <span class="a-price"><span class="a-offscreen">€49.99</span></span>
+        </li>
+      </ul></body></html>`;
+
+      const fetchImpl: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.includes('/wishlist')) {
+          return new Response(wishlistHtml, {
+            status: 200,
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+          });
+        }
+        return new Response(productHtml, {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      };
+
+      const product = await enrichProductFromUrl(
+        'https://www.amazon.de/dp/B0ENRICH01?ref=x',
+        { fetchImpl },
+      );
+      expect(product.name).toBe('Background Cordless Drill');
+      expect(product.retailerProductId).toBe('B0ENRICH01');
+      expect(product.priceAmount).toBe('49.99');
+      expect(product.priceCurrency).toBe('EUR');
+      expect(product.images[0]?.url).toBe('https://m.media-amazon.com/images/I/main.jpg');
+
+      const discovered = await discoverListFromUrl(
+        'https://www.amazon.de/hz/wishlist/ls/PRIVATE',
+        { fetchImpl },
+      );
+      expect(discovered.pageType).toBe('wishlist');
+      expect(discovered.items.map((item) => item.retailerProductId)).toEqual(['B0ENRICH01']);
+
+      await expect(
+        fetchHtmlDocument('https://shop.example/product', {
+          fetchImpl: async () =>
+            new Response('not html', { headers: { 'content-type': 'text/plain' } }),
+        }),
+      ).rejects.toThrow(/did not return HTML/);
+      await expect(
+        fetchHtmlDocument('ftp://shop.example/product', { fetchImpl }),
+      ).rejects.toThrow(/http\(s\)/);
+      await expect(
+        fetchHtmlDocument('https://shop.example/huge', {
+          fetchImpl: async () =>
+            new Response('<html></html>', {
+              headers: { 'content-type': 'text/html', 'content-length': '9999999' },
+            }),
+          maxChars: 100,
+        }),
+      ).rejects.toThrow(/too large/);
+    } finally {
+      dom.window.close();
+      if (originalDOMParser) {
+        Object.defineProperty(globalThis, 'DOMParser', originalDOMParser);
+      } else {
+        Reflect.deleteProperty(globalThis, 'DOMParser');
+      }
+    }
   });
 
   it('normalises interrupted running items to pending on resume', async () => {

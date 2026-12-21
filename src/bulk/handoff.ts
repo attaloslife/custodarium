@@ -74,11 +74,18 @@ export function sanitizeImportHandoff(value: unknown): BulkImportHandoff {
   }
   const record = value as Record<string, unknown>;
   const nextPageUrl = sanitizeUrl(record.nextPageUrl);
+  const sourceTabId =
+    typeof record.sourceTabId === 'number' &&
+    Number.isInteger(record.sourceTabId) &&
+    record.sourceTabId >= 0
+      ? record.sourceTabId
+      : undefined;
   return {
     sourceType: cleanString(record.sourceType, 80) || 'pasted-urls',
     sourceUrl: sanitizeUrl(record.sourceUrl),
     items: sanitizeBulkItems(record.items),
     ...(nextPageUrl ? { nextPageUrl } : {}),
+    ...(sourceTabId !== undefined ? { sourceTabId } : {}),
   };
 }
 
@@ -110,6 +117,7 @@ export function removeImportHandoff(key: string): void {
 export function discoveryToHandoff(
   discovery: AmazonListDiscoveryResult,
   sourceUrl: string,
+  sourceTabId?: number | null,
 ): BulkImportHandoff {
   let sourceHost = '';
   try {
@@ -143,6 +151,9 @@ export function discoveryToHandoff(
     sourceUrl,
     items,
     ...(discovery.nextPageUrl ? { nextPageUrl: discovery.nextPageUrl } : {}),
+    ...(typeof sourceTabId === 'number' && Number.isInteger(sourceTabId) && sourceTabId >= 0
+      ? { sourceTabId }
+      : {}),
   };
 }
 

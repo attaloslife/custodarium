@@ -79,6 +79,11 @@ function startServer() {
       response.end(TINY_PNG);
       return;
     }
+    if (url.pathname === '/wishlist') {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><html><body><h1>Wishlist source tab</h1></body></html>');
+      return;
+    }
     response.writeHead(404, { 'content-type': 'text/plain' });
     response.end('not found');
   };
@@ -257,9 +262,35 @@ async function main() {
           tx.onerror = () => reject(tx.error);
         });
         db.close();
+        const sourceTabId = await new Promise((resolve) => {
+          let tabId = -1;
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            chrome.tabs.onUpdated.removeListener(onUpdated);
+            resolve(tabId);
+          };
+          const onUpdated = (id, info) => {
+            if (id === tabId && info.status === 'complete') finish();
+          };
+          chrome.tabs.onUpdated.addListener(onUpdated);
+          chrome.tabs.create({ url: ${JSON.stringify(`${base}/wishlist`)}, active: false }, (tab) => {
+            if (!tab || typeof tab.id !== 'number') {
+              finish();
+              return;
+            }
+            tabId = tab.id;
+            chrome.tabs.get(tabId, (current) => {
+              if (current && current.status === 'complete') finish();
+            });
+          });
+          setTimeout(finish, 3000);
+        });
         const handoff = {
           sourceType: 'wishlist',
           sourceUrl: ${JSON.stringify(`${base}/wishlist`)},
+          sourceTabId,
           items: [
             { id: 'i1', retailer: '127.0.0.1', retailerProductId: 'B0OK000001', title: 'Product One', url: ${JSON.stringify(`${base}/product/ok1`)}, status: 'pending', attempts: 0 },
             { id: 'i2', retailer: '127.0.0.1', retailerProductId: 'B0DUP00002', title: 'Duplicate Lamp', url: ${JSON.stringify(`${base}/product/ok2`)}, status: 'pending', attempts: 0 },
@@ -314,8 +345,16 @@ async function main() {
       })()`,
     );
     await sleep(150);
+    results.tabCountBefore = await evaluateJson(
+      cdp,
+      `(async () => (await chrome.tabs.query({})).length)()`,
+    );
     await clickButtonByText(cdp, 'Start import');
     await waitForText(cdp, 'Import finished', 45000);
+    results.tabCountAfter = await evaluateJson(
+      cdp,
+      `(async () => (await chrome.tabs.query({})).length)()`,
+    );
 
     results.report = await evaluateJson(
       cdp,
@@ -393,6 +432,8 @@ async function main() {
         results.recentJobs.includes('Completed') &&
         results.recentJobs.includes('1 succeeded') &&
         results.recentJobs.includes('1 failed'),
+      noExtraTabsOpened:
+        results.tabCountBefore > 0 && results.tabCountBefore === results.tabCountAfter,
     };
 
     writeFileSync(join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2));

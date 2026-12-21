@@ -2,10 +2,16 @@ import type { AmazonListDiscoveryResult, AmazonListType } from '../shared/types'
 
 /**
  * Read-only list discovery for Amazon wishlist/cart pages.
- * Self-contained for chrome.scripting.executeScript({ func }). Never clicks, mutates,
- * paginates automatically or bypasses authentication/CAPTCHA; returns visible items only.
+ * Self-contained for chrome.scripting.executeScript({ func }) and direct calls on a parsed
+ * DOMParser document. Never clicks, mutates, paginates automatically or bypasses
+ * authentication/CAPTCHA; returns visible items only.
  */
-export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
+export function discoverAmazonListInPage(
+  providedDocument?: Document,
+  providedPageUrl?: string,
+): AmazonListDiscoveryResult {
+  const rootDocument: Document = providedDocument ?? document;
+  const pageUrl: string = providedPageUrl ?? location.href;
   const MAX_ITEMS = 200;
   const MAX_CONTAINERS = 500;
   const result: AmazonListDiscoveryResult = {
@@ -22,7 +28,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
   const resolveHttpUrl = (value: string | null | undefined): string => {
     if (!value) return '';
     try {
-      const url = new URL(value, location.href);
+      const url = new URL(value, pageUrl);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
       if (url.username || url.password) return '';
       return url.href.slice(0, 2048);
@@ -34,7 +40,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
   const resolveUrl = (value: string | null | undefined): string => {
     if (!value) return '';
     try {
-      const url = new URL(value, location.href);
+      const url = new URL(value, pageUrl);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
       if (url.username || url.password) return '';
       if (!/^(?:[^.]+\.)*amazon\./i.test(url.hostname)) return '';
@@ -45,7 +51,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
   };
 
   try {
-    const page = new URL(location.href);
+    const page = new URL(pageUrl);
     if (!/^(?:[^.]+\.)*amazon\./i.test(page.hostname)) {
       return result;
     }
@@ -176,7 +182,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
       retailer: 'amazon',
       retailerProductId: asin,
       title,
-      url: href || resolveUrl(`${location.origin}/dp/${asin}`),
+      url: href || resolveUrl(`${new URL(pageUrl).origin}/dp/${asin}`),
       ...(imageUrl ? { imageUrl } : {}),
       ...(priceText ? { priceText } : {}),
       listType,
@@ -185,7 +191,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
   };
 
   // Pass 1: cart/wishlist containers exposing data-asin.
-  const candidates = Array.from(document.querySelectorAll('[data-asin]')).slice(0, MAX_CONTAINERS);
+  const candidates = Array.from(rootDocument.querySelectorAll('[data-asin]')).slice(0, MAX_CONTAINERS);
   for (const container of candidates) {
     if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(container)) continue;
@@ -203,13 +209,13 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
 
   // Pass 2: wishlist-style item containers without data-asin (item id / title links).
   // When the classic list container exists, scope strictly to it to avoid side promo widgets.
-  const wishlistListRoot = document.querySelector('#g-items');
+  const wishlistListRoot = rootDocument.querySelector('#g-items');
   const itemContainerSelector =
     '[data-id], [data-itemid], [id^="item_"], .g-item-sortable, [data-reposition-action-params], [data-testid*="wishlist-item" i]';
   const itemContainers = (
     wishlistListRoot
       ? Array.from(wishlistListRoot.querySelectorAll(itemContainerSelector))
-      : Array.from(document.querySelectorAll(itemContainerSelector))
+      : Array.from(rootDocument.querySelectorAll(itemContainerSelector))
   ).slice(0, MAX_CONTAINERS);
   for (const container of itemContainers) {
     if (result.items.length >= MAX_ITEMS) break;
@@ -227,7 +233,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
   // items were found (e.g. private/lazy-rendered wishlists with unfamiliar markup).
   const productLinks = result.items.length === 0
     ? Array.from(
-        document.querySelectorAll(
+        rootDocument.querySelectorAll(
           'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
         ),
       ).slice(0, 800)
@@ -240,10 +246,10 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
     let container = link.closest(
       '[data-asin], [data-id], [data-itemid], [id^="item_"], .g-item-sortable, [data-reposition-action-params], [data-testid*="wishlist-item" i], li',
     );
-    if (!container || container === document.body) {
+    if (!container || container === rootDocument.body) {
       let candidate: Element | null = link.parentElement;
       container = null;
-      for (let depth = 0; depth < 6 && candidate && candidate !== document.body; depth += 1) {
+      for (let depth = 0; depth < 6 && candidate && candidate !== rootDocument.body; depth += 1) {
         if (
           candidate.querySelector('img') &&
           (candidate.querySelector('.a-price') || candidate.querySelector('.a-offscreen') || candidate.matches('[data-id], [data-itemid], li'))
@@ -261,7 +267,7 @@ export function discoverAmazonListInPage(): AmazonListDiscoveryResult {
     addFoundItem(container, asin, link);
   }
 
-  const nextLink = document.querySelector('a[rel="next"], li.a-last a[href]');
+  const nextLink = rootDocument.querySelector('a[rel="next"], li.a-last a[href]');
   const nextPageUrl = resolveUrl(nextLink?.getAttribute('href')) || undefined;
   if (nextPageUrl) result.nextPageUrl = nextPageUrl;
   return result;

@@ -89,7 +89,10 @@ export async function fetchOriginalAsset(
   let response: Response;
   try {
     response = await fetcher(parsed.href, {
-      credentials: 'include',
+      // Media assets are public originals; never send session cookies to asset origins.
+      // This also lets CORS-enabled CDNs (e.g. Amazon media hosts) load without broad
+      // optional host permissions during bulk import.
+      credentials: 'omit',
       redirect: 'follow',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',

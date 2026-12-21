@@ -29,6 +29,7 @@ export interface BulkImportHandoff {
   sourceUrl: string;
   items: BulkImportItem[];
   nextPageUrl?: string;
+  sourceTabId?: number;
 }
 
 export function parseJobQueue(job: ImportJobRecord): BulkImportItem[] {

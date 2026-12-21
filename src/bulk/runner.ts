@@ -33,6 +33,7 @@ export interface BulkImportRunnerOptions {
   concurrency?: number;
   maxRetries?: number;
   retryDelayMs?: number;
+  sourceTabId?: number | null;
   enrichItem?: BulkEnrichHandler;
   saveItem?: BulkSaveHandler;
   onUpdate?: (job: ImportJobRecord) => void;
@@ -88,7 +89,10 @@ export class BulkImportRunner {
     this.concurrency = Math.max(1, options.concurrency ?? 3);
     this.maxRetries = Math.max(0, options.maxRetries ?? 2);
     this.retryDelayMs = Math.max(0, options.retryDelayMs ?? 400);
-    this.enrichItem = options.enrichItem ?? ((item) => enrichProductFromUrl(item.url));
+    const sourceTabId = options.sourceTabId ?? null;
+    this.enrichItem =
+      options.enrichItem ??
+      ((item) => enrichProductFromUrl(item.url, { sourceTabId }));
     this.saveItem = options.saveItem ?? createDefaultSaveHandler(this.db);
     this.onUpdate = options.onUpdate;
     this.persistChain = Promise.resolve(this.cloneJob());

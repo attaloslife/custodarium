@@ -241,9 +241,10 @@ export function App() {
   async function handleOpenBulkImporter(
     discovery: AmazonListDiscoveryResult,
     tabUrl: string,
+    tabId: number,
   ) {
     try {
-      const key = storeImportHandoff(discoveryToHandoff(discovery, tabUrl));
+      const key = storeImportHandoff(discoveryToHandoff(discovery, tabUrl, tabId));
       const url = browser.runtime.getURL(`/import.html?import=${encodeURIComponent(key)}`);
       await browser.tabs.create({ url });
       window.close();
@@ -294,14 +295,17 @@ export function App() {
             <button
               type="button"
               class="popup__primary"
-              onClick={() => void handleOpenBulkImporter(state.discovery, state.tabUrl)}
+              onClick={() =>
+                void handleOpenBulkImporter(state.discovery, state.tabUrl, state.tabId)
+              }
             >
               Open bulk importer
             </button>
           </div>
           <p class="muted popup__hint">
-            Preview, select items and choose a destination folder before importing. Import is
-            read-only and never changes your retailer account.
+            Preview, select items and choose a destination folder before importing. Product
+            pages are read in the background using this list tab — no extra tabs open and no
+            retailer account changes are made.
           </p>
         </section>
       ) : null}

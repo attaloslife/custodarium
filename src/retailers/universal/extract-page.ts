@@ -7,12 +7,19 @@ import type {
 /**
  * Universal page extraction for user-initiated capture.
  *
- * IMPORTANT: This function is injected with chrome.scripting.executeScript({ func }),
- * so it must remain completely self-contained: no module-scope helpers, constants or
- * imported runtime values. It only reads the DOM/location and returns serialisable data.
+ * IMPORTANT: This function is injected with chrome.scripting.executeScript({ func }) and
+ * also called directly on a parsed DOMParser document for background bulk enrichment, so it
+ * must remain completely self-contained: no module-scope helpers, constants or imported
+ * runtime values. It only reads the supplied/current document/location and returns
+ * serialisable data.
  * Priority: JSON-LD → Microdata → Open Graph/meta → visible DOM → manual fallback.
  */
-export function extractPageProduct(): ExtractedCandidate {
+export function extractPageProduct(
+  providedDocument?: Document,
+  providedPageUrl?: string,
+): ExtractedCandidate {
+  const rootDocument: Document = providedDocument ?? document;
+  const pageUrl: string = providedPageUrl ?? location.href;
   const MAX_URL_LENGTH = 2048;
   const MAX_TEXT_LENGTH = 5000;
   const MAX_NAME_LENGTH = 600;
@@ -35,7 +42,6 @@ export function extractPageProduct(): ExtractedCandidate {
     /\b(font|text edge|subtitle|caption|player|search|sort|currency|country|shipping|zoom)\b/i;
   const IDENTIFIER_PATTERN = /^(gtin\d*|ean\d*|upc|isbn\d*|productID)$/i;
 
-  const pageUrl = location.href;
   const result: ExtractedCandidate = {
     sourceUrl: '',
     canonicalUrl: '',
@@ -200,7 +206,7 @@ export function extractPageProduct(): ExtractedCandidate {
       (existing) => existing.toLowerCase() === key.toLowerCase(),
     );
   try {
-    const searchParams = new URL(location.href).searchParams;
+    const searchParams = new URL(pageUrl).searchParams;
     let paramCount = 0;
     for (const [key, value] of searchParams) {
       if (paramCount >= 20) break;
@@ -219,7 +225,7 @@ export function extractPageProduct(): ExtractedCandidate {
   }
 
   const labelForId = (id: string): Element | null => {
-    for (const label of Array.from(document.querySelectorAll('label')).slice(0, 200)) {
+    for (const label of Array.from(rootDocument.querySelectorAll('label')).slice(0, 200)) {
       if (label.getAttribute('for') === id) return label;
     }
     return null;
@@ -246,7 +252,7 @@ export function extractPageProduct(): ExtractedCandidate {
   };
 
   let selectCount = 0;
-  for (const select of Array.from(document.querySelectorAll('select'))) {
+  for (const select of Array.from(rootDocument.querySelectorAll('select'))) {
     if (selectCount >= 50) break;
     selectCount += 1;
     const label = controlLabel(select);
@@ -272,7 +278,7 @@ export function extractPageProduct(): ExtractedCandidate {
 
   let radioCount = 0;
   for (const input of Array.from(
-    document.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked'),
+    rootDocument.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked'),
   )) {
     if (radioCount >= 100) break;
     radioCount += 1;
@@ -324,13 +330,13 @@ export function extractPageProduct(): ExtractedCandidate {
   try {
     const page = new URL(pageUrl);
     result.retailer = page.hostname.toLowerCase().replace(/^www\./, '').slice(0, 200);
-    result.language = clean(document.documentElement.lang, 20).toLowerCase();
+    result.language = clean(rootDocument.documentElement.lang, 20).toLowerCase();
   } catch {
     // Keep blanks for manual capture.
   }
-  result.pageTitle = clean(document.title, 500);
+  result.pageTitle = clean(rootDocument.title, 500);
 
-  const canonicalElement = document.querySelector('link[rel="canonical"]');
+  const canonicalElement = rootDocument.querySelector('link[rel="canonical"]');
   let canonicalUrl = resolveUrl(canonicalElement?.getAttribute('href') ?? '');
   if (canonicalUrl) {
     try {
@@ -384,7 +390,7 @@ export function extractPageProduct(): ExtractedCandidate {
 
   let scriptCount = 0;
   for (const script of Array.from(
-    document.querySelectorAll('script[type="application/ld+json"]'),
+    rootDocument.querySelectorAll('script[type="application/ld+json"]'),
   )) {
     if (scriptCount >= 40) break;
     scriptCount += 1;
@@ -525,7 +531,7 @@ export function extractPageProduct(): ExtractedCandidate {
   }
 
   // 4. Microdata Product fallback.
-  const microdataRoot = Array.from(document.querySelectorAll('[itemtype]'))
+  const microdataRoot = Array.from(rootDocument.querySelectorAll('[itemtype]'))
     .slice(0, 100)
     .find((element) => /schema\.org\/product\b/i.test(element.getAttribute('itemtype') ?? ''));
   if (microdataRoot) {
@@ -571,7 +577,7 @@ export function extractPageProduct(): ExtractedCandidate {
   // 5. Open Graph and standard metadata.
   const metaValues: Record<string, string[]> = {};
   let metaCount = 0;
-  for (const meta of Array.from(document.querySelectorAll('meta'))) {
+  for (const meta of Array.from(rootDocument.querySelectorAll('meta'))) {
     if (metaCount >= 150) break;
     metaCount += 1;
     const key = (meta.getAttribute('property') ?? meta.getAttribute('name') ?? '').toLowerCase();
@@ -596,7 +602,7 @@ export function extractPageProduct(): ExtractedCandidate {
   for (const imageUrl of metaValues['twitter:image'] ?? []) addImage(imageUrl, 'open-graph');
 
   // 6. Visible DOM fallback, bounded to avoid excessive traversal.
-  const h1 = document.querySelector('h1');
+  const h1 = rootDocument.querySelector('h1');
   assignField('name', clean(h1?.textContent, MAX_NAME_LENGTH), 'visible-dom', MAX_NAME_LENGTH);
   if (!result.name) {
     assignField('name', result.pageTitle, 'page-title', MAX_NAME_LENGTH);
@@ -622,7 +628,7 @@ export function extractPageProduct(): ExtractedCandidate {
       if (priceFound) break;
       let elements: Element[] = [];
       try {
-        elements = Array.from(document.querySelectorAll(selector)).slice(0, 20);
+        elements = Array.from(rootDocument.querySelectorAll(selector)).slice(0, 20);
       } catch {
         continue;
       }
@@ -706,7 +712,7 @@ export function extractPageProduct(): ExtractedCandidate {
     if (result.images.length >= MAX_IMAGES) break;
     let elements: Element[] = [];
     try {
-      elements = Array.from(document.querySelectorAll(selector)).slice(0, 20);
+      elements = Array.from(rootDocument.querySelectorAll(selector)).slice(0, 20);
     } catch {
       continue;
     }
@@ -737,7 +743,7 @@ export function extractPageProduct(): ExtractedCandidate {
     .filter((token) => token.length >= 4)
     .slice(0, 8);
   let imageElementCount = 0;
-  for (const image of Array.from(document.querySelectorAll('img'))) {
+  for (const image of Array.from(rootDocument.querySelectorAll('img'))) {
     if (imageElementCount >= 200 || result.images.length >= MAX_IMAGES) break;
     imageElementCount += 1;
     if (prioritizedImages.has(image)) continue;
@@ -786,7 +792,7 @@ export function extractPageProduct(): ExtractedCandidate {
   }
 
   let anchorCount = 0;
-  for (const anchor of Array.from(document.querySelectorAll('a[href]'))) {
+  for (const anchor of Array.from(rootDocument.querySelectorAll('a[href]'))) {
     if (anchorCount >= 300 || result.documents.length >= MAX_DOCUMENTS) break;
     anchorCount += 1;
     const href = anchor.getAttribute('href') ?? '';

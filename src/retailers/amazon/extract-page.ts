@@ -3,12 +3,18 @@ import type { ExtractedCandidate } from '../../capture/types';
 /**
  * Amazon product-page adapter extraction (synthetic-fixture verified baseline).
  *
- * IMPORTANT: Injected with chrome.scripting.executeScript({ func }); keep completely
+ * IMPORTANT: Injected with chrome.scripting.executeScript({ func }) and also called
+ * directly on a parsed DOMParser document for background bulk enrichment; keep completely
  * self-contained (no module-scope runtime helpers/constants). Read-only; no credentials,
- * no auth/CAPTCHA bypass, no cart mutation, no background network calls.
+ * no auth/CAPTCHA bypass, no cart mutation, no network calls.
  * Regional selector variations require live verification before compatibility claims.
  */
-export function extractAmazonProduct(): ExtractedCandidate {
+export function extractAmazonProduct(
+  providedDocument?: Document,
+  providedPageUrl?: string,
+): ExtractedCandidate {
+  const rootDocument: Document = providedDocument ?? document;
+  const pageUrl: string = providedPageUrl ?? location.href;
   const MAX_TEXT_LENGTH = 5000;
   const MAX_NAME_LENGTH = 600;
   const MAX_IMAGES = 20;
@@ -75,7 +81,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     const trimmed = value.trim();
     if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('javascript:')) return '';
     try {
-      const url = new URL(trimmed, location.href);
+      const url = new URL(trimmed, pageUrl);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
       if (url.username || url.password) return '';
       return url.href.slice(0, 2048);
@@ -141,7 +147,6 @@ export function extractAmazonProduct(): ExtractedCandidate {
     sources.specifications = 'amazon';
   };
 
-  const pageUrl = location.href;
   const IS_ASIN = /^[A-Z0-9]{10}$/i;
   const extractAsinFromUrl = (value: string): string => {
     try {
@@ -167,7 +172,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   const marketCurrency = (() => {
     let host = '';
     try {
-      host = location.hostname.toLowerCase();
+      host = new URL(pageUrl).hostname.toLowerCase();
     } catch {
       return 'USD';
     }
@@ -195,14 +200,14 @@ export function extractAmazonProduct(): ExtractedCandidate {
     const page = new URL(pageUrl);
     finalResult.sourceUrl = resolveUrl(pageUrl) || pageUrl.slice(0, 2048);
     finalResult.retailer = page.hostname.toLowerCase().replace(/^www\./, '').slice(0, 200);
-    finalResult.language = clean(document.documentElement.lang, 20).toLowerCase();
+    finalResult.language = clean(rootDocument.documentElement.lang, 20).toLowerCase();
   } catch {
     finalResult.sourceUrl = pageUrl.slice(0, 2048);
   }
-  finalResult.pageTitle = clean(document.title, 500);
+  finalResult.pageTitle = clean(rootDocument.title, 500);
 
   let pageAsin = extractAsinFromUrl(pageUrl);
-  const canonicalLink = document.querySelector('link[rel="canonical"]');
+  const canonicalLink = rootDocument.querySelector('link[rel="canonical"]');
   const canonicalHref = resolveUrl(canonicalLink?.getAttribute('href') ?? '');
   if (!pageAsin && canonicalHref) pageAsin = extractAsinFromUrl(canonicalHref);
 
@@ -214,7 +219,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
       '#averageCustomerReviews[data-asin]',
     ];
     for (const selector of selectors) {
-      const element = document.querySelector(selector);
+      const element = rootDocument.querySelector(selector);
       if (!element) continue;
       const value =
         element.getAttribute('value') ??
@@ -228,7 +233,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
 
   const selectedVariantAsin = (() => {
     const selectedElements = Array.from(
-      document.querySelectorAll(
+      rootDocument.querySelectorAll(
         '#twister .a-button-selected, #twister .swatchSelect, #twister [aria-checked="true"], [id^="variation_"] .a-button-selected, [id^="variation_"] .swatchSelect',
       ),
     ).slice(0, 30);
@@ -258,7 +263,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   }
 
   // Title.
-  const titleElement = document.querySelector('#productTitle, #ebooksProductTitle, #title');
+  const titleElement = rootDocument.querySelector('#productTitle, #ebooksProductTitle, #title');
   assignField('name', clean(titleElement?.textContent, MAX_NAME_LENGTH), 'amazon', MAX_NAME_LENGTH);
 
   // Selected variation controls.
@@ -296,7 +301,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     }
   };
 
-  for (const container of Array.from(document.querySelectorAll('[id^="variation_"]')).slice(0, 25)) {
+  for (const container of Array.from(rootDocument.querySelectorAll('[id^="variation_"]')).slice(0, 25)) {
     const containerId = container.id;
     const attr = containerId.replace(/^variation_/i, '').replace(/_name$/i, '');
     if (!/^[a-z0-9_]+$/i.test(attr)) continue;
@@ -333,7 +338,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   }
 
   for (const select of Array.from(
-    document.querySelectorAll(
+    rootDocument.querySelectorAll(
       'select[id^="native_dropdown_selected_"], select[name^="dropdown_selected_"], select[id^="dropdown_selected_"]',
     ),
   ).slice(0, 20)) {
@@ -345,7 +350,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     const attrMatch = descriptor.match(/(?:selected_|dropdown_selected_)([a-z0-9_]+)/i);
     const attr = attrMatch?.[1]?.replace(/_name$/i, '') ?? '';
     const labelled = select.id
-      ? document.querySelector(`label[for="${select.id.replace(/"/g, '\\"')}"]`)
+      ? rootDocument.querySelector(`label[for="${select.id.replace(/"/g, '\\"')}"]`)
       : null;
     const key =
       clean(labelled?.textContent, 80).replace(/[:：]\s*$/g, '') ||
@@ -378,7 +383,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   const collectRows = (selector: string, section: string): void => {
     let rows: Element[] = [];
     try {
-      rows = Array.from(document.querySelectorAll(selector)).slice(0, 120);
+      rows = Array.from(rootDocument.querySelectorAll(selector)).slice(0, 120);
     } catch {
       return;
     }
@@ -399,7 +404,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   collectRows('#technicalSpecifications_section_1 tr', 'Technical details');
 
   for (const item of Array.from(
-    document.querySelectorAll(
+    rootDocument.querySelectorAll(
       '#detailBullets_feature_div li, #detailBulletsWrapper_feature_div li',
     ),
   ).slice(0, 120)) {
@@ -435,7 +440,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     return '';
   };
 
-  const bylineRaw = clean(document.querySelector('#bylineInfo')?.textContent ?? '', 250);
+  const bylineRaw = clean(rootDocument.querySelector('#bylineInfo')?.textContent ?? '', 250);
   const bylineBrand = bylineRaw
     .replace(/^visit the\s+/i, '')
     .replace(/^brand\s*:\s*/i, '')
@@ -557,7 +562,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     if (finalResult.priceAmount) break;
     let elements: Element[] = [];
     try {
-      elements = Array.from(document.querySelectorAll(selector)).slice(0, 10);
+      elements = Array.from(rootDocument.querySelectorAll(selector)).slice(0, 10);
     } catch {
       continue;
     }
@@ -578,9 +583,9 @@ export function extractAmazonProduct(): ExtractedCandidate {
 
   // Rating and counts.
   const ratingRaw =
-    clean(document.querySelector('#acrPopover')?.getAttribute('title') ?? '', 120) ||
+    clean(rootDocument.querySelector('#acrPopover')?.getAttribute('title') ?? '', 120) ||
     clean(
-      document.querySelector('#acrPopover .a-icon-alt, #averageCustomerReviews .a-icon-alt')
+      rootDocument.querySelector('#acrPopover .a-icon-alt, #averageCustomerReviews .a-icon-alt')
         ?.textContent ?? '',
       120,
     );
@@ -590,7 +595,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     assignField('ratingScale', '5', 'amazon', 40);
   }
   const ratingCountRaw = clean(
-    document.querySelector('#acrCustomerReviewText')?.textContent ?? '',
+    rootDocument.querySelector('#acrCustomerReviewText')?.textContent ?? '',
     120,
   );
   const ratingCountMatch = ratingCountRaw.match(/(\d[\d.,\s]*\d|\d)/);
@@ -601,18 +606,18 @@ export function extractAmazonProduct(): ExtractedCandidate {
 
   // Availability, seller, shipping.
   const availabilityText = clean(
-    document.querySelector('#availability')?.textContent ??
-      document.querySelector('#outOfStock')?.textContent ??
+    rootDocument.querySelector('#availability')?.textContent ??
+      rootDocument.querySelector('#outOfStock')?.textContent ??
       '',
     120,
   );
   assignField('availability', availabilityText, 'amazon', 120);
 
   const sellerProfile = clean(
-    document.querySelector('#sellerProfileTriggerId')?.textContent ?? '',
+    rootDocument.querySelector('#sellerProfileTriggerId')?.textContent ?? '',
     200,
   );
-  const merchantInfo = clean(document.querySelector('#merchant-info')?.textContent ?? '', 300);
+  const merchantInfo = clean(rootDocument.querySelector('#merchant-info')?.textContent ?? '', 300);
   const sellerMatch = merchantInfo.match(
     /(?:sold by|verkauft von|vendu par|vendido por)\s+(.+?)(?:\.|$)/i,
   );
@@ -620,7 +625,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   assignField('seller', sellerText.replace(/\.$/g, ''), 'amazon', 300);
 
   const deliveryText = clean(
-    document.querySelector(
+    rootDocument.querySelector(
       '#deliveryBlockMessage, #mir-layout-DELIVERY_BLOCK, #priceBadging_feature_div, #ourprice_shippingmessage',
     )?.textContent ?? '',
     400,
@@ -652,7 +657,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
   }
 
   // Description.
-  const descriptionElement = document.querySelector(
+  const descriptionElement = rootDocument.querySelector(
     '#productDescription, #bookDescription_feature_div',
   );
   let description = descriptionElement
@@ -660,7 +665,7 @@ export function extractAmazonProduct(): ExtractedCandidate {
     : '';
   if (!description) {
     const bullets = Array.from(
-      document.querySelectorAll('#feature-bullets ul li, #featurebullets_feature_div li'),
+      rootDocument.querySelectorAll('#feature-bullets ul li, #featurebullets_feature_div li'),
     )
       .slice(0, 10)
       .map((item) => clean(item.textContent, 600))
@@ -733,24 +738,24 @@ export function extractAmazonProduct(): ExtractedCandidate {
   ]) {
     let elements: Element[] = [];
     try {
-      elements = Array.from(document.querySelectorAll(selector)).slice(0, 5);
+      elements = Array.from(rootDocument.querySelectorAll(selector)).slice(0, 5);
     } catch {
       continue;
     }
     for (const element of elements) addImageElement(element);
   }
   for (const image of Array.from(
-    document.querySelectorAll('#altImages img, #imageBlock img, #thumbImages img'),
+    rootDocument.querySelectorAll('#altImages img, #imageBlock img, #thumbImages img'),
   ).slice(0, 60)) {
     addImageElement(image);
   }
-  for (const image of Array.from(document.querySelectorAll('img[data-old-hires]')).slice(0, 40)) {
+  for (const image of Array.from(rootDocument.querySelectorAll('img[data-old-hires]')).slice(0, 40)) {
     addImageElement(image);
   }
 
   // Documents.
   let anchorCount = 0;
-  for (const anchor of Array.from(document.querySelectorAll('a[href]'))) {
+  for (const anchor of Array.from(rootDocument.querySelectorAll('a[href]'))) {
     if (anchorCount >= 300 || finalResult.documents.length >= MAX_DOCUMENTS) break;
     anchorCount += 1;
     const resolved = resolveUrl(anchor.getAttribute('href'));

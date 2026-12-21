@@ -31,7 +31,6 @@ import {
   type BulkImportItem,
 } from '../../bulk/types';
 import { parsePastedUrls } from '../../bulk/urls';
-import { isAmazonHost } from '../../retailers/amazon/detect';
 import { openDashboard } from '../../utils/extension';
 
 function readInitialHandoff(): { key: string; handoff: BulkImportHandoff | null } {
@@ -54,11 +53,6 @@ function folderOptions(folders: FolderRecord[]): Array<{ id: string; label: stri
   };
   visit(buildFolderTree(folders));
   return options;
-}
-
-function isAmazonRetailer(retailer: string): boolean {
-  const normalized = retailer.toLowerCase().replace(/^www\./, '');
-  return normalized === 'amazon' || isAmazonHost(normalized);
 }
 
 function jobSourceLabel(job: ImportJobRecord): string {
@@ -93,6 +87,7 @@ export function App() {
   const [duplicateNames, setDuplicateNames] = useState<Map<string, string>>(new Map());
   const [sourceType] = useState(initial.handoff?.sourceType ?? 'pasted-urls');
   const [sourceUrl] = useState(initial.handoff?.sourceUrl ?? '');
+  const [sourceTabId] = useState<number | null>(initial.handoff?.sourceTabId ?? null);
   const [nextPageUrl, setNextPageUrl] = useState<string | undefined>(
     initial.handoff?.nextPageUrl,
   );
@@ -215,12 +210,14 @@ export function App() {
     setNotice('');
     setBusy(true);
     try {
-      const permissionPromise = requestMediaPermissions([nextPageUrl]);
-      const permission = await permissionPromise;
-      if (!permission.granted) {
-        throw new Error('Permission to load the next list page was not granted.');
+      if (sourceTabId === null) {
+        const permissionPromise = requestMediaPermissions([nextPageUrl]);
+        const permission = await permissionPromise;
+        if (!permission.granted) {
+          throw new Error('Permission to load the next list page was not granted.');
+        }
       }
-      const discovery = await discoverListFromUrl(nextPageUrl);
+      const discovery = await discoverListFromUrl(nextPageUrl, { sourceTabId });
       const pageHandoff = discoveryToHandoff(discovery, nextPageUrl);
       setItems((previous) => mergeBulkItems(previous, pageHandoff.items));
       setNextPageUrl(discovery.nextPageUrl);
@@ -240,6 +237,7 @@ export function App() {
       job: jobRecord,
       concurrency: 3,
       maxRetries: 2,
+      sourceTabId,
       onUpdate: (updated) => {
         if (runnerRef.current === runner) setJob(updated);
       },
@@ -273,21 +271,15 @@ export function App() {
     setNotice('');
     setBusy(true);
     try {
-      const urls = selectedItems.map((item) => item.url);
-      if (selectedItems.some((item) => isAmazonRetailer(item.retailer))) {
-        urls.push(
-          'https://m.media-amazon.com/',
-          'https://images-na.ssl-images-amazon.com/',
-          'https://images-eu.ssl-images-amazon.com/',
-          'https://images-fe.ssl-images-amazon.com/',
-        );
-      }
-      const permissionPromise = requestMediaPermissions(urls);
-      const permission = await permissionPromise;
-      if (!permission.granted) {
-        throw new Error(
-          'Permission to read the selected product pages/media origins was not granted.',
-        );
+      if (sourceTabId === null) {
+        const urls = selectedItems.map((item) => item.url);
+        const permissionPromise = requestMediaPermissions(urls);
+        const permission = await permissionPromise;
+        if (!permission.granted) {
+          throw new Error(
+            'Permission to read the selected product pages in the background was not granted.',
+          );
+        }
       }
       const db = database ?? (await getDatabase());
       const created = await createImportJob(
@@ -337,6 +329,16 @@ export function App() {
     }
     if (!job) return;
     try {
+      if (sourceTabId === null) {
+        const pendingUrls = parseJobQueue(job)
+          .filter((item) => item.status === 'pending' || item.status === 'running')
+          .map((item) => item.url);
+        const permissionPromise = requestMediaPermissions(pendingUrls);
+        const permission = await permissionPromise;
+        if (!permission.granted) {
+          throw new Error('Permission to read the pending product pages was not granted.');
+        }
+      }
       const db = database ?? (await getDatabase());
       const fresh = await db.import_jobs.get(job.id);
       if (!fresh) throw new Error('Import job no longer exists.');
@@ -368,6 +370,16 @@ export function App() {
   async function handleRetryFailed(): Promise<void> {
     if (!job || runnerState !== 'idle') return;
     try {
+      if (sourceTabId === null) {
+        const failedUrls = parseJobQueue(job)
+          .filter((item) => item.status === 'failed')
+          .map((item) => item.url);
+        const permissionPromise = requestMediaPermissions(failedUrls);
+        const permission = await permissionPromise;
+        if (!permission.granted) {
+          throw new Error('Permission to read the failed product pages was not granted.');
+        }
+      }
       const db = database ?? (await getDatabase());
       const fresh = await db.import_jobs.get(job.id);
       if (!fresh) throw new Error('Import job no longer exists.');
@@ -734,8 +746,11 @@ export function App() {
                 : `Start import (${selectedItems.length} selected)`}
             </button>
             <p class="muted import__hint">
-              Import reads product pages and stores metadata plus the primary image locally;
-              it never changes your cart, wishlist or account. Missing data is not invented.
+              {sourceTabId !== null
+                ? 'Product pages are fetched in the background using your open list tab — no extra tabs open and no extra site permission is needed. Keep that tab open until the import finishes. '
+                : 'Product pages are fetched in the background after a one-time site access permission prompt for the selected product origins — no tabs will open. '}
+              Import stores metadata plus the primary image locally and never changes your cart,
+              wishlist or account. Missing data is not invented.
             </p>
           </div>
         ) : null}

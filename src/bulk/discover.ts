@@ -1,11 +1,17 @@
-import { browser } from 'wxt/browser';
 import { discoverAmazonListInPage } from '../retailers/amazon/discover-page';
 import type { AmazonListDiscoveryResult } from '../retailers/shared/types';
-import { waitForTabComplete } from './tab-utils';
+import { fetchHtmlDocument, parseHtmlDocument } from './fetch-html';
+import { fetchHtmlViaSourceTab } from './source-tab';
+
+export interface DiscoverListOptions {
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  sourceTabId?: number | null;
+}
 
 export async function discoverListFromUrl(
   url: string,
-  options: { timeoutMs?: number } = {},
+  options: DiscoverListOptions = {},
 ): Promise<AmazonListDiscoveryResult> {
   let parsed: URL;
   try {
@@ -16,27 +22,20 @@ export async function discoverListFromUrl(
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('Only http(s) list URLs can be discovered.');
   }
-  const tab = await browser.tabs.create({ url: parsed.href, active: false });
-  if (tab.id === undefined) {
-    throw new Error('Could not open a background list tab.');
-  }
-  const tabId = tab.id;
-  try {
-    await waitForTabComplete(tabId, options.timeoutMs ?? 30_000);
-    const results = await browser.scripting.executeScript({
-      target: { tabId },
-      func: discoverAmazonListInPage,
-    });
-    const discovery = results[0]?.result as AmazonListDiscoveryResult | undefined;
-    if (!discovery) {
-      throw new Error('No list information could be read from the page.');
-    }
-    return discovery;
-  } finally {
+  let fetched: { html: string; finalUrl: string };
+  if (options.sourceTabId !== undefined && options.sourceTabId !== null) {
     try {
-      await browser.tabs.remove(tabId);
-    } catch {
-      // Tab already closed.
+      fetched = await fetchHtmlViaSourceTab(options.sourceTabId, parsed.href);
+    } catch (sourceError) {
+      try {
+        fetched = await fetchHtmlDocument(parsed.href, options);
+      } catch {
+        throw sourceError;
+      }
     }
+  } else {
+    fetched = await fetchHtmlDocument(parsed.href, options);
   }
+  const document = parseHtmlDocument(fetched.html);
+  return discoverAmazonListInPage(document, fetched.finalUrl);
 }
