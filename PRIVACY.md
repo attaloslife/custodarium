@@ -1,6 +1,14 @@
-# Privacy Policy — intended design (not released)
-Custodarium is planned as a local-first extension that stores shopping/product information, notes, selected original images, attachments and folders in the user's browser profile. It does not require an Attalos account, backend, telemetry, remote analytics, advertising, affiliate rewriting or automatic cloud storage.
+# Privacy Policy - pre-release implementation summary (not published/audited)
 
-It will access user-authorised product pages/lists to perform capture/import; it must never intentionally collect retailer passwords, cookies, payment methods, delivery addresses, order histories or general browsing history. No site account changes or purchases.
+**Status:** pre-release summary matching the v0.9.5 codebase; not independently audited and not a substitute for legal/store-policy review before publishing.
 
-Users can explicitly export their own local data. Exported .custodarium files are unencrypted in v1 and can expose shopping interests. Removing an extension/browser profile may lose local data. This document describes the *approved requirement*, not independently audited implemented behavior; revise against actual code before publishing.
+Custodarium is a local-first browser extension that stores shopping/product information, notes, selected original images, documents, optional sanitised static snapshots, folders and links in the user's browser profile (IndexedDB/OPFS). It does not require an Attalos account, backend, telemetry, remote analytics, advertising, affiliate-link rewriting or automatic cloud storage.
+
+- **Data stored locally:** product metadata, specifications, original downloaded media/documents, thumbnails, notes/folders/tags/links, optional inert sanitised HTML snapshots, settings and archive/import metadata. No individual reviews are stored.
+- **Site access:** product pages/lists are read only after explicit user action (toolbar click, Advanced Save, import start or explicit optional-host-permission consent) using `activeTab`/`scripting` and narrowly requested optional `http/https` media origins. Media fetches omit credentials. No retailer passwords, cookies, payment data, delivery addresses, order histories or general browsing history are intentionally collected; no cart/wishlist/account mutations or purchases are performed.
+- **Network:** no telemetry/analytics or extension-service backend requests. Network access occurs only for user-authorised retailer page/list reads and selected media/document downloads during capture/import; archive/snapshot/compare/revisit operations work offline.
+- **Export:** users may explicitly export their local library as `.custodarium` archives. Archives are **unencrypted** in v1 and can reveal saved interests, notes and files; SHA-256 checksums detect corruption, not authenticity. Users should keep archives private.
+- **Deletion/retention:** deleting products/assets/Trash removes local records/media (reference-safe); removing the extension or clearing the browser profile can delete all local data. Backup reminder/Archives export is provided.
+- **Permissions:** minimal manifest permissions (`unlimitedStorage`, `activeTab`, `scripting`, optional `http/https` host permissions) are documented in `docs/security/PERMISSIONS.md`.
+
+See `docs/security/SECURITY_REVIEW.md` for v0.9.5 security/privacy hardening evidence, `docs/security/DATA_HANDLING.md` for data lifecycle, and `docs/release/RELEASE_CHECKLIST.md` for remaining pre-beta/store-policy tasks.

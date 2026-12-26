@@ -10,3 +10,5 @@
 **Risk disclosure:** user archive export is unencrypted and may expose sensitive shopping interests; deletion of browser profile/extension may destroy local data; operating-system compromise is not eliminated by extension storage isolation; no built-in antivirus. SHA-256 is integrity, not proof of authenticity.
 
 **Documentation/release obligations:** privacy policy, security reporting, dependency licence notices, store disclosures, threat-model review, release checksums and feasible SBOM.
+
+**v0.9.5 review status:** automated adversarial HTML/archive/file tests, manifest/CSP/background static guards, production-dependency audit (`npm audit --omit=dev`: 0 vulnerabilities), accessibility-tree audit and bounded browser performance/archive benchmarks are recorded in `docs/security/SECURITY_REVIEW.md` and `docs/testing/HARDENING_RESULTS.md`. Independent security audit, dev-toolchain advisory disposition, headed quota/idle-RAM checks, live retailer verification, store-policy validation and confidential vulnerability-reporting channel remain open before stable release (`docs/release/RELEASE_CHECKLIST.md`).

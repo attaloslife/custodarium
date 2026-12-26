@@ -14,8 +14,12 @@
 
 These are within the preliminary 10k search target (<200 ms) at the **helper level**. The test uses generous CI-safe ceilings (500 ms) and logs timings with `npx vitest run tests/performance.test.ts --reporter=verbose`.
 
+## v0.9.5 full-browser benchmark
+
+Full-browser headless Brave results (10k: load 817 ms, targeted search 20.7 ms, broad search 18.6 ms, 6 virtualised cards rendered, JS heap 22.5 MB; 50k: load 2,785 ms, targeted search 62.8 ms, broad search 41.1 ms, JS heap 78.8 MB with 6 rendered cards) are recorded in `docs/testing/HARDENING_RESULTS.md`. The benchmark also caught and fixed a narrow responsive-layout regression where `.library { height: auto }` let results expand to full content height and render every row; the mobile layout now constrains `.products-view` to `65vh` with explicit flex-basis so virtualisation works at all viewport sizes.
+
 ## Scope / limitations
 
-- Measures pure search-index, filtering, sorting and virtual-window helpers, not full browser IndexedDB read latency, DOM commit or image decoding time.
-- Browser dashboard uses scroll virtualisation (only visible rows/cards are mounted) and cached thumbnails; a full browser 10k-product benchmark remains part of v0.9.5 hardening.
+- The original helper-level table above measures pure search-index, filtering, sorting and virtual-window helpers, not full browser IndexedDB read latency, DOM commit or image decoding time.
+- Browser dashboard uses scroll virtualisation (only visible rows/cards are mounted) and cached thumbnails; the v0.9.5 full-browser benchmark uses synthetic metadata-only products (no image decoding), so image-heavy libraries still need separate evaluation.
 - Numbers vary by machine; re-run before making future performance claims.

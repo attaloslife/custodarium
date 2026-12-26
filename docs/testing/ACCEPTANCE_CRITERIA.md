@@ -7,3 +7,5 @@
 **Portability:** exact original bytes, all links/tags/notes/metadata, manifest/checksum/schema validation, safe non-destructive import, cross-browser/OS roundtrip tests at scheduled ports.
 **Security/privacy:** no telemetry, no credential extraction, no active snapshot/script injection, no automatic account changes/background polling; adversarial ZIP/HTML tests.
 **Release:** automated tests plus measured performance, browser-specific manual testing, clear limitations and store-policy compliance.
+
+**v0.9.5 hardening evidence (2026-12-26):** automated adversarial/sanitisation, manifest/CSP/background guards, accessibility-tree audit, full-browser 10k/50k dashboard benchmark and bounded 1,000-entry/65.5 MB incompressible archive export/import benchmark passed; see `docs/testing/HARDENING_RESULTS.md`. Headed quota/eviction/idle RAM, live retailer matrix, manual cross-browser/OS archive round trips and store-policy/release checks remain open prerequisites.

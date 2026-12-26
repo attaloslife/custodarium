@@ -69,6 +69,63 @@ describe('rich-text note sanitisation', () => {
     }
   });
 
+  it('resists encoded/obfuscated links and active/embedded content variants', () => {
+    const dirty =
+      '<p>' +
+      '<a href="javascript&#58;alert(1)">encoded js</a>' +
+      '<a href="&#106;avascript:alert(1)">entity js</a>' +
+      '<a href="  \t\njavascript:alert(1)">whitespace js</a>' +
+      '<a href="//evil.test/path">protocol-relative</a>' +
+      '<a href="https://example.test/ok" ping="https://evil.test/track">tracked link</a>' +
+      '</p>' +
+      '<template><script>window.templateXss=1</script><p>template text</p></template>' +
+      '<math><mtext>math text</mtext></math>' +
+      '<base href="https://evil.test/" />' +
+      '<meta http-equiv="refresh" content="0;url=https://evil.test" />' +
+      '<link rel="stylesheet" href="https://evil.test/x.css" />' +
+      '<picture><source srcset="https://evil.test/x.webp" /><img src="https://evil.test/x.png" /></picture>' +
+      '<video poster="https://evil.test/p.png"><source src="https://evil.test/v.mp4" /></video>' +
+      '<audio src="https://evil.test/a.mp3"></audio>' +
+      '<canvas width="10" height="10"></canvas>' +
+      '<object data="https://evil.test/o.pdf"></object>' +
+      '<embed src="https://evil.test/e.swf" />' +
+      '<a href="https://example.test/ok" target="_self" rel="opener" download="x">safe target</a>';
+    const cleaned = sanitizeNoteHtml(dirty);
+    expect(cleaned).toContain('tracked link');
+    expect(cleaned).toContain('safe target');
+    expect(cleaned).toContain('https://example.test/ok');
+    expect(cleaned).toContain('target="_blank"');
+    expect(cleaned).toContain('rel="noopener noreferrer"');
+    for (const forbidden of [
+      'javascript',
+      'vbscript',
+      'data:',
+      '//evil.test',
+      'ping=',
+      'templateXss',
+      '<template',
+      '<script',
+      '<math',
+      '<base',
+      '<meta',
+      '<link',
+      '<picture',
+      '<source',
+      '<video',
+      '<audio',
+      '<canvas',
+      '<object',
+      '<embed',
+      'target="_self"',
+      'rel="opener"',
+      'download=',
+      'https://evil.test',
+    ]) {
+      expect(cleaned).not.toContain(forbidden);
+    }
+    expect(sanitizeNoteHtml('<a href="&#x6a;avascript:alert(1)">bad</a>')).not.toContain('href=');
+  });
+
   it('returns empty string for empty input and converts to plain text for search', () => {
     expect(sanitizeNoteHtml('')).toBe('');
     expect(htmlToPlainText('<p>Hello <strong>world</strong></p><ul><li>Item</li></ul>')).toBe(

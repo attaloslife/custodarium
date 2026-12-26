@@ -98,6 +98,91 @@ describe('snapshot sanitisation', () => {
     expect(documentHtml).not.toContain('<p onclick');
   });
 
+  it('resists mutation/encoded URL payloads and strips embedded active vectors', () => {
+    const dirty = `
+      <!doctype html><html><body>
+        <article>
+          <h1>Adversarial</h1>
+          <p>
+            <a href="javascript&#58;alert(1)">entity js</a>
+            <a href="&#106;avascript:alert(1)">entity js 2</a>
+            <a href="  \t javascript:alert(1)">whitespace js</a>
+            <a href="data:text/html,<script>alert(1)</script>">data url</a>
+            <a href="//evil.test/x">protocol relative</a>
+            <a href="https://example.test/ok" ping="https://evil.test/p" target="_self" rel="opener" download="x">safe</a>
+          </p>
+          <template><script>window.templateXss=1</script><p>hidden</p></template>
+          <math><mtext>math</mtext></math>
+          <svg><foreignObject><iframe srcdoc="<script>alert(1)</script>"></iframe></foreignObject></svg>
+          <base href="https://evil.test/" />
+          <meta http-equiv="refresh" content="0;url=https://evil.test" />
+          <link rel="stylesheet" href="https://evil.test/x.css" />
+          <picture><source srcset="https://evil.test/x.webp" /><img src="https://evil.test/x.png" /></picture>
+          <video poster="https://evil.test/p.png"><source src="https://evil.test/v.mp4" /></video>
+          <audio src="https://evil.test/a.mp3"></audio>
+          <canvas width="10" height="10"></canvas>
+          <object data="https://evil.test/o.pdf"></object>
+          <embed src="https://evil.test/e.swf" />
+          <form action="https://evil.test"><button formaction="https://evil.test">Send</button><input autofocus onfocus="x()" /></form>
+          <div style="background:url(https://evil.test/x)" onmouseover="x()" data-x="1" id="x" class="y">Safe text</div>
+          <details open ontoggle="x()"><summary>Summary</summary>Body</details>
+        </article>
+      </body></html>
+    `;
+    const clean = sanitizeSnapshotHtml(dirty);
+    expect(clean).toContain('<h2>Adversarial</h2>');
+    expect(clean).toContain('entity js');
+    expect(clean).toContain('https://example.test/ok');
+    expect(clean).toContain('Safe text');
+    expect(clean).toContain('Summary');
+    for (const forbidden of [
+      'javascript',
+      'vbscript',
+      'data:',
+      '//evil.test',
+      'ping=',
+      'templateXss',
+      'srcdoc',
+      '<template',
+      '<script',
+      '<math',
+      '<svg',
+      '<foreignObject',
+      '<iframe',
+      '<base',
+      '<meta',
+      '<link',
+      '<picture',
+      '<source',
+      '<img',
+      '<video',
+      '<audio',
+      '<canvas',
+      '<object',
+      '<embed',
+      '<form',
+      '<button',
+      '<input',
+      'formaction',
+      'style=',
+      'onmouseover',
+      'onfocus',
+      'ontoggle',
+      'data-x',
+      'id=',
+      'class=',
+      'target="_self"',
+      'rel="opener"',
+      'download=',
+      'https://evil.test',
+    ]) {
+      expect(clean).not.toContain(forbidden);
+    }
+    expect(clean).toContain('target="_blank"');
+    expect(clean).toContain('rel="noopener noreferrer"');
+    expect(sanitizeSnapshotHtml(clean)).toBe(clean);
+  });
+
   it('extracts a bounded inert snapshot from the page isolated world function', () => {
     dom.window.document.body.innerHTML = `
       <main>

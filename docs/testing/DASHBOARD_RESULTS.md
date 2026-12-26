@@ -1,7 +1,7 @@
 # Dashboard results — v0.3.0 offline library dashboard
 
 **Date:** 2026-12-19
-**Status:** unit tests and headless Brave dashboard smoke test passed; large-library performance targets remain unbenchmarked.
+**Status:** unit tests and headless Brave dashboard smoke test passed; full-browser 10k/50k performance and accessibility-tree hardening results are recorded in `docs/testing/HARDENING_RESULTS.md` (v0.9.5); manual screen-reader/headed checks remain pending.
 
 ## Implemented scope
 
@@ -51,7 +51,7 @@
 
 ## Not verified yet / known limitations
 
-- 10,000-product search/dashboard performance budgets were not benchmarked in this pass (virtualisation and search-index helpers are in place; still unmeasured).
+- 10,000-product search/dashboard performance budgets were not benchmarked in this pass (virtualisation and search-index helpers were in place; full-browser 10k/50k measurements are now recorded in `docs/testing/HARDENING_RESULTS.md`, v0.9.5).
 - Dashboard product overview displays the saved original thumbnail (Blob-backed); cards use stored thumbnails. Thumbnail generation still needs a large-library benchmark before performance targets can be claimed.
 - No import/export, settings screen, backup workflow, comparison view, revisit-diff or snapshot capture in this milestone (later versions); the backup reminder was informational here and was connected to the dashboard Archives dialog in v0.7.0 (see `docs/testing/ARCHIVE_RESULTS.md`; a user-reported manual full export/import restored products and folders on 2026-12-26), offline comparison from dashboard multi-select/Linked tab was added in v0.8.0 (see `docs/testing/COMPARE_RESULTS.md`), and the product-detail Snapshot tab/settings plus revisit/snapshot flows were added in v0.9.0 (see `docs/testing/REVISIT_RESULTS.md`).
 - Dialog focus trapping/Escape handling was added; a full screen-reader and keyboard navigation audit of the rest of the dashboard remains for hardening.

@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha - up to v0.9.0 with consent-based revisit updates, optional sanitised static snapshots, offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests, revisit/snapshot tests, comparison tests and archive interop/security tests passed, live AliExpress/eBay and full regional/list matrix pending) |
+| Development status | Pre-alpha - up to v0.9.5 with hardening audits/benchmarks plus consent-based revisit updates, optional sanitised static snapshots, offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; 178 tests, accessibility audit, full-browser 10k/50k dashboard benchmark, bounded 1,000-entry/65.5 MB archive benchmark, revisit/snapshot/compare/archive tests passed; live AliExpress/eBay, headed quota/idle-RAM and manual cross-browser archive gates pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.9.0 build adds consent-based revisit updates (**Update All**, **Review Changes**, **Keep Original**, **Dismiss**; no unattended overwrites; missing data never replaces known data; notes, folders, tags and originals protected) and optional inert sanitised HTML snapshots (off by default, captured only when selected or enabled in the product Snapshot tab). It also includes v0.8.0 offline side-by-side comparison/linking, v0.7.0 streaming portable `.custodarium` archive export/import, Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, security/performance hardening and public releases remain pending. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.9.5 build adds security/privacy/accessibility/performance hardening: adversarial sanitizer and archive tests, manifest/CSP/background guards, an accessibility-tree audit, full-browser 10k/50k dashboard benchmarks (which caught and fixed a narrow-layout virtualisation regression), and a bounded 1,000-entry/65.5 MB archive export/import benchmark, alongside v0.9.0 revisit updates/snapshots, v0.8.0 comparison/linking, v0.7.0 portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live retailer verification, headed quota/eviction/idle-RAM checks, headed multi-GB/cross-browser archive round trips, store-policy validation and public releases remain pending. There is no store release.
 
 ## Table of contents
 
@@ -246,7 +246,7 @@ See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) an
 
 ## Development roadmap
 
-Last updated 2026-12-26 - implemented through v0.9.0 (unreleased); live retailer verification, archive headed/cross-browser gates, security/performance hardening and releases remain pending.
+Last updated 2026-12-26 - implemented through v0.9.5 hardening automation (unreleased); headed quota/idle-RAM checks, live retailer verification, manual cross-browser/OS archive round trips and store-policy/release gates remain pending.
 
 | Target version | Milestone | Status |
 |---|---|---|
@@ -261,7 +261,7 @@ Last updated 2026-12-26 - implemented through v0.9.0 (unreleased); live retailer
 | v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders (unreleased; multi-GB headed and cross-browser manual round trips pending) |
 | v0.8.0 | Product comparison and linking | Implemented with unit tests and headless Brave dashboard e2e (unreleased; side-by-side specs/price/shipping, normalized weighted ratings/disclosures; no new permissions or schema migrations) |
 | v0.9.0 | Product updates and optional snapshots | Implemented with unit tests and headless Brave capture/dashboard e2e (unreleased; consent-based revisit diff/apply, protected data, inert sanitised HTML snapshots off by default; no new permissions or schema migrations) |
-| v0.9.5 | Security and performance hardening | **Next milestone** — pending adversarial/security/accessibility audits, headed quota/eviction/idle RAM, full-browser 10k/50k benchmarks, archive headed/cross-browser gates, live retailer matrix and release-policy checks |
+| v0.9.5 | Security and performance hardening | Automated hardening implemented (unreleased): adversarial sanitizer/archive tests, manifest/CSP/background guards, accessibility audit (0 issues), full-browser 10k/50k benchmark (10k load 817 ms/search 19–21 ms), bounded 1,000-entry/65.5 MB archive benchmark, responsive virtualisation fix; headed quota/idle RAM, live retailer matrix, manual cross-browser archive gate and release-policy checks remain pending |
 | v1.0.0-beta | Public Brave beta | Pending |
 | v1.0.0 | First stable Brave release | Pending |
 | v1.1.0 | Official Chrome support | Pending |
@@ -281,7 +281,7 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no store release yet. The unreleased v0.9.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, review and approve revisit differences on already-archived pages, optionally save inert sanitised snapshots, compare selected or manually linked records offline, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
+There is no store release yet. The unreleased v0.9.5 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, review and approve revisit differences on already-archived pages, optionally save inert sanitised snapshots, compare selected or manually linked records offline, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
@@ -298,7 +298,7 @@ npm run build:brave
 
 The Brave MV3 build is written to `dist/brave-mv3`. To load it, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3`. Reload the extension after rebuilding. Open a product page, click the Custodarium toolbar icon, review the preview and use **Quick Save** or **Advanced Save**; saving media prompts only for the selected media origins. `npm run build` produces the Chrome MV3 build in `dist/chrome-mv3`, and `npm run dev:brave` starts the WXT development server. `npm run verify` runs typechecking, unit tests and the default build.
 
-Smoke tests (Windows with Brave, after `npm run build:brave`): `node scripts/capture/e2e-brave.mjs`, `node scripts/dashboard/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs`. The internal feasibility lab page is development-only and excluded from production builds; feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md`.
+Smoke tests (Windows with Brave, after `npm run build:brave`): `node scripts/capture/e2e-brave.mjs`, `node scripts/dashboard/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs`. Hardening checks (after `npm run build:brave`): `node scripts/hardening/a11y-brave.mjs`, `node scripts/hardening/benchmark-dashboard.mjs`, `node scripts/hardening/benchmark-archive.mjs`. The internal feasibility lab page is development-only and excluded from production builds; feasibility prototype runners are documented in `docs/testing/FEASIBILITY_RESULTS.md` and hardening results in `docs/testing/HARDENING_RESULTS.md`.
 
 GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `main` and pull requests; the build is uploaded as the `custodarium-brave-mv3` artifact.
 
@@ -329,6 +329,9 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Archive results](docs/testing/ARCHIVE_RESULTS.md) | v0.7.0 portable archive checks, interoperability and limitations |
 | [Compare results](docs/testing/COMPARE_RESULTS.md) | v0.8.0 comparison/linking checks, rating disclosures and limitations |
 | [Revisit/snapshot results](docs/testing/REVISIT_RESULTS.md) | v0.9.0 revisit diff/apply checks, snapshot sanitisation and limitations |
+| [Hardening results](docs/testing/HARDENING_RESULTS.md) | v0.9.5 security/accessibility/performance/archive audit results and remaining gates |
+| [Security review](docs/security/SECURITY_REVIEW.md) | v0.9.5 internal pre-release security/privacy review and dependency audit |
+| [Release checklist](docs/release/RELEASE_CHECKLIST.md) | Pre-beta reproducible build, store-policy and manual verification gates |
 | [Archive JSON Schemas](docs/archive-format/schemas/v1.0/) | Normative draft 2020-12 schemas for v1.0 archive JSON files |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |

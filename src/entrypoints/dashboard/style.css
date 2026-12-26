@@ -1695,6 +1695,11 @@ button:disabled {
     min-height: 65vh;
   }
 
+  .products-view {
+    flex: 0 0 65vh;
+    height: 65vh;
+  }
+
   .product-table__header,
   .product-table__row {
     grid-template-columns: 44px minmax(160px, 2fr) minmax(100px, 1fr) 100px 90px 80px;

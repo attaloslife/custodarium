@@ -1,5 +1,5 @@
 # Master Development Plan v1.0 — approved 2026-12-17
-**Status: planning approved; implementation completed through v0.9.0 (unreleased); live retailer verification, archive headed/cross-browser gates, security/performance hardening and releases pending (see ROADMAP.md and GitHub issues).**
+**Status: planning approved; automated implementation completed through v0.9.5 hardening (unreleased); headed quota/idle-RAM checks, live retailer verification, archive headed/cross-browser gates, store-policy validation and releases pending (see ROADMAP.md and GitHub issues).**
 
 ## Mission
 An independent, offline-capable universal product preservation library for shops, manufacturers and engineering suppliers.
@@ -18,7 +18,7 @@ An independent, offline-capable universal product preservation library for shops
 | 08 Archive | 0.7.0 | Lossless full/partial .custodarium export, validate, merge/replace |
 | 09 Compare | 0.8.0 | Linked independent products, offline comparison, combined rating (implemented unreleased) |
 | 10 Updates/snapshots | 0.9.0 | Revisit diff approval and optional sanitised snapshot (implemented unreleased) |
-| 11 Hardening | 0.9.5 | Security/privacy/accessibility/performance stress tests (next milestone; live retailer/archive gates and release-policy checks remain release prerequisites) |
+| 11 Hardening | 0.9.5 | Security/privacy/accessibility/performance stress tests (automated hardening implemented unreleased; headed/manual gates, live retailer/archive checks and release-policy work remain release prerequisites) |
 | 12 Brave beta/stable | 1.0.0 | Public Brave release with documents and policy validation |
 | 13 Chrome | 1.1.0 | Chrome validation, migration tests |
 | 14 Firefox and Turkish | 1.2.0 | Firefox compatibility, localisation |

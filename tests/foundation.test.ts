@@ -13,6 +13,20 @@ describe('foundation manifest', () => {
     expect(manifest.optional_permissions).toBeUndefined();
   });
 
+  it('excludes content scripts, web-accessible resources, external messaging and network interception', () => {
+    expect(manifest.content_scripts).toBeUndefined();
+    expect(manifest.web_accessible_resources).toBeUndefined();
+    expect(manifest.externally_connectable).toBeUndefined();
+    expect(manifest.declarative_net_request).toBeUndefined();
+    expect(manifest.permissions).not.toContain('webRequest');
+    expect(manifest.permissions).not.toContain('cookies');
+    expect(manifest.permissions).not.toContain('history');
+    expect(manifest.permissions).not.toContain('tabs');
+    expect(manifest.permissions).not.toContain('downloads');
+    expect(manifest.permissions).not.toContain('<all_urls>');
+    expect(manifest.optional_host_permissions).not.toContain('<all_urls>');
+  });
+
   it('declares every icon referenced by the manifest', () => {
     expect(manifest.icons).toBeDefined();
 
