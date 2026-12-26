@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { strFromU8, unzipSync } from 'fflate';
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -75,6 +76,61 @@ describe('archive rich text and snapshot sanitisation', () => {
     expect(content).not.toContain('<img');
     expect(content).not.toContain('javascript:');
     expect(content).not.toContain('rel="opener"');
+  });
+
+  it('sanitises stored HTML snapshots on export before hashing and packing', async () => {
+    const source = await freshDatabase();
+    const product = await createProduct(source, {
+      id: 'product-export-snapshot',
+      name: 'Export snapshot product',
+      retailer: 'example',
+      sourceUrl: 'https://example.test/export-snapshot',
+    });
+    const dirtyHtml =
+      '<article><h2>Export snapshot</h2><script>evil()</script>' +
+      '<p onclick="alert(1)">Readable <strong>text</strong> ' +
+      '<a href="javascript:alert(2)">bad link</a> ' +
+      '<a href="https://example.test/ok">good link</a></p>' +
+      '<img src="x" onerror="alert(3)" /></article>';
+    const stored = await storeAsset(
+      source,
+      new Blob([dirtyHtml], { type: 'text/html' }),
+      { mimeType: 'text/html' },
+    );
+    await attachAssetToProduct(source, {
+      productId: product.id,
+      assetId: stored.asset.id,
+      type: 'snapshot',
+      fileName: 'snapshot.html',
+    });
+
+    const { blob } = await buildLibraryArchiveBlob(source, {
+      applicationVersion: '0.9.0-test',
+    });
+    const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()));
+    const snapshotPaths = Object.keys(entries).filter((path) =>
+      path.startsWith('assets/snapshots/'),
+    );
+    expect(snapshotPaths).toHaveLength(1);
+    const snapshotPath = snapshotPaths[0]!;
+    const exported = strFromU8(entries[snapshotPath]!);
+    expect(exported).toContain('<h2>Export snapshot</h2>');
+    expect(exported).toContain('<strong>text</strong>');
+    expect(exported).toContain('https://example.test/ok');
+    expect(exported).not.toContain('<script');
+    expect(exported).not.toContain('onclick');
+    expect(exported).not.toContain('javascript:');
+    expect(exported).not.toContain('<img');
+    const pathSha = snapshotPath.match(/assets\/snapshots\/([a-f0-9]{64})\.html$/)?.[1];
+    expect(pathSha).toBeDefined();
+    expect(await sha256Hex(new Blob([exported], { type: 'text/html' }))).toBe(pathSha);
+    expect(snapshotPath).not.toContain(stored.asset.sha256);
+    const exportedAssets = JSON.parse(strFromU8(entries['data/assets.json']!)) as Array<{
+      sha256: string;
+      fileSize: number;
+    }>;
+    expect(exportedAssets[0]?.sha256).toBe(pathSha);
+    expect(exportedAssets[0]?.fileSize).toBe(new Blob([exported]).size);
   });
 
   it('sanitises imported HTML snapshots and stores them under their new digest', async () => {

@@ -5,6 +5,7 @@ import {
   type ProductAssetType,
 } from '../database';
 import { sanitizeNoteHtml } from '../dashboard/sanitize';
+import { sanitizeSnapshotHtml } from '../snapshots/sanitize';
 import { sha256Hex } from '../utils/hash';
 import { createId, nowIso } from '../utils/ids';
 import { ArchiveError, ArchiveValidationError } from './errors';
@@ -34,6 +35,11 @@ import {
 import { MemoryArchiveSink, ZipArchiveWriter, type ArchiveSink } from './zip-writer';
 
 const TYPE_PRIORITY: ProductAssetType[] = ['image', 'snapshot', 'document', 'attachment'];
+const SNAPSHOT_HTML_MIME_TYPES = new Set(['text/html', 'application/xhtml+xml']);
+
+function baseMimeType(mimeType: string): string {
+  return mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+}
 
 function encodeJson(value: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`);
@@ -275,6 +281,8 @@ async function selectLibrary(
   const assets: ArchiveAssetRecord[] = [];
   const assetBlobs = new Map<string, Blob>();
   const assetPathBySha = new Map<string, string>();
+  const canonicalAssetIdBySha = new Map<string, string>();
+  const assetAlias = new Map<string, string>();
   for (const [assetId, types] of typesByAssetId) {
     const asset = await db.assets.get(assetId);
     if (!asset) {
@@ -294,30 +302,66 @@ async function selectLibrary(
     }
     const chosenType =
       TYPE_PRIORITY.find((type) => types.has(type)) ?? 'document';
-    const path = archiveAssetPath(chosenType, asset.sha256, asset.mimeType);
+    let blob: Blob = asset.originalBlob;
+    let sha256 = asset.sha256;
+    let sanitizedSnapshot = false;
+    if (types.has('snapshot') && SNAPSHOT_HTML_MIME_TYPES.has(baseMimeType(asset.mimeType))) {
+      const sanitized = sanitizeSnapshotHtml(await asset.originalBlob.text());
+      blob = new Blob([sanitized], { type: asset.mimeType });
+      sha256 = await sha256Hex(blob);
+      sanitizedSnapshot = true;
+    }
+    const path = archiveAssetPath(chosenType, sha256, asset.mimeType);
     const pathHash = archiveAssetPathSha256(path);
-    if (pathHash !== asset.sha256) {
+    if (pathHash !== sha256) {
       throw new ArchiveValidationError(`Asset path hash mismatch for ${assetId}.`);
     }
-    if (assetPathBySha.has(asset.sha256)) {
+    const existingAssetId = canonicalAssetIdBySha.get(sha256);
+    if (existingAssetId) {
+      if (sanitizedSnapshot) {
+        assetAlias.set(asset.id, existingAssetId);
+        continue;
+      }
       throw new ArchiveValidationError(
-        `Duplicate asset SHA-256 in selected library: ${asset.sha256}`,
+        `Duplicate asset SHA-256 in selected library: ${sha256}`,
       );
     }
-    assetPathBySha.set(asset.sha256, path);
+    if (assetPathBySha.has(sha256)) {
+      throw new ArchiveValidationError(
+        `Duplicate asset SHA-256 in selected library: ${sha256}`,
+      );
+    }
+    canonicalAssetIdBySha.set(sha256, asset.id);
+    assetPathBySha.set(sha256, path);
     assets.push({
       id: asset.id,
-      sha256: asset.sha256,
+      sha256,
       mimeType: asset.mimeType,
-      fileSize: asset.originalBlob.size,
+      fileSize: blob.size,
       width: asset.width,
       height: asset.height,
       createdAt: asset.createdAt,
       path,
     });
-    assetBlobs.set(asset.id, asset.originalBlob);
+    assetBlobs.set(asset.id, blob);
   }
   assets.sort((left, right) => left.path.localeCompare(right.path));
+
+  let finalAssetLinks = selectedAssetLinks;
+  if (assetAlias.size > 0) {
+    const seenLinks = new Set<string>();
+    finalAssetLinks = selectedAssetLinks
+      .map((link) => {
+        const canonicalId = assetAlias.get(link.assetId);
+        return canonicalId ? { ...link, assetId: canonicalId } : link;
+      })
+      .filter((link) => {
+        const key = `${link.productId}\u0000${link.assetId}\u0000${link.type}`;
+        if (seenLinks.has(key)) return false;
+        seenLinks.add(key);
+        return true;
+      });
+  }
 
   const exportableKeys = new Set<string>(EXPORTABLE_SETTING_KEYS);
   const settings = includeSettings
@@ -334,7 +378,7 @@ async function selectLibrary(
       specifications,
       folders,
       assets,
-      productAssets: selectedAssetLinks,
+      productAssets: finalAssetLinks,
       productFolders,
       productLinks,
       notes,

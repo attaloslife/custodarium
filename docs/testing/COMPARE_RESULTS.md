@@ -37,6 +37,7 @@
   - product-detail Linked tab **Compare linked products (2)** opened the same two-product comparison, closed the detail panel, highlighted the same lower price, and Escape closed the comparison dialog;
   - no unexpected console errors.
 - `npm run zip:brave` - produced `dist/custodarium-0.8.0-brave.zip`.
+- **User-reported manual smoke (2026-12-26):** 2-product and 3-product offline comparisons were tried and reported working.
 
 ## Not verified yet / known limitations
 

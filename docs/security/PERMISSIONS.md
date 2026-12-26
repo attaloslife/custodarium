@@ -10,4 +10,6 @@ v0.7.0 portable archive export/import adds **no permissions**: JSON/asset data i
 
 v0.8.0 offline comparison/linking adds **no permissions** and makes no network requests: comparisons are computed on demand from existing local IndexedDB records, manual links use the existing `product_links` store, and no schema migration, background task or new host access is introduced.
 
+v0.9.0 revisit updates/snapshots adds **no permissions**: the popup's revisit check uses only local IndexedDB and the already-extracted active-tab candidate; optional snapshot capture uses the existing `activeTab` + `scripting` permission (including the event-driven background worker for Quick Save, invoked from the popup click) on the active tab only, and snapshot storage stays in extension-origin IndexedDB. No timers, background polling, new host permissions, optional API permissions, remote loads or schema migrations were added; snapshot HTML is inert and sanitised before storage/display/export/import.
+
 For future features, prefer `storage`, `contextMenus`, `downloads` only when needed; add further host access only on explicit need through a documented decision. Verify Brave, Chrome and Firefox extension policy differences before use. Account actions remain read-only regardless of permissions.

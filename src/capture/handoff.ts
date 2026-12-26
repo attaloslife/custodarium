@@ -1,3 +1,4 @@
+import { MAX_SNAPSHOT_HTML_LENGTH } from '../snapshots/sanitize';
 import { createEmptyCandidate, type ExtractedCandidate } from './types';
 
 const STORAGE_PREFIX = 'custodarium.capture.';
@@ -7,6 +8,13 @@ export interface CaptureHandoff {
   tabId: number | null;
   primaryImageUrl?: string;
   destinationFolderId?: string;
+  snapshotHtml?: string;
+  snapshotRequested?: boolean;
+}
+
+export interface CaptureHandoffOptions {
+  snapshotHtml?: string;
+  snapshotRequested?: boolean;
 }
 
 function stringValue(value: unknown, maxLength: number): string {
@@ -120,11 +128,17 @@ export function storeCaptureHandoff(
   tabId: number | null,
   primaryImageUrl?: string,
   destinationFolderId?: string,
+  options: CaptureHandoffOptions = {},
 ): string {
   const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const sanitized = sanitizeCandidate(candidate);
   const primary = stringValue(primaryImageUrl, 2048);
   const folderId = stringValue(destinationFolderId, 200);
+  const snapshotHtml =
+    typeof options.snapshotHtml === 'string'
+      ? options.snapshotHtml.slice(0, MAX_SNAPSHOT_HTML_LENGTH).trim()
+      : '';
+  const snapshotRequested = Boolean(options.snapshotRequested || snapshotHtml);
   const handoff: CaptureHandoff = {
     candidate: sanitized,
     tabId,
@@ -132,6 +146,8 @@ export function storeCaptureHandoff(
       ? { primaryImageUrl: primary }
       : {}),
     ...(folderId ? { destinationFolderId: folderId } : {}),
+    ...(snapshotHtml ? { snapshotHtml } : {}),
+    ...(snapshotRequested ? { snapshotRequested: true } : {}),
   };
   localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(handoff));
   return key;
@@ -148,6 +164,11 @@ export function loadCaptureHandoff(key: string): CaptureHandoff | null {
     const candidate = sanitizeCandidate(record.candidate);
     const primary = stringValue(record.primaryImageUrl, 2048);
     const folderId = stringValue(record.destinationFolderId, 200);
+    const snapshotHtml =
+      typeof record.snapshotHtml === 'string'
+        ? record.snapshotHtml.slice(0, MAX_SNAPSHOT_HTML_LENGTH).trim()
+        : '';
+    const snapshotRequested = Boolean(record.snapshotRequested || snapshotHtml);
     return {
       candidate,
       tabId: typeof record.tabId === 'number' && Number.isInteger(record.tabId) ? record.tabId : null,
@@ -155,6 +176,8 @@ export function loadCaptureHandoff(key: string): CaptureHandoff | null {
         ? { primaryImageUrl: primary }
         : {}),
       ...(folderId ? { destinationFolderId: folderId } : {}),
+      ...(snapshotHtml ? { snapshotHtml } : {}),
+      ...(snapshotRequested ? { snapshotRequested: true } : {}),
     };
   } catch {
     return null;

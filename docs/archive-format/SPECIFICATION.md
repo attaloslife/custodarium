@@ -103,7 +103,7 @@ Every ZIP entry name must be UTF-8 and must match one of these exact forms after
 
 - The asset `path`, `sha256`, `mimeType` and `fileSize` in `data/assets.json` must match the actual ZIP entry's uncompressed bytes and size.
 - Each asset lives in `images`, `documents` or `snapshots` consistent with at least one product-asset link type. Product image links are restricted to safe raster image MIME types (`image/jpeg`, `image/png`, `image/webp`, `image/avif`, `image/gif`, `image/bmp`); snapshots allow those image types or HTML (`text/html`, `application/xhtml+xml`).
-- On import, HTML snapshots are re-sanitised, re-hashed, and stored under their new digest/path. If two archive assets resolve to the same digest (for example after sanitisation), the duplicate is aliased to the canonical asset id.
+- On export, stored HTML snapshots are sanitised (inert allowlisted structural HTML/text with safe links only, remote content removed), re-hashed and written under the sanitised digest/path; duplicate sanitised digests are aliased to one canonical asset entry and link. On import, HTML snapshots are sanitised again, re-hashed, and stored under their new digest/path. If two archive assets resolve to the same digest (for example after sanitisation), the duplicate is aliased to the canonical asset id.
 
 ## Checksums (`integrity/checksums.json`)
 

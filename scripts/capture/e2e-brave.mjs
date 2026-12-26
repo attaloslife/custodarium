@@ -256,6 +256,7 @@ async function readDatabase(dbCdp) {
       const productFolders = await readAll('product_folders');
       const folders = await readAll('folders');
       const thumbnails = await readAll('thumbnails');
+      const specifications = await readAll('specifications');
       const assetSummaries = [];
       for (const asset of assets) {
         const bytes = new Uint8Array(await asset.originalBlob.arrayBuffer());
@@ -277,10 +278,24 @@ async function readDatabase(dbCdp) {
         products: products.map((p) => ({
           id: p.id,
           name: p.name,
+          description: p.description,
+          brand: p.brand,
           price: p.price,
+          rating: p.rating,
+          ratingCount: p.ratingCount,
           selectedVariation: p.selectedVariation,
           completeness: p.completeness,
           status: p.status,
+          lastVerifiedAt: p.lastVerifiedAt ?? null,
+          updatedAt: p.updatedAt,
+        })),
+        specifications: specifications.map((spec) => ({
+          id: spec.id,
+          productId: spec.productId,
+          section: spec.section,
+          name: spec.name,
+          value: spec.value,
+          unit: spec.unit,
         })),
         assetSummaries,
         folders: folders.map((folder) => ({
@@ -431,9 +446,34 @@ async function main() {
 
     const duplicatePopup = await openBackgroundPopup(brave.port, extensionId);
     await waitForText(duplicatePopup.cdp, 'Already archived');
+    await waitForText(duplicatePopup.cdp, 'No new differences detected');
     results.duplicateNotice = await evaluateJson(
       duplicatePopup.cdp,
       `document.querySelector('.popup__notice--warning')?.innerText ?? ''`,
+    );
+    results.revisitNoChanges = await evaluateJson(
+      duplicatePopup.cdp,
+      `({
+        summary: document.querySelector('.popup__revisit-summary')?.textContent ?? '',
+        buttons: Array.from(document.querySelectorAll('.popup__revisit button')).map((button) => button.textContent.trim()),
+        snapshotDefault: Boolean(document.querySelector('.popup__snapshot-option input')?.checked),
+      })`,
+    );
+    await clickButtonByText(duplicatePopup.cdp, 'Keep Original');
+    await waitForText(duplicatePopup.cdp, 'Kept the original record');
+    results.revisitKeepOriginal = await evaluateJson(
+      duplicatePopup.cdp,
+      `document.querySelector('.popup__revisit .popup__notice--success')?.textContent ?? ''`,
+    );
+    await clickButtonByText(duplicatePopup.cdp, 'Dismiss');
+    await waitForCondition(
+      duplicatePopup.cdp,
+      `!document.querySelector('.popup__revisit')`,
+      'revisit panel dismissed',
+    );
+    results.revisitDismissed = await evaluateJson(
+      duplicatePopup.cdp,
+      `!document.querySelector('.popup__revisit') && document.body.innerText.includes('Already archived')`,
     );
     duplicatePopup.cdp.close();
     await browserCommand(brave.port, 'Target.closeTarget', { targetId: duplicatePopup.target.id });
@@ -661,6 +701,200 @@ async function main() {
             membership.folderId === 'f-folder',
         ),
     };
+
+    // Revisit diff approval flow: mutate the saved Red record to create differences,
+    // review a subset (keeping Brand unchanged), save an inert snapshot, then Update All.
+    const quickProductId = results.afterQuickSave.products[0].id;
+    await evaluateJson(
+      captureCdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(['products', 'specifications'], 'readwrite');
+          const products = tx.objectStore('products');
+          const req = products.get(${JSON.stringify(quickProductId)});
+          req.onsuccess = () => {
+            const product = req.result;
+            product.name = 'Old Drill Name';
+            product.description = 'Older description';
+            product.brand = 'OldBrand';
+            product.price = { amount: '99.00', currency: 'EUR' };
+            product.rating = { value: '4.0', scale: 5, source: 'old' };
+            product.ratingCount = 50;
+            product.lastVerifiedAt = undefined;
+            products.put(product);
+          };
+          tx.objectStore('specifications').put({
+            id: 'spec-existing',
+            productId: ${JSON.stringify(quickProductId)},
+            section: 'Battery',
+            name: 'Voltage',
+            value: '12',
+            unit: 'V',
+            displayOrder: 0,
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+        return true;
+      })()`,
+    );
+    await browserCommand(brave.port, 'Target.createTarget', {
+      url: `${base}/product?colour=Red&utm_source=test`,
+    });
+    await sleep(500);
+    const revisitPopup = await openBackgroundPopup(brave.port, extensionId, 'Cordless Drill');
+    await waitForText(revisitPopup.cdp, 'Review Changes');
+    results.revisitSummary = await evaluateJson(
+      revisitPopup.cdp,
+      `({
+        text: document.querySelector('.popup__revisit')?.innerText ?? '',
+        snapshotChecked: Boolean(document.querySelector('.popup__snapshot-option input')?.checked),
+        quickSaveDisabled: Boolean(Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Quick Save')?.disabled),
+      })`,
+    );
+    await clickButtonByText(revisitPopup.cdp, 'Review Changes');
+    await waitForCondition(
+      revisitPopup.cdp,
+      `Boolean(document.querySelector('.popup__revisit-list'))`,
+      'revisit review list',
+    );
+    results.revisitReviewList = await evaluateJson(
+      revisitPopup.cdp,
+      `Array.from(document.querySelectorAll('.popup__revisit-item')).map((item) => ({
+        text: item.textContent.replace(/\\s+/g, ' ').trim(),
+        checked: Boolean(item.querySelector('input[type="checkbox"]')?.checked),
+      }))`,
+    );
+    await evaluateJson(
+      revisitPopup.cdp,
+      `(() => {
+        const item = Array.from(document.querySelectorAll('.popup__revisit-item')).find((el) => el.textContent.includes('Brand'));
+        if (!item) throw new Error('Brand change item missing');
+        const input = item.querySelector('input[type="checkbox"]');
+        if (input?.checked) input.click();
+        return true;
+      })()`,
+    );
+    await evaluateJson(
+      revisitPopup.cdp,
+      `document.querySelector('.popup__snapshot-option input').click()`,
+    );
+    await waitForCondition(
+      revisitPopup.cdp,
+      `Boolean(document.querySelector('.popup__snapshot-option input')?.checked)`,
+      'revisit snapshot option checked',
+    );
+    await clickButtonByText(revisitPopup.cdp, 'Apply selected');
+    await waitForText(revisitPopup.cdp, 'Updated');
+    results.revisitAfterReviewMessage = await evaluateJson(
+      revisitPopup.cdp,
+      `({
+        message: document.querySelector('.popup__revisit .popup__notice--success')?.textContent ?? '',
+        summary: document.querySelector('.popup__revisit-summary')?.textContent ?? '',
+      })`,
+    );
+    results.afterRevisitReview = await readDatabase(revisitPopup.cdp);
+    await evaluateJson(
+      revisitPopup.cdp,
+      `(() => {
+        const input = document.querySelector('.popup__snapshot-option input');
+        if (input?.checked) input.click();
+        return true;
+      })()`,
+    );
+    await clickButtonByText(revisitPopup.cdp, 'Update All');
+    await waitForText(revisitPopup.cdp, 'Updated 1 change');
+    results.revisitUpdateAllMessage = await evaluateJson(
+      revisitPopup.cdp,
+      `document.querySelector('.popup__revisit .popup__notice--success')?.textContent ?? ''`,
+    );
+    results.afterRevisitUpdateAll = await readDatabase(revisitPopup.cdp);
+    revisitPopup.cdp.close();
+    await browserCommand(brave.port, 'Target.closeTarget', { targetId: revisitPopup.target.id });
+
+    const reviewProduct = results.afterRevisitReview.products.find(
+      (product) => product.id === quickProductId,
+    );
+    const updatedProduct = results.afterRevisitUpdateAll.products.find(
+      (product) => product.id === quickProductId,
+    );
+    const reviewSnapshots = results.afterRevisitReview.productAssets.filter(
+      (link) => link.productId === quickProductId && link.type === 'snapshot',
+    );
+    const updatedSnapshots = results.afterRevisitUpdateAll.productAssets.filter(
+      (link) => link.productId === quickProductId && link.type === 'snapshot',
+    );
+    const reviewSnapshotAsset = results.afterRevisitReview.assetSummaries.find(
+      (asset) => asset.id === reviewSnapshots[0]?.assetId,
+    );
+    const originalImageLink = results.afterRevisitUpdateAll.productAssets.find(
+      (link) => link.productId === quickProductId && link.type === 'image',
+    );
+    results.revisitSnapshotAsset = reviewSnapshotAsset
+      ? {
+          mimeType: reviewSnapshotAsset.mimeType,
+          text: reviewSnapshotAsset.text,
+        }
+      : null;
+    results.assertions.revisitNoChangesAndKeepOriginal =
+      results.revisitNoChanges.summary.includes('No new differences detected') &&
+      results.revisitNoChanges.buttons.includes('Keep Original') &&
+      results.revisitNoChanges.buttons.includes('Dismiss') &&
+      results.revisitNoChanges.snapshotDefault === false &&
+      results.revisitKeepOriginal.includes('Kept the original record') &&
+      results.revisitDismissed === true;
+    results.assertions.revisitReviewChanges =
+      results.revisitSummary.text.includes('possible update') &&
+      results.revisitSummary.text.includes('Review Changes') &&
+      results.revisitSummary.quickSaveDisabled === true &&
+      results.revisitSummary.snapshotChecked === false &&
+      results.revisitReviewList.length >= 4 &&
+      results.revisitReviewList.some(
+        (item) => item.text.includes('Brand') && item.checked === true,
+      ) &&
+      results.revisitAfterReviewMessage.message.includes('Updated') &&
+      results.revisitAfterReviewMessage.message.includes('left unapplied') &&
+      results.revisitAfterReviewMessage.summary.includes('1 possible update') &&
+      reviewProduct?.name === 'Cordless Drill' &&
+      reviewProduct?.brand === 'OldBrand' &&
+      reviewProduct?.price?.amount === '129.90' &&
+      reviewProduct?.description !== 'Older description' &&
+      reviewProduct?.rating?.value === '4.6' &&
+      reviewProduct?.ratingCount === 123 &&
+      Boolean(reviewProduct?.lastVerifiedAt);
+    results.assertions.revisitSnapshot =
+      reviewSnapshots.length === 1 &&
+      reviewSnapshotAsset?.mimeType === 'text/html' &&
+      reviewSnapshotAsset.text.includes('Fixture product page') &&
+      reviewSnapshotAsset.text.includes('Visible H1 fallback') &&
+      !reviewSnapshotAsset.text.includes('<script') &&
+      !reviewSnapshotAsset.text.includes('<img') &&
+      !reviewSnapshotAsset.text.includes('<form') &&
+      !reviewSnapshotAsset.text.includes('<input') &&
+      !reviewSnapshotAsset.text.includes('onclick');
+    results.assertions.revisitUpdateAllPreservesData =
+      results.revisitUpdateAllMessage.includes('Updated 1 change') &&
+      results.revisitUpdateAllMessage.includes('left unchanged') &&
+      updatedProduct?.brand === 'Acme' &&
+      updatedSnapshots.length === 1 &&
+      Boolean(originalImageLink) &&
+      results.afterRevisitUpdateAll.assetSummaries.some(
+        (asset) => asset.id === originalImageLink?.assetId,
+      ) &&
+      results.afterRevisitUpdateAll.productFolders.some(
+        (membership) =>
+          membership.productId === quickProductId && membership.folderId === wishlistPicksFolder?.id,
+      ) &&
+      results.afterRevisitUpdateAll.specifications.some(
+        (spec) =>
+          spec.productId === quickProductId && spec.name === 'Voltage' && spec.value === '12',
+      );
 
     // Regression: the toolbar popup can be closed while the background worker finishes
     // a Quick Save (for example when granting an optional host permission). Closing the

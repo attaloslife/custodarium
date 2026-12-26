@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha - up to v0.8.0 with offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests, comparison tests and archive interop/security tests passed, live AliExpress/eBay and full regional/list matrix pending) |
+| Development status | Pre-alpha - up to v0.9.0 with consent-based revisit updates, optional sanitised static snapshots, offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests, revisit/snapshot tests, comparison tests and archive interop/security tests passed, live AliExpress/eBay and full regional/list matrix pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.8.0 build adds offline side-by-side product comparison with manual cross-retailer links, same-currency price/shipping/total comparison, 5-star normalized weighted ratings with source/overlap disclosures and specification difference highlights. It builds on v0.7.0 streaming portable `.custodarium` archive export/import (full/folder/product scopes, merge/import-into-folder/replace, JSON Schemas, synthetic sample archive and cross-tool/security tests) alongside the Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, revisit updates and optional snapshots described below remain unverified or not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.9.0 build adds consent-based revisit updates (**Update All**, **Review Changes**, **Keep Original**, **Dismiss**; no unattended overwrites; missing data never replaces known data; notes, folders, tags and originals protected) and optional inert sanitised HTML snapshots (off by default, captured only when selected or enabled in the product Snapshot tab). It also includes v0.8.0 offline side-by-side comparison/linking, v0.7.0 streaming portable `.custodarium` archive export/import, Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, security/performance hardening and public releases remain pending. There is no store release.
 
 ## Table of contents
 
@@ -82,7 +82,7 @@ Custodarium prioritises preservation while keeping storage and resource use unde
 | Thumbnails | Generated locally for efficient browsing |
 | Datasheets, manuals and technical drawings | Stored as separate accessible attachments |
 | Personal attachments | Supported separately from the gallery |
-| Static page snapshot | Optional; disabled by default |
+| Static page snapshot | Optional inert sanitised HTML snapshot; off by default (v0.9.0) |
 | Videos | Not included |
 
 Original image files will not be subjected to additional lossy compression. Identical binary assets will be deduplicated using SHA-256, without merging unrelated product records.
@@ -130,11 +130,11 @@ The offline comparison dialog highlights differing and missing technical specifi
 
 Automatic currency conversion and automatic equivalent-product discovery are outside the first release.
 
-### User-controlled updates
+### User-controlled updates and snapshots
 
-When a user naturally revisits an archived product, Custodarium is designed to detect accessible changes and present a review of the differences. The user can approve all changes, select individual changes, keep the original or dismiss the suggestion.
+When a user opens the popup on a page for a product that is already archived, Custodarium performs a lightweight local check and, when revisit notices are enabled, presents only the accessible differences it found. The user can choose **Update All**, **Review Changes** (select individual fields/specification changes), **Keep Original** or **Dismiss**. Saved information is never silently overwritten: missing candidate fields never clear known data, existing specifications not present on the revisited page are retained, and personal notes, folders, tags, links and previously downloaded original assets are never modified or deleted. Approved updates record `lastVerifiedAt` and run transactionally. There is no background price/stock polling or unattended retailer access.
 
-Saved information will never be silently overwritten. Missing fields will not replace known information, and personal notes, folders and previously downloaded assets will be protected.
+Optional static snapshots are stored as separate inert, sanitised HTML assets (default off). Scripts, styles, forms, images, media, embedded objects, event handlers, unsafe links and remote loads are stripped; snapshot HTML is sanitised when captured, displayed, exported and imported. Snapshots can be requested per capture or via the product-detail **Snapshot** tab, where stored snapshots can be previewed, downloaded or removed individually. Revisit updates never delete existing snapshots.
 
 Automatic background price and availability tracking is reserved for future versions.
 
@@ -246,7 +246,7 @@ See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) an
 
 ## Development roadmap
 
-Last updated 2026-12-26 - implemented through v0.8.0 (unreleased); live retailer verification, archive headed/cross-browser gates, updates and hardening/release remain pending.
+Last updated 2026-12-26 - implemented through v0.9.0 (unreleased); live retailer verification, archive headed/cross-browser gates, security/performance hardening and releases remain pending.
 
 | Target version | Milestone | Status |
 |---|---|---|
@@ -260,7 +260,7 @@ Last updated 2026-12-26 - implemented through v0.8.0 (unreleased); live retailer
 | v0.6.0 | AliExpress and eBay integrations | Implemented with synthetic fixture tests; live regional/authenticated checks pending |
 | v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders (unreleased; multi-GB headed and cross-browser manual round trips pending) |
 | v0.8.0 | Product comparison and linking | Implemented with unit tests and headless Brave dashboard e2e (unreleased; side-by-side specs/price/shipping, normalized weighted ratings/disclosures; no new permissions or schema migrations) |
-| v0.9.0 | Product updates and optional snapshots | Pending |
+| v0.9.0 | Product updates and optional snapshots | Implemented with unit tests and headless Brave capture/dashboard e2e (unreleased; consent-based revisit diff/apply, protected data, inert sanitised HTML snapshots off by default; no new permissions or schema migrations) |
 | v0.9.5 | Security and performance hardening | Pending |
 | v1.0.0-beta | Public Brave beta | Pending |
 | v1.0.0 | First stable Brave release | Pending |
@@ -281,7 +281,7 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no store release yet. The unreleased v0.8.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, compare selected or manually linked records offline, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
+There is no store release yet. The unreleased v0.9.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, review and approve revisit differences on already-archived pages, optionally save inert sanitised snapshots, compare selected or manually linked records offline, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
@@ -328,6 +328,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [AliExpress/eBay results](docs/testing/ALIEXPRESS_EBAY_RESULTS.md) | v0.6.0 AliExpress/eBay adapter checks and limitations |
 | [Archive results](docs/testing/ARCHIVE_RESULTS.md) | v0.7.0 portable archive checks, interoperability and limitations |
 | [Compare results](docs/testing/COMPARE_RESULTS.md) | v0.8.0 comparison/linking checks, rating disclosures and limitations |
+| [Revisit/snapshot results](docs/testing/REVISIT_RESULTS.md) | v0.9.0 revisit diff/apply checks, snapshot sanitisation and limitations |
 | [Archive JSON Schemas](docs/archive-format/schemas/v1.0/) | Normative draft 2020-12 schemas for v1.0 archive JSON files |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |

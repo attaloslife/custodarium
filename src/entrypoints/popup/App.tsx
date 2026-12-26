@@ -4,14 +4,16 @@ import { BrandMark } from '../../components/BrandMark';
 import { getDatabase } from '../../database/client';
 import {
   createFolder,
+  getSetting,
   listFolders,
+  listSpecifications,
   type FolderRecord,
   type ProductRecord,
 } from '../../database';
 import { buildFolderTree } from '../../dashboard/filters';
 import { findDuplicateProduct } from '../../capture/duplicates';
 import type { AssetFetchFailure } from '../../capture/errors';
-import { storeCaptureHandoff } from '../../capture/handoff';
+import { storeCaptureHandoff, type CaptureHandoffOptions } from '../../capture/handoff';
 import { normalizeCandidate } from '../../capture/normalize';
 import {
   describeQuickSaveError,
@@ -21,6 +23,14 @@ import {
 } from '../../capture/quick-save';
 import type { SavedCaptureResult } from '../../capture/save';
 import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
+import {
+  applyRevisitChanges,
+  buildRevisitDiff,
+  type RevisitChange,
+  type RevisitDiff,
+} from '../../revisit';
+import { captureSnapshotFromTab } from '../../snapshots/capture';
+import { sanitizeSnapshotHtml } from '../../snapshots/sanitize';
 import { discoveryToHandoff, storeImportHandoff } from '../../bulk/handoff';
 import { getAppVersion, openDashboard } from '../../utils/extension';
 import { captureAdapterForUrl, listDiscoveryAdapterForUrl } from '../../retailers/registry';
@@ -59,10 +69,23 @@ async function openCapturePage(
   tabId: number | null,
   primaryImageUrl?: string,
   destinationFolderId?: string,
+  handoffOptions: CaptureHandoffOptions = {},
 ): Promise<void> {
-  const key = storeCaptureHandoff(candidate, tabId, primaryImageUrl, destinationFolderId);
+  const key = storeCaptureHandoff(
+    candidate,
+    tabId,
+    primaryImageUrl,
+    destinationFolderId,
+    handoffOptions,
+  );
   const url = browser.runtime.getURL(`/capture.html?capture=${encodeURIComponent(key)}`);
   await browser.tabs.create({ url });
+}
+
+function revisitChangeLabel(change: RevisitChange): string {
+  return change.kind === 'field'
+    ? change.label
+    : `Specification: ${change.section} / ${change.name}`;
 }
 
 function folderSelectOptions(folders: FolderRecord[]): Array<{ id: string; label: string }> {
@@ -133,6 +156,17 @@ export function App() {
   const [newFolderParentId, setNewFolderParentId] = useState('');
   const [folderError, setFolderError] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
+  const [revisitEnabled, setRevisitEnabled] = useState(true);
+  const [revisitDiff, setRevisitDiff] = useState<RevisitDiff | null>(null);
+  const [revisitMode, setRevisitMode] = useState<
+    'summary' | 'review' | 'kept' | 'dismissed' | 'applied'
+  >('summary');
+  const [selectedChangeIds, setSelectedChangeIds] = useState<Set<string>>(new Set());
+  const [revisitBusy, setRevisitBusy] = useState(false);
+  const [revisitMessage, setRevisitMessage] = useState('');
+  const [revisitError, setRevisitError] = useState('');
+  const [snapshotEnabledDefault, setSnapshotEnabledDefault] = useState(false);
+  const [snapshotRequested, setSnapshotRequested] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -232,14 +266,36 @@ export function App() {
           candidate = normalizeCandidate(fallback);
         }
         let duplicate: ProductRecord | undefined;
+        let diff: RevisitDiff | null = null;
+        let revisitNotices = true;
+        let snapshotDefault = false;
         try {
           const db = await getDatabase();
+          const [snapshotSetting, revisitSetting] = await Promise.all([
+            getSetting(db, 'snapshotEnabled'),
+            getSetting(db, 'revisitNotices'),
+          ]);
+          snapshotDefault = snapshotSetting?.value === true;
+          revisitNotices = revisitSetting?.value !== false;
           duplicate = await findDuplicateProduct(db, candidate);
+          if (duplicate && revisitNotices) {
+            const existingSpecs = await listSpecifications(db, duplicate.id);
+            diff = buildRevisitDiff(duplicate, existingSpecs, candidate);
+          }
         } catch {
           // Capture remains available; duplicate check repeats at save time.
         }
         if (!cancelled) {
           setSelectedImageUrl(candidate.images[0]?.url ?? '');
+          setSnapshotEnabledDefault(snapshotDefault);
+          setSnapshotRequested(snapshotDefault);
+          setRevisitEnabled(revisitNotices);
+          setRevisitDiff(diff);
+          setRevisitMode('summary');
+          setSelectedChangeIds(new Set(diff?.changes.map((change) => change.id) ?? []));
+          setRevisitBusy(false);
+          setRevisitMessage('');
+          setRevisitError('');
           setState({ status: 'ready', candidate, tabId: tab.id, duplicate });
         }
       } catch (error) {
@@ -279,6 +335,8 @@ export function App() {
         selectedImageUrls: chosen ? [chosen] : [],
         primaryImageUrl: chosen,
         destinationFolderId: destinationFolderId || null,
+        tabId,
+        includeSnapshot: snapshotRequested,
       };
       // Send synchronously inside the click gesture so the background worker can
       // request optional host permissions and finish the save if the popup closes.
@@ -318,7 +376,18 @@ export function App() {
     chosenImageUrl?: string,
   ) {
     try {
-      await openCapturePage(candidate, tabId, chosenImageUrl, destinationFolderId || undefined);
+      let snapshotHtml: string | undefined;
+      if (snapshotRequested) {
+        const captured = await captureSnapshotFromTab(tabId);
+        if (captured.ok) {
+          const sanitized = sanitizeSnapshotHtml(captured.html);
+          if (sanitized) snapshotHtml = sanitized;
+        }
+      }
+      await openCapturePage(candidate, tabId, chosenImageUrl, destinationFolderId || undefined, {
+        ...(snapshotHtml ? { snapshotHtml } : {}),
+        ...(snapshotRequested ? { snapshotRequested: true } : {}),
+      });
       window.close();
     } catch {
       setState({
@@ -329,6 +398,84 @@ export function App() {
         tabTitle: candidate.pageTitle,
       });
     }
+  }
+
+  async function captureOptionalSnapshot(
+    tabId: number,
+  ): Promise<{ html?: string; error?: string }> {
+    if (!snapshotRequested) return {};
+    const captured = await captureSnapshotFromTab(tabId);
+    if (!captured.ok) return { error: captured.error };
+    const sanitized = sanitizeSnapshotHtml(captured.html);
+    return sanitized ? { html: sanitized } : { error: 'The snapshot was empty after sanitisation.' };
+  }
+
+  async function applyRevisitSelection(changeIds: string[]): Promise<void> {
+    if (revisitBusy || !revisitDiff || state.status !== 'ready' || !state.duplicate) return;
+    const selected = revisitDiff.changes.filter((change) => changeIds.includes(change.id));
+    if (selected.length === 0) return;
+    setRevisitBusy(true);
+    setRevisitError('');
+    setRevisitMessage('');
+    try {
+      const db = await getDatabase();
+      const snapshotResult = await captureOptionalSnapshot(state.tabId);
+      const result = await applyRevisitChanges(db, state.duplicate.id, selected, {
+        ...(snapshotResult.html ? { snapshotHtml: snapshotResult.html } : {}),
+        snapshotSourceUrl: state.candidate.sourceUrl,
+      });
+      const appliedIds = new Set(result.appliedChangeIds);
+      const remaining = revisitDiff.changes.filter((change) => !appliedIds.has(change.id));
+      setState((previous) =>
+        previous.status === 'ready'
+          ? { ...previous, duplicate: result.product }
+          : previous,
+      );
+      setRevisitDiff((previous) =>
+        previous
+          ? { ...previous, changes: remaining, hasChanges: remaining.length > 0 }
+          : previous,
+      );
+      setSelectedChangeIds(new Set(remaining.map((change) => change.id)));
+      setRevisitMode(remaining.length > 0 ? 'summary' : 'applied');
+      const snapshotNote = snapshotResult.error
+        ? ` Snapshot was not saved: ${snapshotResult.error}`
+        : result.snapshotSaved
+          ? ' A sanitised static snapshot was saved.'
+          : '';
+      const remainingNote =
+        remaining.length > 0
+          ? ` ${remaining.length} difference${remaining.length === 1 ? '' : 's'} left unapplied.`
+          : '';
+      setRevisitMessage(
+        `Updated ${result.appliedCount} change${result.appliedCount === 1 ? '' : 's'} from this page. Existing files, notes, folders and tags were left unchanged.${remainingNote}${snapshotNote}`,
+      );
+    } catch (error) {
+      setRevisitError(error instanceof Error ? error.message : 'Could not apply changes.');
+    } finally {
+      setRevisitBusy(false);
+    }
+  }
+
+  function handleKeepOriginal(): void {
+    setRevisitMode('kept');
+    setRevisitError('');
+    setRevisitMessage('Kept the original record. Nothing was changed.');
+  }
+
+  function handleDismissRevisit(): void {
+    setRevisitMode('dismissed');
+    setRevisitError('');
+    setRevisitMessage('');
+  }
+
+  function toggleReviewChange(changeId: string): void {
+    setSelectedChangeIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(changeId)) next.delete(changeId);
+      else next.add(changeId);
+      return next;
+    });
   }
 
   async function handleManualCapture(tabId: number | null, tabUrl: string, tabTitle: string) {
@@ -512,6 +659,175 @@ export function App() {
             </p>
           ) : null}
 
+          {state.duplicate && revisitEnabled && revisitMode !== 'dismissed' ? (
+            <section class="popup__revisit" aria-label="Revisit changes">
+              {revisitMessage ? (
+                <p class="popup__notice popup__notice--success" role="status">
+                  {revisitMessage}
+                </p>
+              ) : null}
+              {revisitError ? (
+                <p class="popup__notice popup__notice--warning" role="alert">
+                  {revisitError}
+                </p>
+              ) : null}
+              {revisitMode === 'summary' && revisitDiff ? (
+                revisitDiff.hasChanges ? (
+                  <>
+                    <p class="popup__revisit-summary">
+                      {revisitDiff.changes.length} possible update
+                      {revisitDiff.changes.length === 1 ? '' : 's'} from this page. Nothing is
+                      overwritten without your approval.
+                    </p>
+                    <div class="popup__actions">
+                      <button
+                        type="button"
+                        class="popup__primary"
+                        disabled={revisitBusy}
+                        onClick={() =>
+                          void applyRevisitSelection(
+                            revisitDiff.changes.map((change) => change.id),
+                          )
+                        }
+                      >
+                        {revisitBusy ? 'Updating...' : 'Update All'}
+                      </button>
+                      <button
+                        type="button"
+                        class="popup__secondary"
+                        disabled={revisitBusy}
+                        onClick={() => {
+                          setSelectedChangeIds(
+                            new Set(revisitDiff.changes.map((change) => change.id)),
+                          );
+                          setRevisitMode('review');
+                        }}
+                      >
+                        Review Changes
+                      </button>
+                      <button
+                        type="button"
+                        class="popup__secondary"
+                        disabled={revisitBusy}
+                        onClick={handleKeepOriginal}
+                      >
+                        Keep Original
+                      </button>
+                      <button
+                        type="button"
+                        class="popup__link"
+                        disabled={revisitBusy}
+                        onClick={handleDismissRevisit}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p class="popup__revisit-summary">No new differences detected on this page.</p>
+                    <div class="popup__actions">
+                      <button
+                        type="button"
+                        class="popup__secondary"
+                        disabled={revisitBusy}
+                        onClick={handleKeepOriginal}
+                      >
+                        Keep Original
+                      </button>
+                      <button
+                        type="button"
+                        class="popup__link"
+                        disabled={revisitBusy}
+                        onClick={handleDismissRevisit}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </>
+                )
+              ) : null}
+              {revisitMode === 'review' && revisitDiff ? (
+                <>
+                  <p class="popup__revisit-summary">
+                    Select the changes to apply. Existing files, notes, folders and tags are always
+                    kept.
+                  </p>
+                  <ul class="popup__revisit-list">
+                    {revisitDiff.changes.map((change) => (
+                      <li class="popup__revisit-item" key={change.id}>
+                        <label class="popup__revisit-check">
+                          <input
+                            type="checkbox"
+                            checked={selectedChangeIds.has(change.id)}
+                            disabled={revisitBusy}
+                            onChange={() => toggleReviewChange(change.id)}
+                          />
+                          <span>
+                            <strong>{revisitChangeLabel(change)}</strong>
+                            <span class="popup__revisit-old">
+                              Current: {change.oldDisplay}
+                            </span>
+                            <span class="popup__revisit-new">
+                              New: {change.newDisplay}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                  <div class="popup__actions">
+                    <button
+                      type="button"
+                      class="popup__primary"
+                      disabled={revisitBusy || selectedChangeIds.size === 0}
+                      onClick={() => void applyRevisitSelection([...selectedChangeIds])}
+                    >
+                      {revisitBusy
+                        ? 'Updating...'
+                        : `Apply selected (${selectedChangeIds.size})`}
+                    </button>
+                    <button
+                      type="button"
+                      class="popup__secondary"
+                      disabled={revisitBusy}
+                      onClick={() => setRevisitMode('summary')}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              ) : null}
+              {revisitMode === 'kept' || revisitMode === 'applied' ? (
+                <div class="popup__actions">
+                  <button
+                    type="button"
+                    class="popup__secondary"
+                    onClick={handleDismissRevisit}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          <label class="popup__snapshot-option">
+            <input
+              type="checkbox"
+              checked={snapshotRequested}
+              disabled={revisitBusy}
+              onChange={(event) => setSnapshotRequested(event.currentTarget.checked)}
+            />
+            <span>
+              <strong>Save sanitised static snapshot</strong>
+              <span class="muted">
+                Inert local HTML copy of this page; scripts, forms, images and remote content are
+                removed. {snapshotEnabledDefault ? 'Enabled by default in Snapshot settings.' : 'Off by default.'}
+              </span>
+            </span>
+          </label>
+
           <div class="popup__folder">
             <label class="popup__field">
               <span>Save to folder</span>
@@ -625,7 +941,13 @@ export function App() {
             {state.result.imageCount} image{state.result.imageCount === 1 ? '' : 's'} and{' '}
             {state.result.documentCount} document{state.result.documentCount === 1 ? '' : 's'}{' '}
             stored locally offline.
+            {state.result.snapshotSaved ? ' A sanitised static snapshot was also stored.' : ''}
           </p>
+          {state.result.snapshotError ? (
+            <p class="popup__notice popup__notice--warning" role="status">
+              Snapshot not saved: {state.result.snapshotError}
+            </p>
+          ) : null}
           <div class="popup__actions">
             <button type="button" class="popup__primary" onClick={() => void handleOpenLibrary()}>
               Open library preview

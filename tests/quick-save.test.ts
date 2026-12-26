@@ -7,9 +7,11 @@ import {
   runQuickSave,
   type QuickSaveRequest,
 } from '../src/capture/quick-save';
+import { getDatabase } from '../src/database/client';
 
 const mocks = vi.hoisted(() => ({
   requestPermission: vi.fn(),
+  executeScript: vi.fn(),
   events: [] as string[],
 }));
 
@@ -18,6 +20,9 @@ vi.mock('wxt/browser', () => ({
     permissions: {
       request: mocks.requestPermission,
       contains: vi.fn(async () => true),
+    },
+    scripting: {
+      executeScript: mocks.executeScript,
     },
     runtime: {
       getManifest: () => ({ version: '0.6.0-test' }),
@@ -58,6 +63,7 @@ describe('background quick save', () => {
   beforeEach(() => {
     mocks.events.length = 0;
     mocks.requestPermission.mockReset();
+    mocks.executeScript.mockReset();
   });
 
   afterEach(() => {
@@ -110,6 +116,67 @@ describe('background quick save', () => {
     expect(response.error.origins).toEqual(['https://i.ebayimg.com/*']);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(describeQuickSaveError(response.error).message).toContain('Advanced Save');
+  });
+
+  it('stores an inert snapshot captured from the active tab when requested', async () => {
+    mocks.executeScript.mockResolvedValue([
+      {
+        result:
+          '<article><h2>Snapshot Product</h2><p>Captured <strong>static</strong> text</p></article>',
+      },
+    ]);
+    const candidate: ExtractedCandidate = {
+      ...createEmptyCandidate('https://snapshot.example.test/p/1', 'Snapshot Product'),
+      name: 'Snapshot Product',
+      retailer: 'snapshot.example.test',
+      retailerProductId: 'SNAP-1',
+    };
+    const response = await runQuickSave({
+      ...quickSaveRequest(candidate),
+      selectedImageUrls: [],
+      primaryImageUrl: undefined,
+      tabId: 42,
+      includeSnapshot: true,
+    });
+    expect(response.ok).toBe(true);
+    if (!response.ok) throw new Error('Quick Save with snapshot should succeed');
+    expect(response.result.snapshotSaved).toBe(true);
+    expect(mocks.executeScript).toHaveBeenCalledTimes(1);
+    expect(mocks.executeScript).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { tabId: 42 } }),
+    );
+    const db = await getDatabase();
+    const links = await db.product_assets
+      .where('productId')
+      .equals(response.result.product.id)
+      .toArray();
+    const snapshotLink = links.find((link) => link.type === 'snapshot');
+    expect(snapshotLink).toBeDefined();
+    const asset = snapshotLink ? await db.assets.get(snapshotLink.assetId) : undefined;
+    expect(asset?.mimeType).toBe('text/html');
+    expect(await asset?.originalBlob.text()).toContain('<strong>static</strong>');
+  });
+
+  it('still saves the product when snapshot capture fails', async () => {
+    mocks.executeScript.mockRejectedValue(new Error('Cannot access page'));
+    const candidate: ExtractedCandidate = {
+      ...createEmptyCandidate('https://snapshot-fail.example.test/p/1', 'Snapshot Fail'),
+      name: 'Snapshot Fail Product',
+      retailer: 'snapshot-fail.example.test',
+      retailerProductId: 'SNAP-2',
+    };
+    const response = await runQuickSave({
+      ...quickSaveRequest(candidate),
+      selectedImageUrls: [],
+      primaryImageUrl: undefined,
+      tabId: 99,
+      includeSnapshot: true,
+    });
+    expect(response.ok).toBe(true);
+    if (!response.ok) throw new Error('Quick Save should still succeed');
+    expect(response.result.snapshotSaved).toBe(false);
+    expect(response.result.snapshotError).toContain('Cannot access page');
+    expect(response.result.product.name).toBe('Snapshot Fail Product');
   });
 
   it('validates the message and describes grouped download failures', () => {

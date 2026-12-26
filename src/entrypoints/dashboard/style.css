@@ -946,9 +946,71 @@ button:disabled {
 .detail-gallery,
 .detail-documents,
 .detail-linked,
+.detail-snapshot,
 .notes-editor {
   display: grid;
   gap: 1rem;
+}
+
+.snapshot-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.snapshot-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  padding: 0.65rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.snapshot-item__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+}
+
+.snapshot-item__header p {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.snapshot-preview {
+  max-height: 360px;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.snapshot-preview h2,
+.snapshot-preview h3,
+.snapshot-preview h4 {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.snapshot-preview table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.45rem 0;
+}
+
+.snapshot-preview th,
+.snapshot-preview td {
+  border: 1px solid var(--border);
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
 }
 
 

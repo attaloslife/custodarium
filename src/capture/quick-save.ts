@@ -1,4 +1,5 @@
 import { getDatabase } from '../database/client';
+import { captureSnapshotFromTab } from '../snapshots/capture';
 import {
   AssetFetchAggregateError,
   DuplicateProductError,
@@ -22,6 +23,8 @@ export interface QuickSaveRequest {
   selectedImageUrls: string[];
   primaryImageUrl?: string;
   destinationFolderId?: string | null;
+  tabId?: number | null;
+  includeSnapshot?: boolean;
 }
 
 export interface QuickSaveErrorPayload {
@@ -111,13 +114,33 @@ export async function runQuickSave(request: QuickSaveRequest): Promise<QuickSave
       throw new MediaPermissionError(permission.origins);
     }
     const db = await getDatabase();
-    const result = await saveCapturedProduct(db, candidate, {
+    let snapshotHtml: string | undefined;
+    let snapshotError: string | undefined;
+    if (request.includeSnapshot) {
+      const tabId =
+        typeof request.tabId === 'number' && Number.isInteger(request.tabId)
+          ? request.tabId
+          : null;
+      if (tabId === null) {
+        snapshotError = 'No active tab was available for the snapshot.';
+      } else {
+        const captured = await captureSnapshotFromTab(tabId);
+        if (captured.ok) snapshotHtml = captured.html;
+        else snapshotError = captured.error;
+      }
+    }
+    const saved = await saveCapturedProduct(db, candidate, {
       selectedImageUrls: resolved.imageUrls,
       primaryImageUrl: resolved.primaryImageUrl,
       selectedDocumentUrls: resolved.documentUrls,
       destinationFolderId:
         typeof request.destinationFolderId === 'string' ? request.destinationFolderId : null,
+      ...(snapshotHtml ? { snapshotHtml } : {}),
     });
+    const result =
+      snapshotError && !saved.snapshotError
+        ? { ...saved, snapshotError }
+        : saved;
     return { ok: true, result };
   } catch (error) {
     return { ok: false, error: serializeQuickSaveError(error) };

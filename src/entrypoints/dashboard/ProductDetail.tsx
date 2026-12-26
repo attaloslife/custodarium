@@ -26,6 +26,7 @@ import type { DashboardData } from '../../dashboard/types';
 import { AssetBlobImage } from './AssetBlobImage';
 import { AssetSize } from './AssetSize';
 import { NotesEditor } from './NotesEditor';
+import { SnapshotPanel } from './SnapshotPanel';
 import { downloadAsset, formatDate, formatPrice } from './utils';
 
 type DetailTab = 'overview' | 'specifications' | 'documents' | 'notes' | 'linked' | 'snapshot';
@@ -136,7 +137,10 @@ export function ProductDetail({
   );
   const imageLinks = productAssets.filter((link) => link.type === 'image');
   const primaryImageLink = imageLinks.find((link) => link.isPrimary) ?? imageLinks[0];
-  const documentLinks = productAssets.filter((link) => link.type !== 'image');
+  const documentLinks = productAssets.filter(
+    (link) => link.type === 'document' || link.type === 'attachment',
+  );
+  const snapshotLinks = productAssets.filter((link) => link.type === 'snapshot');
   const note = data.notes.find((entry) => entry.productId === product.id);
   const specifications = data.specifications
     .filter((spec) => spec.productId === product.id && !SCRIPT_NOISE_PATTERN.test(spec.value))
@@ -247,7 +251,7 @@ export function ProductDetail({
     { key: 'documents', label: `Documents (${documentLinks.length})` },
     { key: 'notes', label: 'Notes' },
     { key: 'linked', label: `Linked (${links.length})` },
-    { key: 'snapshot', label: 'Snapshot' },
+    { key: 'snapshot', label: `Snapshot (${snapshotLinks.length})` },
   ];
 
   return (
@@ -567,6 +571,12 @@ export function ProductDetail({
                   <dd>{formatDate(product.capturedAt)}</dd>
                   <dt>Last updated</dt>
                   <dd>{formatDate(product.updatedAt)}</dd>
+                  {product.lastVerifiedAt ? (
+                    <>
+                      <dt>Last verified</dt>
+                      <dd>{formatDate(product.lastVerifiedAt)}</dd>
+                    </>
+                  ) : null}
                   {product.canonicalUrl ? (
                     <>
                       <dt>Canonical URL</dt>
@@ -730,10 +740,11 @@ export function ProductDetail({
           ) : null}
 
           {tab === 'snapshot' ? (
-            <p class="muted">
-              Optional sanitised static snapshots are planned for v0.9.0 and are disabled by
-              default. No snapshot is stored for this product.
-            </p>
+            <SnapshotPanel
+              db={db}
+              snapshotLinks={snapshotLinks}
+              onChanged={onChanged}
+            />
           ) : null}
         </div>
         {lightboxOpen && primaryImageLink ? (

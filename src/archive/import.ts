@@ -1,4 +1,5 @@
 import { sanitizeNoteHtml } from '../dashboard/sanitize';
+import { sanitizeSnapshotHtml } from '../snapshots/sanitize';
 import {
   CURRENT_SCHEMA_VERSION,
   DEFAULT_SETTINGS,
@@ -1115,7 +1116,7 @@ async function prepareAssetBlobs(
           `HTML snapshot ${asset.id} exceeds the sanitisation size limit.`,
         );
       }
-      const sanitized = sanitizeNoteHtml(await blob.text());
+      const sanitized = sanitizeSnapshotHtml(await blob.text());
       const sanitizedBlob = new Blob([sanitized], { type: asset.mimeType });
       const digest = await sha256Hex(sanitizedBlob);
       asset.sha256 = digest;

@@ -24,6 +24,7 @@ import {
 } from '../../capture/save';
 import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
 import { getDatabase } from '../../database/client';
+import { sanitizeSnapshotHtml } from '../../snapshots/sanitize';
 import { openDashboard } from '../../utils/extension';
 
 interface InitialCapture {
@@ -152,6 +153,7 @@ export function App() {
   );
   const [primaryImageUrl, setPrimaryImageUrl] = useState(firstImageUrl);
   const [selectedDocumentUrls, setSelectedDocumentUrls] = useState<string[]>([]);
+  const [saveSnapshot, setSaveSnapshot] = useState(Boolean(initial.handoff.snapshotHtml));
   const [newImageUrl, setNewImageUrl] = useState('');
   const [newDocumentUrl, setNewDocumentUrl] = useState('');
   const [formNotice, setFormNotice] = useState('');
@@ -360,11 +362,16 @@ export function App() {
         throw new MediaPermissionError(permission.origins);
       }
       const db = await getDatabase();
+      const snapshotHtml =
+        saveSnapshot && initial.handoff.snapshotHtml
+          ? sanitizeSnapshotHtml(initial.handoff.snapshotHtml)
+          : '';
       const result = await saveCapturedProduct(db, normalized, {
         selectedImageUrls: resolved.imageUrls,
         primaryImageUrl: resolved.primaryImageUrl,
         selectedDocumentUrls: resolved.documentUrls,
         destinationFolderId: destinationFolderId || null,
+        ...(snapshotHtml ? { snapshotHtml } : {}),
       });
       if (initial.key) removeCaptureHandoff(initial.key);
       setSaveState({ status: 'saved', result });
@@ -420,6 +427,12 @@ export function App() {
               : `${saveState.result.totalAssetBytes} bytes`}{' '}
             original media stored; {saveState.result.deduplicatedAssetCount} existing asset
             {saveState.result.deduplicatedAssetCount === 1 ? '' : 's'} deduplicated).
+            {saveState.result.snapshotSaved
+              ? ' A sanitised static snapshot was also stored.'
+              : ''}
+            {saveState.result.snapshotError
+              ? ` Snapshot not saved: ${saveState.result.snapshotError}`
+              : ''}
           </p>
           <div class="capture__actions">
             <button type="button" class="capture__primary" onClick={() => void handleOpenLibrary()}>
@@ -833,6 +846,30 @@ export function App() {
               </button>
             </div>
           </section>
+
+          {initial.handoff.snapshotHtml || initial.handoff.snapshotRequested ? (
+            <section class="capture__card" aria-labelledby="snapshot-heading">
+              <h2 id="snapshot-heading">Static snapshot</h2>
+              {initial.handoff.snapshotHtml ? (
+                <label class="capture__media-check">
+                  <input
+                    type="checkbox"
+                    checked={saveSnapshot}
+                    onChange={(event) => setSaveSnapshot(event.currentTarget.checked)}
+                  />
+                  <span>
+                    Save a sanitised static snapshot of this page as inert local HTML. Scripts,
+                    forms, images, media and remote content are removed.
+                  </span>
+                </label>
+              ) : (
+                <p class="muted">
+                  A snapshot was requested but could not be captured; the product will be saved
+                  without one.
+                </p>
+              )}
+            </section>
+          ) : null}
 
           <div class="capture__save-bar">
             <button

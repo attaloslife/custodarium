@@ -8,6 +8,7 @@ import {
   type ProductRecord,
 } from '../database';
 import { generateThumbnail, type GeneratedThumbnail } from '../media/thumbnails';
+import { MAX_SNAPSHOT_HTML_LENGTH } from '../snapshots/sanitize';
 import { sha256Hex } from '../utils/hash';
 import { createId, nowIso } from '../utils/ids';
 import { findDuplicateProduct as findDuplicate } from './duplicates';
@@ -37,6 +38,7 @@ export interface SaveCaptureOptions extends CaptureSelectionOptions {
   createImageBitmapImpl?: typeof createImageBitmap;
   generateThumbnailImpl?: typeof generateThumbnail;
   destinationFolderId?: string | null;
+  snapshotHtml?: string;
 }
 
 export interface SavedCaptureResult {
@@ -47,6 +49,8 @@ export interface SavedCaptureResult {
   totalAssetBytes: number;
   deduplicatedAssetCount: number;
   folderId: string | null;
+  snapshotSaved: boolean;
+  snapshotError?: string;
 }
 
 interface PreparedMedia {
@@ -300,6 +304,23 @@ export async function saveCapturedProduct(
     selection.documentUrls.length,
   );
 
+  const requestedSnapshot =
+    typeof options.snapshotHtml === 'string' ? options.snapshotHtml.trim() : '';
+  let preparedSnapshot: { blob: Blob; sha256: string } | null = null;
+  let snapshotError: string | undefined;
+  if (requestedSnapshot) {
+    if (requestedSnapshot.length > MAX_SNAPSHOT_HTML_LENGTH) {
+      snapshotError = 'The snapshot exceeded the maximum stored size.';
+    } else {
+      try {
+        const blob = new Blob([requestedSnapshot], { type: 'text/html' });
+        preparedSnapshot = { blob, sha256: await sha256Hex(blob) };
+      } catch {
+        snapshotError = 'The snapshot could not be prepared.';
+      }
+    }
+  }
+
   try {
     return await db.transaction(
       'rw',
@@ -425,6 +446,39 @@ export async function saveCapturedProduct(
           throw new CaptureValidationError('Selected image capture mismatch.');
         }
 
+        let snapshotSaved = false;
+        if (preparedSnapshot) {
+          let asset = await db.assets.where('sha256').equals(preparedSnapshot.sha256).first();
+          if (asset) {
+            deduplicatedAssetCount += 1;
+          } else {
+            asset = {
+              id: createId(),
+              sha256: preparedSnapshot.sha256,
+              mimeType: 'text/html',
+              fileSize: preparedSnapshot.blob.size,
+              originalBlob: preparedSnapshot.blob,
+              createdAt: now,
+            };
+            await db.assets.add(asset);
+          }
+          const snapshotLink: ProductAssetRecord = {
+            id: createId(),
+            productId: product.id,
+            assetId: asset.id,
+            type: 'snapshot',
+            fileName: `snapshot-${now.replace(/[:.]/g, '-')}.html`,
+            sourceUrl: product.sourceUrl,
+            isPrimary: false,
+            isPrimaryKey: 0,
+            displayOrder,
+            capturedAt: now,
+          };
+          await db.product_assets.add(snapshotLink);
+          totalAssetBytes += preparedSnapshot.blob.size;
+          snapshotSaved = true;
+        }
+
         return {
           product,
           imageCount,
@@ -433,6 +487,8 @@ export async function saveCapturedProduct(
           totalAssetBytes,
           deduplicatedAssetCount,
           folderId: destinationFolderId,
+          snapshotSaved,
+          ...(snapshotError ? { snapshotError } : {}),
         };
       },
     );

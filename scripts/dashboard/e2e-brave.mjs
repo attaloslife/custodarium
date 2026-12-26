@@ -283,10 +283,13 @@ async function seedDatabase(cdp) {
       const pngBytes = Uint8Array.from(atob(${JSON.stringify(TINY_PNG_BASE64)}), (char) => char.charCodeAt(0));
       const imageBlob = new Blob([pngBytes], { type: 'image/png' });
       const pdfBlob = new Blob(['%PDF-1.4 manual'], { type: 'application/pdf' });
+      const snapshotBlob = new Blob(['<article><h2>Archived snapshot</h2><p>Static <strong>snapshot</strong></p><script>window.__snapshotXss = 1</scr' + 'ipt><img src=x onerror="window.__snapshotXss = 2"></article>'], { type: 'text/html' });
       store('assets').put({ id: 'a1', sha256: '1'.repeat(64), mimeType: 'image/png', fileSize: imageBlob.size, originalBlob: imageBlob, createdAt: now });
       store('assets').put({ id: 'a2', sha256: '2'.repeat(64), mimeType: 'application/pdf', fileSize: pdfBlob.size, originalBlob: pdfBlob, createdAt: now });
+      store('assets').put({ id: 'a3', sha256: '3'.repeat(64), mimeType: 'text/html', fileSize: snapshotBlob.size, originalBlob: snapshotBlob, createdAt: now });
       store('product_assets').put({ id: 'pa1', productId: 'p1', assetId: 'a1', type: 'image', fileName: 'drill.png', sourceUrl: 'https://shop.example.test/img/drill.png', isPrimary: true, isPrimaryKey: 1, displayOrder: 0, capturedAt: now });
       store('product_assets').put({ id: 'pa2', productId: 'p1', assetId: 'a2', type: 'document', fileName: 'manual.pdf', sourceUrl: 'https://shop.example.test/docs/manual.pdf', isPrimary: false, isPrimaryKey: 0, displayOrder: 1, capturedAt: now });
+      store('product_assets').put({ id: 'pa3', productId: 'p1', assetId: 'a3', type: 'snapshot', fileName: 'snapshot-test.html', sourceUrl: 'https://shop.example.test/p/drill', isPrimary: false, isPrimaryKey: 0, displayOrder: 2, capturedAt: now });
       store('product_links').put({ id: 'l1', productIdA: 'p1', productIdB: 'p2', relationshipType: 'same_product', createdAt: now });
       await new Promise((resolve, reject) => {
         tx.oncomplete = () => resolve();
@@ -585,6 +588,79 @@ async function main() {
     results.linked = await evaluateJson(
       cdp,
       `({ count: document.querySelectorAll('.detail-link-item').length, text: document.querySelector('.detail-link-item')?.textContent })`,
+    );
+
+    // Snapshot tab: render sanitised inert snapshot and toggle default setting.
+    await clickButtonContaining(cdp, 'Snapshot (1)');
+    await waitFor(
+      cdp,
+      `Boolean(document.querySelector('.snapshot-preview')) && document.querySelector('.snapshot-preview').textContent.includes('Archived snapshot')`,
+      'snapshot preview',
+    );
+    results.snapshotTab = await evaluateJson(
+      cdp,
+      `({
+        tabLabel: Array.from(document.querySelectorAll('.detail-tab')).find((el) => el.textContent.startsWith('Snapshot'))?.textContent,
+        previewText: document.querySelector('.snapshot-preview')?.textContent.replace(/\\s+/g, ' ').trim() ?? '',
+        hasScript: Boolean(document.querySelector('.snapshot-preview script')),
+        hasImg: Boolean(document.querySelector('.snapshot-preview img')),
+        xss: typeof window.__snapshotXss === 'undefined' ? null : window.__snapshotXss,
+        settingChecked: Boolean(document.querySelector('.detail-snapshot input[type="checkbox"]')?.checked),
+      })`,
+    );
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.detail-snapshot input[type="checkbox"]').click()`,
+    );
+    await waitFor(
+      cdp,
+      `Boolean(document.querySelector('.detail-snapshot .detail-notice')) && document.querySelector('.detail-snapshot .detail-notice').textContent.includes('Future captures will include')`,
+      'snapshot default enabled',
+    );
+    results.snapshotSettingOn = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const value = await new Promise((resolve, reject) => {
+          const tx = db.transaction('settings', 'readonly');
+          const req = tx.objectStore('settings').get('snapshotEnabled');
+          req.onsuccess = () => resolve(req.result?.value);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return value;
+      })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.detail-snapshot input[type="checkbox"]').click()`,
+    );
+    await waitFor(
+      cdp,
+      `Boolean(document.querySelector('.detail-snapshot .detail-notice')) && document.querySelector('.detail-snapshot .detail-notice').textContent.includes('Snapshots are off by default')`,
+      'snapshot default disabled',
+    );
+    results.snapshotSettingOff = await evaluateJson(
+      cdp,
+      `(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('custodarium');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const value = await new Promise((resolve, reject) => {
+          const tx = db.transaction('settings', 'readonly');
+          const req = tx.objectStore('settings').get('snapshotEnabled');
+          req.onsuccess = () => resolve(req.result?.value);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return value;
+      })()`,
     );
 
     // Notes tab: sanitise XSS payload on save.
@@ -1700,6 +1776,16 @@ async function main() {
         results.documents.text.includes('manual.pdf') &&
         results.documents.text.includes('File size:'),
       linked: results.linked.count === 1 && results.linked.text.includes('Workshop Lamp'),
+      snapshotTab:
+        results.snapshotTab.tabLabel === 'Snapshot (1)' &&
+        results.snapshotTab.previewText.includes('Archived snapshot') &&
+        results.snapshotTab.previewText.includes('Static snapshot') &&
+        results.snapshotTab.hasScript === false &&
+        results.snapshotTab.hasImg === false &&
+        results.snapshotTab.xss === null &&
+        results.snapshotTab.settingChecked === false &&
+        results.snapshotSettingOn === true &&
+        results.snapshotSettingOff === false,
       compareDisabledWithOne: results.compareDisabledWithOne === true,
       compareFromBulk:
         results.compareFromBulk.title === 'Compare products' &&
