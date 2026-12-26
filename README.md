@@ -258,7 +258,7 @@ Last updated 2026-12-26 - implemented through v0.7.0 (unreleased); live retailer
 | v0.4.0 | Amazon integration | Implemented with fixture tests + manual live smoke; regional matrix pending |
 | v0.5.0 | Bulk import engine | Implemented with fixture tests + Brave e2e; live list checks pending; bookmarks deferred |
 | v0.6.0 | AliExpress and eBay integrations | Implemented with synthetic fixture tests; live regional/authenticated checks pending |
-| v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests (unreleased; multi-GB headed and cross-browser manual round trips pending) |
+| v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders (unreleased; multi-GB headed and cross-browser manual round trips pending) |
 | v0.8.0 | Product comparison and linking | Pending (manual linking already available) |
 | v0.9.0 | Product updates and optional snapshots | Pending |
 | v0.9.5 | Security and performance hardening | Pending |

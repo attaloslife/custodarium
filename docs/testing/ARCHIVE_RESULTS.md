@@ -1,7 +1,7 @@
 # Portable archive results - v0.7.0
 
 **Date:** 2026-12-26
-**Status:** unit, security, schema and cross-tool interoperability tests passed; headless Brave archive UI flow passed. Headed multi-GB browser round trips and cross-browser/OS manual round trips remain pending.
+**Status:** unit, security, schema and cross-tool interoperability tests passed; headless Brave archive UI flow passed; user-reported manual full export/import restored products and folder placement. Headed multi-GB browser round trips and cross-browser/OS manual round trips remain pending.
 
 ## Implemented scope
 
@@ -34,11 +34,12 @@
   - Replace mode kept Import disabled until the confirmation checkbox was checked; the file-change safety reset (changing archive clears confirmation) was exercised; **Export full backup first** produced a verified full backup download; replacing installed exactly the archive library (2 products, sample folders, 2 files, 1 link/note/spec/tag, `theme=dark`, archive library ID, 0 thumbnails/import jobs).
   - An invalid archive showed an error in the modal and left the library unchanged; closing the modal showed the replaced library cards.
 - `npm run build:brave` - passed (no dynamic-import warning after static sink import). `npm run zip:brave` - `dist/custodarium-0.7.0-brave.zip` produced.
+- **User-reported manual smoke (2026-12-26):** full library export then re-import restored all products in their expected folders. (Manual smoke report; state details and browser/OS were not independently audited.)
 
 ## Not verified yet / known limitations
 
 - Archives are **unencrypted** in v1; SHA-256 proves consistency/corruption detection only, not authenticity or tamper resistance.
-- Cross-tool tests cover `fflate` sync extraction and `bsdtar 3.8.9` listing/extraction/creation on Windows; Python/other OS tools and a manual cross-browser/OS library round trip remain release gates.
+- Cross-tool tests cover `fflate` sync extraction and `bsdtar 3.8.9` listing/extraction/creation on Windows; Python/other OS tools and cross-browser/OS library round trips remain release gates (one user-reported manual full export/import round trip restored products in their folders).
 - The v0.0.2 feasibility prototype streamed a 4 GiB synthetic ZIP64 archive; a full-library multi-GB export/import with real user data in a headed browser was not repeated in this pass.
 - JSON Schema validation tests use a focused draft 2020-12 subset validator for the keywords used by the published schemas; cross-record rules (foreign keys, cycles, checksums, gallery limits, path/size/MIME alignment) are enforced by importer tests rather than JSON Schema alone.
 - Archive encryption/passwords, incremental/scheduled backups and snapshot creation/revisit updates are not part of v0.7.0.
