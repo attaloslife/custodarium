@@ -108,11 +108,40 @@ function startServer() {
       </body></html>`);
       return;
     }
+    if (url.pathname === '/product-slow') {
+      const base = `http://127.0.0.1:${port}`;
+      const slowJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: 'Popup Closed Drill',
+        description: 'Fixture for saves that continue after the popup closes',
+        sku: 'SKU-SLOW',
+        image: [`${base}/img/side.png?delay=1500`],
+        offers: {
+          '@type': 'Offer',
+          price: '49.00',
+          priceCurrency: 'USD',
+          availability: 'https://schema.org/InStock',
+        },
+      };
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end(`<!doctype html><html lang="en"><head>
+        <title>Slow fixture product page</title>
+        <link rel="canonical" href="${base}/p/slow" />
+        <script type="application/ld+json">${JSON.stringify(slowJsonLd)}</script>
+      </head><body><h1>Popup Closed Drill</h1></body></html>`);
+      return;
+    }
     if (url.pathname.startsWith('/img/')) {
       const name = url.pathname.slice(5);
       if (name in IMAGES) {
-        response.writeHead(200, { 'content-type': 'image/png' });
-        response.end(Buffer.from(IMAGES[name], 'base64'));
+        const delay = Number(url.searchParams.get('delay') ?? 0);
+        const send = () => {
+          response.writeHead(200, { 'content-type': 'image/png' });
+          response.end(Buffer.from(IMAGES[name], 'base64'));
+        };
+        if (Number.isFinite(delay) && delay > 0) setTimeout(send, delay);
+        else send();
         return;
       }
     }
@@ -283,7 +312,7 @@ async function readDatabase(dbCdp) {
   );
 }
 
-async function openBackgroundPopup(port, extensionId) {
+async function openBackgroundPopup(port, extensionId, expectedText = 'Cordless Drill') {
   await browserCommand(port, 'Target.createTarget', {
     url: `chrome-extension://${extensionId}/popup.html`,
     background: true,
@@ -296,7 +325,7 @@ async function openBackgroundPopup(port, extensionId) {
   if (!target) throw new Error('Popup target not found');
   const cdp = await createCdpClient(target.webSocketDebuggerUrl);
   await cdp.send('Runtime.enable');
-  await waitForText(cdp, 'Cordless Drill');
+  await waitForText(cdp, expectedText);
   return { cdp, target };
 }
 
@@ -632,6 +661,46 @@ async function main() {
             membership.folderId === 'f-folder',
         ),
     };
+
+    // Regression: the toolbar popup can be closed while the background worker finishes
+    // a Quick Save (for example when granting an optional host permission). Closing the
+    // popup mid-download must not cancel the save.
+    await browserCommand(brave.port, 'Target.createTarget', {
+      url: `${base}/product-slow`,
+    });
+    await sleep(500);
+    const slowPopup = await openBackgroundPopup(brave.port, extensionId, 'Popup Closed Drill');
+    await clickButtonByText(slowPopup.cdp, 'Quick Save');
+    await sleep(150);
+    slowPopup.cdp.close();
+    await browserCommand(brave.port, 'Target.closeTarget', {
+      targetId: slowPopup.target.id,
+    });
+    const slowTargets = await listTargets(brave.port);
+    const slowExtensionTarget = slowTargets.find((target) =>
+      target.url.startsWith(`chrome-extension://${extensionId}/`),
+    );
+    if (!slowExtensionTarget) throw new Error('Extension page target not found after slow save');
+    const slowCdp = await createCdpClient(slowExtensionTarget.webSocketDebuggerUrl);
+    await slowCdp.send('Runtime.enable');
+    const slowSaveDeadline = Date.now() + 10000;
+    while (Date.now() < slowSaveDeadline) {
+      results.afterClosedPopupSave = await readDatabase(slowCdp);
+      if (
+        results.afterClosedPopupSave.products.some(
+          (product) => product.name === 'Popup Closed Drill',
+        )
+      ) {
+        break;
+      }
+      await sleep(250);
+    }
+    slowCdp.close();
+    results.assertions.backgroundSaveSurvivesPopupClose =
+      results.afterClosedPopupSave.products.length === 3 &&
+      results.afterClosedPopupSave.products.some(
+        (product) => product.name === 'Popup Closed Drill',
+      );
 
     writeFileSync(join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2));
     console.log(JSON.stringify(results, null, 2));

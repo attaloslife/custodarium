@@ -10,20 +10,16 @@ import {
 } from '../../database';
 import { buildFolderTree } from '../../dashboard/filters';
 import { findDuplicateProduct } from '../../capture/duplicates';
-import {
-  AssetFetchAggregateError,
-  DuplicateProductError,
-  MediaPermissionError,
-  type AssetFetchFailure,
-} from '../../capture/errors';
+import type { AssetFetchFailure } from '../../capture/errors';
 import { storeCaptureHandoff } from '../../capture/handoff';
 import { normalizeCandidate } from '../../capture/normalize';
-import { requestMediaPermissions } from '../../capture/permissions';
 import {
-  resolveSelectionForPermissions,
-  saveCapturedProduct,
-  type SavedCaptureResult,
-} from '../../capture/save';
+  describeQuickSaveError,
+  QUICK_SAVE_MESSAGE,
+  type QuickSaveRequest,
+  type QuickSaveResponse,
+} from '../../capture/quick-save';
+import type { SavedCaptureResult } from '../../capture/save';
 import { createEmptyCandidate, type ExtractedCandidate } from '../../capture/types';
 import { discoveryToHandoff, storeImportHandoff } from '../../bulk/handoff';
 import { getAppVersion, openDashboard } from '../../utils/extension';
@@ -125,28 +121,6 @@ function PopupThumbnail({ url, alt }: { url: string; alt: string }) {
       {failed ? 'Thumbnail unavailable' : 'Loading thumbnail...'}
     </span>
   );
-}
-
-function describeError(error: unknown): {
-  message: string;
-  failures?: AssetFetchFailure[];
-} {
-  if (error instanceof DuplicateProductError) {
-    return { message: error.message };
-  }
-  if (error instanceof MediaPermissionError) {
-    return {
-      message:
-        'Permission to download the selected image origin(s) was not granted. Use Advanced Save to save metadata only or try again.',
-    };
-  }
-  if (error instanceof AssetFetchAggregateError) {
-    return {
-      message: `${error.message} Use Advanced Save to deselect failed items and try again.`,
-      failures: error.failures,
-    };
-  }
-  return { message: error instanceof Error ? error.message : 'Capture failed.' };
 }
 
 export function App() {
@@ -299,34 +273,41 @@ export function App() {
         chosenImageUrl && candidate.images.some((image) => image.url === chosenImageUrl)
           ? chosenImageUrl
           : candidate.images[0]?.url;
-      const selection = {
+      const request: QuickSaveRequest = {
+        type: QUICK_SAVE_MESSAGE,
+        candidate,
         selectedImageUrls: chosen ? [chosen] : [],
         primaryImageUrl: chosen,
-        selectedDocumentUrls: [] as string[],
-      };
-      const resolved = resolveSelectionForPermissions(candidate, selection);
-      const urls = [...resolved.imageUrls, ...resolved.documentUrls];
-      // Request permission immediately inside the click gesture.
-      const permissionPromise = requestMediaPermissions(urls);
-      setState({ status: 'saving', candidate, tabId });
-      const permission = await permissionPromise;
-      if (!permission.granted) {
-        throw new MediaPermissionError(permission.origins);
-      }
-      const db = await getDatabase();
-      const result = await saveCapturedProduct(db, candidate, {
-        ...selection,
         destinationFolderId: destinationFolderId || null,
-      });
-      setState({ status: 'saved', result });
+      };
+      // Send synchronously inside the click gesture so the background worker can
+      // request optional host permissions and finish the save if the popup closes.
+      const responsePromise = browser.runtime.sendMessage(request) as Promise<
+        QuickSaveResponse | undefined
+      >;
+      setState({ status: 'saving', candidate, tabId });
+      const response = await responsePromise;
+      if (!response) {
+        throw new Error('Quick Save did not return a result.');
+      }
+      if (!response.ok) {
+        const described = describeQuickSaveError(response.error);
+        setState({
+          status: 'save-error',
+          candidate,
+          tabId,
+          message: described.message,
+          failures: described.failures,
+        });
+        return;
+      }
+      setState({ status: 'saved', result: response.result });
     } catch (error) {
-      const described = describeError(error);
       setState({
         status: 'save-error',
         candidate,
         tabId,
-        message: described.message,
-        failures: described.failures,
+        message: error instanceof Error ? error.message : 'Capture failed.',
       });
     }
   }
