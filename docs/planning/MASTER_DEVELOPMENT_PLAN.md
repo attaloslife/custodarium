@@ -18,7 +18,7 @@ An independent, offline-capable universal product preservation library for shops
 | 08 Archive | 0.7.0 | Lossless full/partial .custodarium export, validate, merge/replace |
 | 09 Compare | 0.8.0 | Linked independent products, offline comparison, combined rating (implemented unreleased) |
 | 10 Updates/snapshots | 0.9.0 | Revisit diff approval and optional sanitised snapshot (implemented unreleased) |
-| 11 Hardening | 0.9.5 | Security/privacy/accessibility/performance stress tests |
+| 11 Hardening | 0.9.5 | Security/privacy/accessibility/performance stress tests (next milestone; live retailer/archive gates and release-policy checks remain release prerequisites) |
 | 12 Brave beta/stable | 1.0.0 | Public Brave release with documents and policy validation |
 | 13 Chrome | 1.1.0 | Chrome validation, migration tests |
 | 14 Firefox and Turkish | 1.2.0 | Firefox compatibility, localisation |

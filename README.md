@@ -261,7 +261,7 @@ Last updated 2026-12-26 - implemented through v0.9.0 (unreleased); live retailer
 | v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders (unreleased; multi-GB headed and cross-browser manual round trips pending) |
 | v0.8.0 | Product comparison and linking | Implemented with unit tests and headless Brave dashboard e2e (unreleased; side-by-side specs/price/shipping, normalized weighted ratings/disclosures; no new permissions or schema migrations) |
 | v0.9.0 | Product updates and optional snapshots | Implemented with unit tests and headless Brave capture/dashboard e2e (unreleased; consent-based revisit diff/apply, protected data, inert sanitised HTML snapshots off by default; no new permissions or schema migrations) |
-| v0.9.5 | Security and performance hardening | Pending |
+| v0.9.5 | Security and performance hardening | **Next milestone** — pending adversarial/security/accessibility audits, headed quota/eviction/idle RAM, full-browser 10k/50k benchmarks, archive headed/cross-browser gates, live retailer matrix and release-policy checks |
 | v1.0.0-beta | Public Brave beta | Pending |
 | v1.0.0 | First stable Brave release | Pending |
 | v1.1.0 | Official Chrome support | Pending |
