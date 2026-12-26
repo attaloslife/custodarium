@@ -60,7 +60,7 @@ describe('storage status formatting and warnings', () => {
     });
     expect(computeStorageStatus(10, 0)).toMatchObject({ level: 'unknown' });
     expect(BACKUP_REMINDER).toContain('clearing browser data');
-    expect(BACKUP_REMINDER).toContain('v0.7.0');
+    expect(BACKUP_REMINDER).toContain('Export a full archive');
   });
 
   it('separates exact library size from browser-reported storage and highlights Trash', () => {

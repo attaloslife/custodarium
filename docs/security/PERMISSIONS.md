@@ -6,4 +6,6 @@ Permissions are deliberate and minimal. The v0.2.0 manifest requests:
 
 The production CSP allows `connect-src 'self' https: http:` so user-authorised media fetches can run from extension pages; script-src remains `'self'`, object-src `'none'`, img-src remains `'self' data: blob:` (no automatic remote image loads during preview), and no remote code is allowed. Fetches are bounded by byte/type validation and only happen after an explicit save/Advanced Save action.
 
+v0.7.0 portable archive export/import adds **no permissions**: JSON/asset data is written to extension-origin IndexedDB/OPFS and downloaded with a Blob-backed anchor (no `downloads` permission), and imports read only the file chosen by the user in the dashboard file input. No archive content is executed or fetched remotely.
+
 For future features, prefer `storage`, `contextMenus`, `downloads` only when needed; add further host access only on explicit need through a documented decision. Verify Brave, Chrome and Firefox extension policy differences before use. Account actions remain read-only regardless of permissions.

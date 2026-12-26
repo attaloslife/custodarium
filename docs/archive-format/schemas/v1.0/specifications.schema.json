@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://custodarium.local/schemas/archive/v1.0/specifications.schema.json",
+  "title": "Custodarium data/specifications.json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "productId", "section", "name", "value", "displayOrder"],
+    "properties": {
+      "id": { "type": "string", "minLength": 1, "maxLength": 512 },
+      "productId": { "type": "string", "minLength": 1, "maxLength": 512 },
+      "section": { "type": "string", "minLength": 1, "maxLength": 500 },
+      "name": { "type": "string", "minLength": 1, "maxLength": 1000 },
+      "value": { "type": "string", "minLength": 1, "maxLength": 100000 },
+      "unit": { "type": "string", "maxLength": 200 },
+      "displayOrder": { "type": "integer", "minimum": 0 }
+    }
+  }
+}

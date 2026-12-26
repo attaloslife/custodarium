@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha - up to v0.6.0 with Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests passed, live AliExpress/eBay and full regional/list matrix pending) |
+| Development status | Pre-alpha - up to v0.7.0 with portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests and archive interop/security tests passed, live AliExpress/eBay and full regional/list matrix pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.6.0 build adds fixture-tested AliExpress and eBay adapters (product capture, watchlist/wishlist/cart list discovery and pasted-URL import) alongside the Amazon adapter, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, archive export/import, comparison and revisit updates described below remain unverified or not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.7.0 build adds streaming portable `.custodarium` archive export/import (full/folder/product scopes, merge/import-into-folder/replace, JSON Schemas, synthetic sample archive and cross-tool/security tests) alongside the Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, comparison and revisit updates described below remain unverified or not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -173,19 +173,19 @@ The initial three adapters and fourteen future candidates form a modular expansi
 
 ## Portable product library
 
-Custodarium is designed around user ownership and an open archive format. A complete library can be exported into a single file with the proposed extension:
+Custodarium is built around user ownership and an open archive format. A library can be exported from the dashboard **Archives** dialog into a single standard file:
 
 ```text
 MyProductLibrary.custodarium
 ```
 
-The archive uses a standard ZIP/ZIP64 container with UTF-8 JSON records and original binary assets. Its planned contents include product information, specifications, images, documents, optional snapshots, folders, notes, tags, relationships, preferences and SHA-256 integrity checks.
+The archive uses a standard ZIP/ZIP64 container with UTF-8 JSON records and original binary assets. Its contents include product information, specifications, images, documents, existing sanitised snapshots, folders, notes, tags, relationships, non-sensitive preferences and SHA-256 integrity checks. Generated thumbnails, caches, import queues, permissions, cookies, credentials and diagnostics are excluded.
 
-Export options will include the entire library, selected folders and selected products. Import modes will include non-destructive merge, explicitly confirmed replacement and import into a new folder.
+Export options include the entire library, selected folders and selected products without broken links. Import modes include non-destructive merge (default), import into folder and explicitly confirmed replacement with a full-backup opportunity. HTML notes/snapshots are sanitised again on import and hostile archives are validated and staged transactionally before any database change.
 
-The format is intended to remain readable independently of Custodarium, without an Attalos account or proprietary server. Multi-gigabyte streaming, ZIP64 support and cross-browser round trips are explicit technical validation gates.
+The format is public and readable independently of Custodarium, without an Attalos account or proprietary server; JSON Schemas, a synthetic sample archive and cross-tool round-trip tests are included. Archives are **unencrypted** in v1 and checksums detect corruption, not authenticity. Multi-gigabyte streaming uses OPFS where available, and cross-browser/OS manual round trips remain release gates.
 
-See the [portable archive specification](docs/archive-format/SPECIFICATION.md).
+See the [portable archive specification](docs/archive-format/SPECIFICATION.md) and [archive safety](docs/security/ARCHIVE_SECURITY.md).
 
 ## Privacy and security
 
@@ -198,7 +198,7 @@ Privacy is a core design requirement rather than an optional mode.
 - No continuous background retailer polling in v1.
 - Sanitised rich text and static snapshots, strict content security policy and validated archive imports.
 
-Local browser storage is not equivalent to encrypted storage. Exported archives are planned to be unencrypted in v1, and removing the extension or browser profile may delete local data. Users should maintain backups once export functionality is available.
+Local browser storage is not equivalent to encrypted storage. Exported archives are unencrypted in v1, and removing the extension or browser profile may delete local data. Users should maintain backups via the dashboard Archives dialog.
 
 Read the [privacy policy](PRIVACY.md), [security policy](SECURITY.md) and [threat model](docs/security/THREAT_MODEL.md).
 
@@ -232,7 +232,7 @@ See [performance requirements](docs/testing/PERFORMANCE_REQUIREMENTS.md).
 | Build system | Vite |
 | Styling | Native CSS |
 | Local database | IndexedDB with Dexie |
-| Archive processing | fflate, subject to ZIP64 feasibility |
+| Archive processing | fflate 0.8.4 streaming with strict ZIP/ZIP64 scanner |
 | Integrity | SHA-256 via Web Crypto |
 | Image processing | Native browser APIs |
 | Localisation | JSON translation files |
@@ -246,7 +246,7 @@ See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) an
 
 ## Development roadmap
 
-Last updated 2026-12-21 — implemented through v0.6.0 (unreleased); live retailer verification, archives, comparison, updates and hardening/release remain pending.
+Last updated 2026-12-26 - implemented through v0.7.0 (unreleased); live retailer verification, comparison, updates and hardening/release remain pending.
 
 | Target version | Milestone | Status |
 |---|---|---|
@@ -258,7 +258,7 @@ Last updated 2026-12-21 — implemented through v0.6.0 (unreleased); live retail
 | v0.4.0 | Amazon integration | Implemented with fixture tests + manual live smoke; regional matrix pending |
 | v0.5.0 | Bulk import engine | Implemented with fixture tests + Brave e2e; live list checks pending; bookmarks deferred |
 | v0.6.0 | AliExpress and eBay integrations | Implemented with synthetic fixture tests; live regional/authenticated checks pending |
-| v0.7.0 | Portable archive system | Pending (ZIP64 feasibility prototype recorded) |
+| v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests (unreleased; multi-GB headed and cross-browser manual round trips pending) |
 | v0.8.0 | Product comparison and linking | Pending (manual linking already available) |
 | v0.9.0 | Product updates and optional snapshots | Pending |
 | v0.9.5 | Security and performance hardening | Pending |
@@ -281,7 +281,7 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no store release yet. The unreleased v0.6.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, then browse and organise them offline in the library dashboard. Follow the repository's development issues and releases for progress.
+There is no store release yet. The unreleased v0.7.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
@@ -326,6 +326,8 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Amazon results](docs/testing/AMAZON_RESULTS.md) | v0.4.0 Amazon adapter checks and limitations |
 | [Bulk import results](docs/testing/BULK_IMPORT_RESULTS.md) | v0.5.0 bulk importer checks and limitations |
 | [AliExpress/eBay results](docs/testing/ALIEXPRESS_EBAY_RESULTS.md) | v0.6.0 AliExpress/eBay adapter checks and limitations |
+| [Archive results](docs/testing/ARCHIVE_RESULTS.md) | v0.7.0 portable archive checks, interoperability and limitations |
+| [Archive JSON Schemas](docs/archive-format/schemas/v1.0/) | Normative draft 2020-12 schemas for v1.0 archive JSON files |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |

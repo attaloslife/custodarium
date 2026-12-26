@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://custodarium.local/schemas/archive/v1.0/tags.schema.json",
+  "title": "Custodarium data/tags.json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "createdAt"],
+    "properties": {
+      "id": { "type": "string", "minLength": 1, "maxLength": 512 },
+      "name": { "type": "string", "minLength": 1, "maxLength": 500 },
+      "colour": { "type": "string", "maxLength": 100 },
+      "createdAt": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
+      }
+    }
+  }
+}

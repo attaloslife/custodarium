@@ -37,7 +37,8 @@ import {
   type LibraryStorageStats,
 } from '../../dashboard/storage';
 import type { DashboardData } from '../../dashboard/types';
-import { openBulkImporter } from '../../utils/extension';
+import { getAppVersion, openBulkImporter } from '../../utils/extension';
+import { ArchiveModal } from './ArchiveModal';
 import { ProductDetail } from './ProductDetail';
 import { ProductViews, type ViewMode } from './ProductViews';
 import { Sidebar } from './Sidebar';
@@ -160,6 +161,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [folderModal, setFolderModal] = useState<FolderModalState | null>(null);
   const [folderModalError, setFolderModalError] = useState('');
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [bulkFolderId, setBulkFolderId] = useState('');
   const [actionError, setActionError] = useState('');
   const folderModalRef = useRef<HTMLDivElement>(null);
@@ -555,6 +557,14 @@ export function App() {
           </label>
           <button
             type="button"
+            class="capture__secondary library__archive-button"
+            title="Export or import portable .custodarium archives"
+            onClick={() => setArchiveOpen(true)}
+          >
+            Archives
+          </button>
+          <button
+            type="button"
             class="capture__secondary library__import-button"
             title="Bulk import from a retailer list or pasted product URLs"
             onClick={() => void openBulkImporter()}
@@ -875,6 +885,28 @@ export function App() {
             </form>
           </div>
         </div>
+      ) : null}
+
+      {archiveOpen ? (
+        <ArchiveModal
+          db={database}
+          folderOptions={folderOptions}
+          selectedProductIds={[...selectedIds]}
+          initialFolderId={
+            collection.startsWith('folder:') ? collection.slice('folder:'.length) : null
+          }
+          applicationVersion={getAppVersion()}
+          onClose={() => setArchiveOpen(false)}
+          onChanged={refresh}
+          onImported={async () => {
+            setCollection('all');
+            setSelectedIds(new Set());
+            setRetailerFilter('');
+            setOpenProductId(null);
+            setActionError('');
+            await refresh();
+          }}
+        />
       ) : null}
 
       {openProduct ? (

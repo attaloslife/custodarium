@@ -1,5 +1,5 @@
 # Master Development Plan v1.0 — approved 2026-12-17
-**Status: planning approved; implementation completed through v0.6.0 (unreleased); live retailer verification, archive/compare/updates and hardening/release pending (see ROADMAP.md and GitHub issues).**
+**Status: planning approved; implementation completed through v0.7.0 (unreleased); live retailer verification, archive headed/cross-browser gates, compare/updates and hardening/release pending (see ROADMAP.md and GitHub issues).**
 
 ## Mission
 An independent, offline-capable universal product preservation library for shops, manufacturers and engineering suppliers.

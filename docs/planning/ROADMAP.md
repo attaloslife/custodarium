@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last updated:** 2026-12-21 — implementation completed through v0.6.0 (unreleased); live retailer verification, archives, comparison, updates and hardening/release remain pending.
+**Last updated:** 2026-12-26 - implementation completed through v0.7.0 (unreleased); live retailer verification, archive headed/cross-browser gates, comparison, updates and hardening/release remain pending.
 
 | Milestone | Target version | Status |
 |---|---|---|
@@ -12,7 +12,7 @@
 | Amazon | v0.4.0 | Implemented; fixture tests + user-reported manual live smoke passed 2026-12-19; Additional-details review script-noise cleanup 2026-12-21; full regional matrix pending |
 | Bulk importer | v0.5.0 | Implemented with fixture tests + headless Brave fixture e2e; one chosen image per item, thumbnail chooser, create-folder, source-tab background fetch; live Amazon list/signed-in checks pending; bookmarks deferred |
 | AliExpress/eBay | v0.6.0 | Implemented with synthetic fixture tests and integrated capture/list flows; AliExpress list/rating/optional full-details and eBay product/watchlist/cart flows; live regional/authenticated checks pending |
-| Archive interoperability | v0.7.0 | Pending (ZIP64 streaming feasibility prototype recorded in v0.0.2) |
+| Archive interoperability | v0.7.0 | Implemented (unreleased; full/partial export, merge/folder/replace import, JSON Schemas, synthetic sample archive, security and fflate/bsdtar round-trip tests; headed multi-GB and cross-browser/OS manual round trips pending) |
 | Compare/link | v0.8.0 | Pending (manual product linking already exists in product detail) |
 | Approved revisit updates/snapshots | v0.9.0 | Pending |
 | Security/performance | v0.9.5 | Pending (helper-level 10k benchmark recorded; full-browser 10k/50k and headed quota checks pending) |
@@ -20,18 +20,19 @@
 | Chrome | v1.1.0 | Pending |
 | Firefox/Turkish | v1.2.0 | Pending |
 
-## Completed through v0.6.0 (2026-12-21)
+## Completed through v0.7.0 (2026-12-26)
 
 - **Capture:** universal/manual capture with Quick Save and Advanced Save, extracted-field preview, popup thumbnail chooser with previous/next arrows, Advanced Save left-side **Possible thumbnails** panel (one chosen thumbnail; no per-thumbnail Remove buttons), separate documents, destination folder selector + inline New folder, and single-image save behavior.
 - **Library dashboard:** offline grid/table views with cached thumbnails, nested folders, system collections, search/filter/sort, sanitised notes, linked records, Trash/restore/delete-all, exact local library size + browser-reported storage footer and orphan cleanup. Product-detail header shows the saved Blob thumbnail with a click-to-enlarge lightbox; the separate Gallery tab and all Tags UI were removed at the project owner's request while legacy data/stores remain compatible.
 - **Retailers and import:** Amazon, AliExpress and eBay adapters with regional host detection, product extraction, list discovery, registry integration and synthetic fixture tests; Amazon additional-details review script noise stripped and Customer Reviews rows converted to rating/count fallback; bulk importer with preview/dedup, pasted URLs, Saved-for-Later grouping, persistent queue, retries/pause/resume/cancel/partial report, list-card fallback, ratings merge and one chosen image per imported item.
-- **Verification:** 104 tests pass across 11 files; capture, dashboard and import headless Brave fixture e2e suites pass; `dist/custodarium-0.6.0-brave.zip` produced. No live compatibility claim is made for AliExpress/eBay; Amazon live coverage is a user-reported manual smoke plus synthetic tests, not a complete regional matrix.
+- **Portable archives (v0.7.0):** dashboard **Archives** dialog for full/folder/product export and merge/import-into-folder/replace import; lossless original bytes, links, notes/tags, specifications, folders and non-sensitive preferences; canonical asset paths and SHA-256 checksums; strict ZIP/ZIP64 security scanner; OPFS streaming/staging with memory fallback; re-sanitisation of HTML notes/snapshots; transactional rollback and conflict resolution; 13 draft 2020-12 JSON Schemas; independent synthetic sample archive; `fflate` and `bsdtar` cross-tool round-trip tests; archive security/results documentation. No new manifest permissions or database migrations.
+- **Verification:** 152 tests pass across 17 files (45 archive tests); capture, dashboard (now including archive modal/export/import/replace/invalid-file flows) and import headless Brave fixture e2e suites pass; `dist/custodarium-0.7.0-brave.zip` produced. No live compatibility claim is made for AliExpress/eBay; Amazon live coverage is a user-reported manual smoke plus synthetic tests, not a complete regional matrix.
 - **Tracking:** GitHub #2 (scaffold), #6 (database) and #7 (capture/dashboard) are closed; #3 (storage/scale feasibility), #4 (ZIP64/archive), #5 (permissions/authenticated access/MV3), #8 (retailer live verification/bulk import follow-ups), #9 (archive/compare/updates), #10 (hardening/release) and #11 (post-v1 backlog) remain open with updated status notes.
 
 ### Known open verification gates
 - Live signed-in/regional verification and documented compatibility/fallbacks for Amazon, AliExpress and eBay (issue #8); browser bookmark import deferred.
 - Headed Brave quota/eviction and idle RAM verification; full-browser 10k and 50k scalability benchmarks (issues #3/#5/#10).
-- Portable archive implementation and security/round-trip tests (issues #4/#9); comparison and approved revisit updates/snapshots (issue #9); store-policy validation and Brave/Chrome/Firefox releases (issue #10).
+- Portable archive headed multi-GB browser round trips and manual cross-browser/OS round trips (archives are unencrypted; checksums prove consistency, not authenticity) (issues #4/#9); comparison and approved revisit updates/snapshots (issue #9); store-policy validation and Brave/Chrome/Firefox releases (issue #10).
 
 ### Approved future dedicated retailer backlog (14)
 Temu, Etsy, Alibaba, Banggood, Skroutz, Trendyol, Hepsiburada, DigiKey, Mouser, RS Components, Farnell, McMaster-Carr, MISUMI, Conrad. Three initial adapters plus 14 future = 17 potential dedicated adapters. Additional retailers are not v1 blockers.

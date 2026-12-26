@@ -7,9 +7,20 @@
  * Requires Brave; run after: npm run build:brave
  *   node scripts/dashboard/e2e-brave.mjs
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { strFromU8, unzipSync } from 'fflate';
 import {
   connectToPage,
   discoverExtensionId,
@@ -21,6 +32,16 @@ import {
 
 const OUT_DIR = join(tmpdir(), 'custodarium-dashboard-e2e');
 mkdirSync(OUT_DIR, { recursive: true });
+const DOWNLOAD_DIR = join(OUT_DIR, 'downloads');
+mkdirSync(DOWNLOAD_DIR, { recursive: true });
+for (const name of readdirSync(DOWNLOAD_DIR)) {
+  rmSync(join(DOWNLOAD_DIR, name), { force: true });
+}
+const ARCHIVE_FIXTURE = fileURLToPath(
+  new URL('../../tests/fixtures/archive/sample-library.custodarium', import.meta.url),
+);
+const INVALID_ARCHIVE = join(OUT_DIR, 'invalid.custodarium');
+writeFileSync(INVALID_ARCHIVE, 'not a zip archive');
 
 async function waitFor(cdp, predicateExpression, label, timeoutMs = 12000) {
   const deadline = Date.now() + timeoutMs;
@@ -113,6 +134,51 @@ async function dragCardTo(cdp, productName, targetSelector, targetText) {
     })()`,
   );
   await sleep(250);
+}
+
+async function setArchiveInputFile(cdp, filePath) {
+  await cdp.send('DOM.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const { nodeId } = await cdp.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector: '.modal--archive input[type="file"]',
+  });
+  if (!nodeId) throw new Error('Archive file input not found');
+  await cdp.send('DOM.setFileInputFiles', { nodeId, files: [filePath] });
+  await sleep(200);
+}
+
+async function clickArchiveButton(cdp, text) {
+  await evaluateJson(
+    cdp,
+    `(() => {
+      const modal = document.querySelector('.modal--archive');
+      const button = Array.from(modal.querySelectorAll('button')).find(
+        (entry) => entry.textContent.trim() === ${JSON.stringify(text)}
+      );
+      if (!button) throw new Error('Archive button missing: ' + ${JSON.stringify(text)});
+      if (button.disabled) throw new Error('Archive button disabled: ' + ${JSON.stringify(text)});
+      button.click();
+      return true;
+    })()`,
+  );
+}
+
+async function waitForDownloadedArchive(downloadDir, filename, timeoutMs = 30000) {
+  const filePath = join(downloadDir, filename);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(filePath) && !existsSync(`${filePath}.crdownload`)) {
+      const size = statSync(filePath).size;
+      if (size > 0) return readFileSync(filePath);
+    }
+    await sleep(150);
+  }
+  throw new Error(`Timed out waiting for downloaded archive ${filename}`);
+}
+
+function sha256Node(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 async function readProductFlags(cdp, productId) {
@@ -234,13 +300,17 @@ async function seedDatabase(cdp) {
 }
 
 async function main() {
-  const brave = await launchBrave({ port: 9353 });
+  const brave = await launchBrave({ port: 9353, downloadPath: DOWNLOAD_DIR });
   const results = {};
   try {
     const extensionId = await discoverExtensionId(brave.port);
     const cdp = await connectToPage(brave.port);
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
+    await cdp.send('Page.setDownloadBehavior', {
+      behavior: 'allow',
+      downloadPath: DOWNLOAD_DIR,
+    }).catch(() => undefined);
     const errors = [];
     cdp.on('Runtime.exceptionThrown', (params) => {
       errors.push(params.exceptionDetails?.text ?? 'exception');
@@ -1096,6 +1166,359 @@ async function main() {
       })()`,
     );
 
+    // Portable archives dialog: merge import, streaming/full export download,
+    // import into folder, replace with backup opportunity and invalid-file errors.
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const button = document.querySelector('.library__archive-button');
+        if (!button) throw new Error('Archives toolbar button missing');
+        button.click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.modal--archive'))`, 'archive modal open');
+    results.archiveInitial = await evaluateJson(
+      cdp,
+      `(() => {
+        const modal = document.querySelector('.modal--archive');
+        const importButton = Array.from(modal.querySelectorAll('button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return {
+          title: modal.querySelector('#archive-modal-title')?.textContent ?? '',
+          warning: modal.querySelector('.archive-warning')?.innerText ?? '',
+          exportScopes: Array.from(
+            modal.querySelectorAll('input[name="archive-export-scope"]')
+          ).map((entry) => entry.value),
+          importModes: Array.from(
+            modal.querySelectorAll('input[name="archive-import-mode"]')
+          ).map((entry) => ({ value: entry.value, checked: entry.checked })),
+          importDisabledWithoutFile: Boolean(importButton?.disabled),
+        };
+      })()`,
+    );
+
+    async function readArchiveDbCounts() {
+      return evaluateJson(
+        cdp,
+        `(async () => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('custodarium');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const getAll = (name) => new Promise((resolve, reject) => {
+            const tx = db.transaction(name, 'readonly');
+            const req = tx.objectStore(name).getAll();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          const products = await getAll('products');
+          const folders = await getAll('folders');
+          const assets = await getAll('assets');
+          const productAssets = await getAll('product_assets');
+          const productFolders = await getAll('product_folders');
+          const productLinks = await getAll('product_links');
+          const notes = await getAll('notes');
+          const specifications = await getAll('specifications');
+          const tags = await getAll('tags');
+          const productTags = await getAll('product_tags');
+          const thumbnails = await getAll('thumbnails');
+          const settings = await getAll('settings');
+          const metadata = await getAll('metadata');
+          const importJobs = await getAll('import_jobs');
+          const folderNames = new Map(folders.map((folder) => [folder.id, folder.name]));
+          const productNames = new Map(products.map((product) => [product.id, product.name]));
+          db.close();
+          return {
+            products: products.map((product) => product.name).sort(),
+            folders: folders.map((folder) => folder.name).sort(),
+            assets: assets.length,
+            productAssets: productAssets.length,
+            productLinks: productLinks.length,
+            notes: notes.length,
+            specifications: specifications.length,
+            tags: tags.length,
+            productTags: productTags.length,
+            thumbnails: thumbnails.length,
+            importJobs: importJobs.length,
+            theme: settings.find((setting) => setting.key === 'theme')?.value ?? null,
+            metadataCount: metadata.length,
+            libraryId: metadata[0]?.libraryId ?? null,
+            memberships: productFolders
+              .map((entry) => ({
+                product: productNames.get(entry.productId) ?? entry.productId,
+                folder: folderNames.get(entry.folderId) ?? entry.folderId,
+              }))
+              .sort((a, b) => (a.product + a.folder).localeCompare(b.product + b.folder)),
+          };
+        })()`,
+      );
+    }
+
+    // Merge import of the synthetic sample archive.
+    await setArchiveInputFile(cdp, ARCHIVE_FIXTURE);
+    await waitFor(
+      cdp,
+      `(() => {
+        const input = document.querySelector('.modal--archive input[type="file"]');
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(input?.files?.length === 1 && button && !button.disabled);
+      })()`,
+      'sample archive selected for merge',
+    );
+    await clickArchiveButton(cdp, 'Import archive');
+    await waitFor(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .archive-result')?.textContent.includes('Merged archive: 2 products added') ?? false`,
+      'merge import result',
+    );
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.sidebar__item')).find((el) => el.textContent.includes('All products'))?.querySelector('.sidebar__count')?.textContent === '2'`,
+      'library refreshed after merge import',
+    );
+    results.archiveMergeStatus = await evaluateJson(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .archive-result')?.textContent ?? ''`,
+    );
+    results.archiveAfterMerge = await readArchiveDbCounts();
+
+    // Full library export downloaded to disk and verified with independent fflate.
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.modal--archive input[name="archive-export-scope"][value="full"]').click()`,
+    );
+    await sleep(100);
+    await clickArchiveButton(cdp, 'Export archive');
+    await waitFor(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-export-heading"] .archive-result')?.textContent.includes('Exported 2 products, 2 files to custodarium-full-') ?? false`,
+      'full archive export result',
+    );
+    results.archiveExportStatus = await evaluateJson(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-export-heading"] .archive-result')?.textContent ?? ''`,
+    );
+    const exportFilename =
+      results.archiveExportStatus.match(/to (custodarium-full-\S+\.custodarium)\./)?.[1] ?? '';
+    if (!exportFilename) {
+      throw new Error(`Could not parse export filename: ${results.archiveExportStatus}`);
+    }
+    const exportedBytes = await waitForDownloadedArchive(DOWNLOAD_DIR, exportFilename);
+    const exportedZip = unzipSync(new Uint8Array(exportedBytes));
+    const exportedManifest = JSON.parse(strFromU8(exportedZip['manifest.json']));
+    const exportedChecksums = JSON.parse(strFromU8(exportedZip['integrity/checksums.json']));
+    const exportedAssets = JSON.parse(strFromU8(exportedZip['data/assets.json']));
+    const checksumMismatches = [];
+    for (const [path, digest] of Object.entries(exportedChecksums.checksums)) {
+      if (!exportedZip[path] || sha256Node(exportedZip[path]) !== digest) {
+        checksumMismatches.push(path);
+      }
+    }
+    results.archiveExport = {
+      filename: exportFilename,
+      archiveType: exportedManifest.archiveType,
+      products: exportedManifest.contents.products,
+      assets: exportedManifest.contents.assets,
+      hasPreferences: Boolean(exportedZip['settings/preferences.json']),
+      hasReadme: Boolean(exportedZip['README.txt']),
+      hasThumbnails: Object.keys(exportedZip).some((path) =>
+        path.toLowerCase().includes('thumbnail'),
+      ),
+      hasImportJobs: Object.keys(exportedZip).some((path) => path.includes('import_jobs')),
+      checksumListCoversAll: Object.keys(exportedZip)
+        .filter((path) => path !== 'integrity/checksums.json' && !path.endsWith('/'))
+        .every((path) => Object.prototype.hasOwnProperty.call(exportedChecksums.checksums, path)),
+      checksumMismatches,
+      assetBytesMatch: exportedAssets.every(
+        (asset) => exportedZip[asset.path] && sha256Node(exportedZip[asset.path]) === asset.sha256,
+      ),
+    };
+
+    // Import into folder: matches existing records and adds destination memberships.
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.modal--archive input[name="archive-import-mode"][value="folder"]').click()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.modal--archive select'))`, 'archive folder select');
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const select = document.querySelector('.modal--archive select');
+        const option = Array.from(select.options).find((entry) =>
+          entry.textContent.includes('Sample Tools')
+        );
+        if (!option) throw new Error('Sample Tools destination missing');
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        setter.call(select, option.value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`,
+    );
+    await sleep(150);
+    await setArchiveInputFile(cdp, ARCHIVE_FIXTURE);
+    await waitFor(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(button && !button.disabled);
+      })()`,
+      'import into folder enabled',
+    );
+    await clickArchiveButton(cdp, 'Import archive');
+    await waitFor(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .archive-result')?.textContent.includes('2 existing products matched without overwrite') ?? false`,
+      'folder import result',
+    );
+    results.archiveFolderStatus = await evaluateJson(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .archive-result')?.textContent ?? ''`,
+    );
+    results.archiveAfterFolderImport = await readArchiveDbCounts();
+
+    // Replace library: requires explicit confirmation and offers a backup export.
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.modal--archive input[name="archive-import-mode"][value="replace"]').click()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.archive-replace'))`, 'replace warning shown');
+    results.archiveReplaceDisabled = await evaluateJson(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(button?.disabled);
+      })()`,
+    );
+    await clickArchiveButton(cdp, 'Export full backup first');
+    await waitFor(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-export-heading"] .archive-result')?.textContent.includes('Keep this backup safe before replacing the library.') ?? false`,
+      'replace backup export result',
+    );
+    results.archiveBackupStatus = await evaluateJson(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-export-heading"] .archive-result')?.textContent ?? ''`,
+    );
+    const backupFilename =
+      results.archiveBackupStatus.match(/to (custodarium-full-\S+\.custodarium)\./)?.[1] ?? '';
+    if (!backupFilename) {
+      throw new Error(`Could not parse backup filename: ${results.archiveBackupStatus}`);
+    }
+    const backupBytes = await waitForDownloadedArchive(DOWNLOAD_DIR, backupFilename);
+    const backupManifest = JSON.parse(
+      strFromU8(unzipSync(new Uint8Array(backupBytes))['manifest.json']),
+    );
+    results.archiveBackup = {
+      filename: backupFilename,
+      archiveType: backupManifest.archiveType,
+      products: backupManifest.contents.products,
+    };
+    // Choosing a different archive clears the confirmation checkbox, so select the
+    // file first and confirm afterwards (matching the intended UI safety flow).
+    await setArchiveInputFile(cdp, ARCHIVE_FIXTURE);
+    await waitFor(
+      cdp,
+      `(() => {
+        const input = document.querySelector('.modal--archive input[type="file"]');
+        const checkbox = document.querySelector('.archive-replace input[type="checkbox"]');
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(
+          input?.files?.length === 1 &&
+          checkbox &&
+          !checkbox.disabled &&
+          !checkbox.checked &&
+          button?.disabled
+        );
+      })()`,
+      'replace confirmation checkbox ready',
+    );
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.archive-replace input[type="checkbox"]').click()`,
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(button && !button.disabled);
+      })()`,
+      'replace import enabled after confirmation',
+    );
+    await clickArchiveButton(cdp, 'Import archive');
+    await waitFor(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .archive-result')?.textContent.includes('Replaced library with 2 products (2 files).') ?? false`,
+      'replace import result',
+    );
+    results.archiveReplaceStatus = await evaluateJson(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .archive-result')?.textContent ?? ''`,
+    );
+    await waitFor(
+      cdp,
+      `Array.from(document.querySelectorAll('.product-card')).map((el) => el.querySelector('.product-card__name')?.textContent).sort().join('|') === 'Sample Bench Lamp|Sample Precision Multimeter'`,
+      'dashboard refreshed after replace import',
+    );
+    results.archiveAfterReplace = await readArchiveDbCounts();
+
+    // Invalid archive shows an error and leaves the library untouched.
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.modal--archive input[name="archive-import-mode"][value="merge"]').click()`,
+    );
+    await setArchiveInputFile(cdp, INVALID_ARCHIVE);
+    await waitFor(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(button && !button.disabled);
+      })()`,
+      'invalid archive selected',
+    );
+    await clickArchiveButton(cdp, 'Import archive');
+    await waitFor(
+      cdp,
+      `Boolean(document.querySelector('[aria-labelledby="archive-import-heading"] .detail-notice--error'))`,
+      'invalid archive error shown',
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.modal--archive button')).find(
+          (entry) => entry.textContent.trim() === 'Import archive'
+        );
+        return Boolean(button && !button.disabled);
+      })()`,
+      'archive modal ready after error',
+    );
+    results.archiveInvalidError = await evaluateJson(
+      cdp,
+      `document.querySelector('[aria-labelledby="archive-import-heading"] .detail-notice--error')?.textContent ?? ''`,
+    );
+    results.archiveAfterInvalid = await readArchiveDbCounts();
+
+    await clickArchiveButton(cdp, 'Close');
+    await waitFor(cdp, `!document.querySelector('.modal--archive')`, 'archive modal closed');
+    results.archiveFinalCards = await evaluateJson(
+      cdp,
+      `Array.from(document.querySelectorAll('.product-card__name')).map((el) => el.textContent).sort()`,
+    );
+
     results.consoleErrors = errors;
     // The notes sanitisation test intentionally injects hostile markup into the editor;
     // Chrome logs its CSP blocking of the inline handler and missing image before save.
@@ -1241,6 +1664,90 @@ async function main() {
         results.afterDeleteAll.specifications === 0 &&
         results.afterDeleteAllFooter.includes('Local library: 0 B stored (0 files, 0 thumbnails)') &&
         results.afterDeleteAllFooter.includes('Browser-reported storage:'),
+      archiveModal:
+        results.archiveInitial.title === 'Portable archives' &&
+        results.archiveInitial.warning.includes('not encrypted') &&
+        results.archiveInitial.warning.includes('SHA-256') &&
+        results.archiveInitial.exportScopes.join(',') === 'full,folders,products' &&
+        results.archiveInitial.importModes.length === 3 &&
+        results.archiveInitial.importModes.find((entry) => entry.value === 'merge')?.checked ===
+          true &&
+        results.archiveInitial.importDisabledWithoutFile,
+      archiveMerge:
+        results.archiveMergeStatus.includes('Merged archive: 2 products added') &&
+        results.archiveAfterMerge.products.join('|') ===
+          'Sample Bench Lamp|Sample Precision Multimeter' &&
+        results.archiveAfterMerge.assets === 2 &&
+        results.archiveAfterMerge.productAssets === 2 &&
+        results.archiveAfterMerge.productLinks === 1 &&
+        results.archiveAfterMerge.notes === 1 &&
+        results.archiveAfterMerge.specifications === 1 &&
+        results.archiveAfterMerge.tags >= 1 &&
+        results.archiveAfterMerge.productTags === 1 &&
+        results.archiveAfterMerge.folders.includes('Sample Tools') &&
+        results.archiveAfterMerge.folders.includes('Sample Bench') &&
+        results.archiveAfterMerge.memberships.length === 2 &&
+        results.archiveAfterMerge.memberships.some(
+          (entry) =>
+            entry.product === 'Sample Precision Multimeter' && entry.folder === 'Sample Bench',
+        ) &&
+        results.archiveAfterMerge.memberships.some(
+          (entry) => entry.product === 'Sample Bench Lamp' && entry.folder === 'Sample Tools',
+        ),
+      archiveExport:
+        results.archiveExport.filename.startsWith('custodarium-full-') &&
+        results.archiveExport.filename.endsWith('.custodarium') &&
+        results.archiveExport.archiveType === 'full' &&
+        results.archiveExport.products === 2 &&
+        results.archiveExport.assets === 2 &&
+        results.archiveExport.hasPreferences &&
+        results.archiveExport.hasReadme &&
+        !results.archiveExport.hasThumbnails &&
+        !results.archiveExport.hasImportJobs &&
+        results.archiveExport.checksumListCoversAll &&
+        results.archiveExport.checksumMismatches.length === 0 &&
+        results.archiveExport.assetBytesMatch,
+      archiveFolderImport:
+        results.archiveFolderStatus.includes('0 products added') &&
+        results.archiveFolderStatus.includes('2 existing products matched without overwrite') &&
+        results.archiveFolderStatus.includes('2 identical files reused') &&
+        results.archiveAfterFolderImport.products.length === 2 &&
+        results.archiveAfterFolderImport.assets === 2 &&
+        results.archiveAfterFolderImport.memberships.filter(
+          (entry) => entry.folder === 'Sample Tools',
+        ).length === 2 &&
+        results.archiveAfterFolderImport.memberships.some(
+          (entry) =>
+            entry.product === 'Sample Precision Multimeter' && entry.folder === 'Sample Tools',
+        ),
+      archiveReplace:
+        results.archiveReplaceDisabled &&
+        results.archiveBackup.filename.startsWith('custodarium-full-') &&
+        results.archiveBackup.archiveType === 'full' &&
+        results.archiveBackup.products === 2 &&
+        results.archiveReplaceStatus.includes('Replaced library with 2 products (2 files).') &&
+        results.archiveAfterReplace.products.join('|') ===
+          'Sample Bench Lamp|Sample Precision Multimeter' &&
+        results.archiveAfterReplace.folders.join('|') === 'Sample Bench|Sample Tools' &&
+        results.archiveAfterReplace.assets === 2 &&
+        results.archiveAfterReplace.productAssets === 2 &&
+        results.archiveAfterReplace.productLinks === 1 &&
+        results.archiveAfterReplace.notes === 1 &&
+        results.archiveAfterReplace.specifications === 1 &&
+        results.archiveAfterReplace.tags === 1 &&
+        results.archiveAfterReplace.productTags === 1 &&
+        results.archiveAfterReplace.memberships.length === 2 &&
+        results.archiveAfterReplace.thumbnails === 0 &&
+        results.archiveAfterReplace.importJobs === 0 &&
+        results.archiveAfterReplace.theme === 'dark' &&
+        results.archiveAfterReplace.metadataCount === 1 &&
+        results.archiveAfterReplace.libraryId === 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      archiveInvalidAndClose:
+        results.archiveInvalidError.length > 0 &&
+        results.archiveAfterInvalid.products.join('|') ===
+          'Sample Bench Lamp|Sample Precision Multimeter' &&
+        results.archiveAfterInvalid.assets === 2 &&
+        results.archiveFinalCards.join('|') === 'Sample Bench Lamp|Sample Precision Multimeter',
       noConsoleErrors: results.unexpectedConsoleErrors.length === 0,
     };
 

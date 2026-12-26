@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://custodarium.local/schemas/archive/v1.0/settings.schema.json",
+  "title": "Custodarium settings/preferences.json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["key", "value", "updatedAt"],
+    "properties": {
+      "key": {
+        "enum": [
+          "language",
+          "theme",
+          "libraryView",
+          "defaultImageCount",
+          "maxGalleryImages",
+          "snapshotEnabled",
+          "importConcurrency",
+          "revisitNotices"
+        ]
+      },
+      "value": {
+        "anyOf": [
+          { "type": "string" },
+          { "type": "boolean" },
+          { "type": "number" }
+        ]
+      },
+      "updatedAt": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
+      }
+    },
+    "allOf": [
+      {
+        "if": {
+          "required": ["key"],
+          "properties": { "key": { "const": "theme" } }
+        },
+        "then": { "properties": { "value": { "enum": ["system", "light", "dark"] } } }
+      },
+      {
+        "if": {
+          "required": ["key"],
+          "properties": { "key": { "const": "libraryView" } }
+        },
+        "then": { "properties": { "value": { "enum": ["grid", "table"] } } }
+      },
+      {
+        "if": {
+          "required": ["key"],
+          "properties": { "key": { "const": "language" } }
+        },
+        "then": { "properties": { "value": { "type": "string" } } }
+      },
+      {
+        "if": {
+          "required": ["key"],
+          "properties": {
+            "key": { "enum": ["snapshotEnabled", "revisitNotices"] }
+          }
+        },
+        "then": { "properties": { "value": { "type": "boolean" } } }
+      },
+      {
+        "if": {
+          "required": ["key"],
+          "properties": {
+            "key": {
+              "enum": ["defaultImageCount", "maxGalleryImages", "importConcurrency"]
+            }
+          }
+        },
+        "then": {
+          "properties": { "value": { "type": "integer", "minimum": 1 } }
+        }
+      },
+      {
+        "if": {
+          "required": ["key"],
+          "properties": { "key": { "const": "maxGalleryImages" } }
+        },
+        "then": {
+          "properties": { "value": { "type": "integer", "minimum": 1, "maximum": 3 } }
+        }
+      }
+    ]
+  }
+}

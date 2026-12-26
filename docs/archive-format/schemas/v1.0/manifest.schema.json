@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://custodarium.local/schemas/archive/v1.0/manifest.schema.json",
+  "title": "Custodarium archive manifest.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "formatVersion",
+    "schemaVersion",
+    "applicationVersion",
+    "archiveId",
+    "libraryId",
+    "archiveType",
+    "createdAt",
+    "application",
+    "publisher",
+    "encoding",
+    "contents",
+    "includesSettings",
+    "integrityAlgorithm"
+  ],
+  "properties": {
+    "format": { "const": "custodarium" },
+    "formatVersion": { "const": "1.0" },
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "applicationVersion": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "archiveId": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "libraryId": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "archiveType": { "enum": ["full", "folders", "products"] },
+    "createdAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "application": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "publisher": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "encoding": { "const": "UTF-8" },
+    "contents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "products",
+        "specifications",
+        "folders",
+        "assets",
+        "productAssets",
+        "productFolders",
+        "productLinks",
+        "notes",
+        "tags",
+        "productTags",
+        "settings"
+      ],
+      "properties": {
+        "products": { "type": "integer", "minimum": 0 },
+        "specifications": { "type": "integer", "minimum": 0 },
+        "folders": { "type": "integer", "minimum": 0 },
+        "assets": { "type": "integer", "minimum": 0 },
+        "productAssets": { "type": "integer", "minimum": 0 },
+        "productFolders": { "type": "integer", "minimum": 0 },
+        "productLinks": { "type": "integer", "minimum": 0 },
+        "notes": { "type": "integer", "minimum": 0 },
+        "tags": { "type": "integer", "minimum": 0 },
+        "productTags": { "type": "integer", "minimum": 0 },
+        "settings": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "includesSettings": { "type": "boolean" },
+    "integrityAlgorithm": { "const": "SHA-256" }
+  }
+}

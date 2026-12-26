@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://custodarium.local/schemas/archive/v1.0/checksums.schema.json",
+  "title": "Custodarium integrity/checksums.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["algorithm", "checksums"],
+  "properties": {
+    "algorithm": { "const": "SHA-256" },
+    "checksums": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(manifest\\.json|README\\.txt|data/(products|specifications|folders|assets|product_assets|product_folders|product_links|notes|tags|product_tags)\\.json|settings/preferences\\.json|assets/(images|documents|snapshots)/[a-f0-9]{64}\\.[a-z0-9]{1,8})$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    }
+  }
+}

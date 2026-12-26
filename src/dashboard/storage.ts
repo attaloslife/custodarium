@@ -1,7 +1,7 @@
 import type { CustodariumDatabase } from '../database';
 
 export const BACKUP_REMINDER =
-  'Local-only data: clearing browser data or removing the extension deletes this library. Archive export/backup is planned for v0.7.0.';
+  'Local-only data: clearing browser data or removing the extension deletes this library. Export a full archive from Archives to keep a backup.';
 
 export type StorageLevel = 'unknown' | 'ok' | 'warning' | 'critical';
 
