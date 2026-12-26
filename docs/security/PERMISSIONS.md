@@ -8,4 +8,6 @@ The production CSP allows `connect-src 'self' https: http:` so user-authorised m
 
 v0.7.0 portable archive export/import adds **no permissions**: JSON/asset data is written to extension-origin IndexedDB/OPFS and downloaded with a Blob-backed anchor (no `downloads` permission), and imports read only the file chosen by the user in the dashboard file input. No archive content is executed or fetched remotely.
 
+v0.8.0 offline comparison/linking adds **no permissions** and makes no network requests: comparisons are computed on demand from existing local IndexedDB records, manual links use the existing `product_links` store, and no schema migration, background task or new host access is introduced.
+
 For future features, prefer `storage`, `contextMenus`, `downloads` only when needed; add further host access only on explicit need through a documented decision. Verify Brave, Chrome and Firefox extension policy differences before use. Account actions remain read-only regardless of permissions.

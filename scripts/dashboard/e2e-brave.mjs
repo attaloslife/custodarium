@@ -2,7 +2,7 @@
  * Headless Brave smoke test for the library dashboard.
  * Seeds local IndexedDB records through the page, then exercises search, folders,
  * grid/table views, bulk actions, product detail tabs, header thumbnail lightbox,
- * sanitised notes, linked products, trash/restore and moving items out of Unsorted.
+ * sanitised notes, linked products, offline comparison, trash/restore and moving items out of Unsorted.
  *
  * Requires Brave; run after: npm run build:brave
  *   node scripts/dashboard/e2e-brave.mjs
@@ -641,6 +641,114 @@ async function main() {
     results.finalCounts = await evaluateJson(
       cdp,
       `Object.fromEntries(Array.from(document.querySelectorAll('.sidebar__item')).map((el) => [el.querySelector('.sidebar__label')?.textContent, el.querySelector('.sidebar__count')?.textContent]))`,
+    );
+
+    // Compare: dashboard multi-select and linked-tab flows.
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Cordless Drill Pro'));
+        if (!card) throw new Error('Compare source card missing');
+        card.querySelector('input[type="checkbox"]').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `document.querySelector('.bulk-bar__count')?.textContent.includes('1 selected')`, 'one selected for compare');
+    results.compareDisabledWithOne = await evaluateJson(
+      cdp,
+      `(() => {
+        const button = Array.from(document.querySelectorAll('.bulk-bar button')).find((el) => el.textContent.trim().startsWith('Compare ('));
+        return Boolean(button?.disabled);
+      })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Workshop Lamp'));
+        if (!card) throw new Error('Compare second card missing');
+        card.querySelector('input[type="checkbox"]').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `document.querySelector('.bulk-bar__count')?.textContent.includes('2 selected')`, 'two selected for compare');
+    await clickBulkButton(cdp, 'Compare (2)');
+    await waitFor(cdp, `Boolean(document.querySelector('.modal--compare'))`, 'compare modal open');
+    results.compareFromBulk = await evaluateJson(
+      cdp,
+      `(() => {
+        const modal = document.querySelector('.modal--compare');
+        const metricRows = Array.from(modal.querySelectorAll('.compare-metric-row')).map((row) => ({
+          label: row.querySelector('th')?.textContent ?? '',
+          cells: Array.from(row.querySelectorAll('td')).map((cell) => ({
+            text: cell.textContent.replace(/\\s+/g, ' ').trim(),
+            lowest: cell.classList.contains('is-lowest'),
+            missing: cell.classList.contains('is-missing'),
+          })),
+        }));
+        const specRows = Array.from(modal.querySelectorAll('.compare-spec-row')).map((row) => ({
+          text: row.textContent.replace(/\\s+/g, ' ').trim(),
+          different: row.classList.contains('is-different'),
+          cells: Array.from(row.querySelectorAll('td.compare-cell')).map((cell) => ({
+            text: cell.textContent.replace(/\\s+/g, ' ').trim(),
+            missing: cell.classList.contains('is-missing'),
+            different: cell.classList.contains('is-different'),
+          })),
+        }));
+        return {
+          title: modal.querySelector('#compare-modal-title')?.textContent ?? '',
+          products: Array.from(modal.querySelectorAll('.compare-product h3')).map((el) => el.textContent),
+          metricRows,
+          ratingAggregate: modal.querySelector('.compare-aggregate')?.textContent.replace(/\\s+/g, ' ').trim() ?? '',
+          ratingTable: modal.querySelector('.compare-rating-table')?.textContent.replace(/\\s+/g, ' ').trim() ?? '',
+          specRows,
+          disclosures: Array.from(modal.querySelectorAll('.compare-disclosure li')).map((el) => el.textContent),
+          text: modal.innerText,
+        };
+      })()`,
+    );
+    await evaluateJson(
+      cdp,
+      `document.querySelector('.modal--compare .compare-modal__heading button').click()`,
+    );
+    await waitFor(cdp, `!document.querySelector('.modal--compare')`, 'compare modal closed');
+    await clickBulkButton(cdp, 'Clear selection');
+    await waitFor(cdp, `!document.querySelector('.bulk-bar')`, 'selection cleared after compare');
+
+    // Compare from the product-detail Linked tab (closes detail and opens comparison).
+    await evaluateJson(
+      cdp,
+      `(() => {
+        const card = Array.from(document.querySelectorAll('.product-card')).find((el) => el.textContent.includes('Cordless Drill Pro'));
+        card.querySelector('.product-card__button').click();
+        return true;
+      })()`,
+    );
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-panel'))`, 'detail for linked compare');
+    await clickButtonContaining(cdp, 'Linked (1)');
+    await waitFor(cdp, `Boolean(document.querySelector('.detail-link-item'))`, 'linked item before compare');
+    await clickButtonContaining(cdp, 'Compare linked products (2)');
+    await waitFor(cdp, `Boolean(document.querySelector('.modal--compare'))`, 'compare modal from linked tab');
+    await waitFor(
+      cdp,
+      `document.activeElement?.closest('.modal--compare') !== null`,
+      'compare modal focus trapped',
+    );
+    results.compareFromLinked = await evaluateJson(
+      cdp,
+      `({
+        products: Array.from(document.querySelectorAll('.modal--compare .compare-product h3')).map((el) => el.textContent),
+        detailClosed: !document.querySelector('.detail-panel'),
+        priceLowest: Array.from(document.querySelectorAll('.modal--compare .compare-metric-row--price td')).map((cell) => cell.classList.contains('is-lowest')),
+      })`,
+    );
+    await evaluateJson(
+      cdp,
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`,
+    );
+    await waitFor(cdp, `!document.querySelector('.modal--compare')`, 'compare modal closed by Escape');
+    results.compareClosedByEscape = await evaluateJson(
+      cdp,
+      `!document.querySelector('.modal--compare') && !document.querySelector('.detail-panel')`,
     );
 
     // Moving products out of Unsorted via detail folder select and via bulk Move to folder.
@@ -1527,6 +1635,13 @@ async function main() {
         !entry.startsWith('Executing inline event handler violates') &&
         !entry.includes('net::ERR_FILE_NOT_FOUND'),
     );
+    const comparePriceRow = results.compareFromBulk.metricRows.find((row) => row.label === 'Price');
+    const compareShippingRow = results.compareFromBulk.metricRows.find(
+      (row) => row.label === 'Shipping',
+    );
+    const compareTotalRow = results.compareFromBulk.metricRows.find(
+      (row) => row.label === 'Total (price + shipping)',
+    );
     results.assertions = {
       initialCards: results.initial.cards.length === 3,
       gridRating:
@@ -1585,6 +1700,50 @@ async function main() {
         results.documents.text.includes('manual.pdf') &&
         results.documents.text.includes('File size:'),
       linked: results.linked.count === 1 && results.linked.text.includes('Workshop Lamp'),
+      compareDisabledWithOne: results.compareDisabledWithOne === true,
+      compareFromBulk:
+        results.compareFromBulk.title === 'Compare products' &&
+        results.compareFromBulk.products.join('|') === 'Cordless Drill Pro|Workshop Lamp' &&
+        results.compareFromBulk.metricRows.length === 3 &&
+        Boolean(comparePriceRow) &&
+        comparePriceRow.cells.length === 2 &&
+        comparePriceRow.cells[0].text.startsWith('129.90 EUR') &&
+        comparePriceRow.cells[0].lowest === false &&
+        comparePriceRow.cells[1].text.startsWith('49.99 EUR') &&
+        comparePriceRow.cells[1].lowest === true &&
+        Boolean(compareShippingRow) &&
+        compareShippingRow.cells.every(
+          (cell) => cell.text === 'Not recorded' && cell.missing === true,
+        ) &&
+        Boolean(compareTotalRow) &&
+        compareTotalRow.cells.every(
+          (cell) => cell.text.includes('Not calculated (shipping missing)') && cell.missing === true,
+        ) &&
+        results.compareFromBulk.text.includes('Price compared in EUR') &&
+        results.compareFromBulk.ratingAggregate.includes('4.7 / 5') &&
+        /1,?234 ratings/.test(results.compareFromBulk.ratingAggregate) &&
+        results.compareFromBulk.ratingAggregate.includes('across 1 record') &&
+        results.compareFromBulk.ratingAggregate.includes('Workshop Lamp: No product rating is stored.') &&
+        results.compareFromBulk.ratingAggregate.includes('Seller feedback is never included.') &&
+        /4\.7 \/ 5/.test(results.compareFromBulk.ratingTable) &&
+        results.compareFromBulk.specRows.length === 1 &&
+        results.compareFromBulk.specRows[0].different === true &&
+        results.compareFromBulk.specRows[0].cells.length === 2 &&
+        results.compareFromBulk.specRows[0].cells[0].text === '18 V' &&
+        results.compareFromBulk.specRows[0].cells[0].different === false &&
+        results.compareFromBulk.specRows[0].cells[1].text === 'Not recorded' &&
+        results.compareFromBulk.specRows[0].cells[1].missing === true &&
+        results.compareFromBulk.specRows[0].cells[1].different === true &&
+        results.compareFromBulk.disclosures.length === 4 &&
+        results.compareFromBulk.disclosures.some((text) => text.includes('no currency conversion')) &&
+        results.compareFromBulk.disclosures.some((text) => text.includes('Totals are calculated only')) &&
+        results.compareFromBulk.disclosures.some((text) => text.includes('Combined rating')) &&
+        results.compareFromBulk.disclosures.some((text) => text.includes('Seller feedback is never included')),
+      compareFromLinked:
+        results.compareFromLinked.products.join('|') === 'Cordless Drill Pro|Workshop Lamp' &&
+        results.compareFromLinked.detailClosed === true &&
+        results.compareFromLinked.priceLowest.join('|') === 'false|true' &&
+        results.compareClosedByEscape === true,
       notesSanitised:
         results.notes.preview.includes('<strong>note</strong>') &&
         !results.notes.preview.includes('script') &&

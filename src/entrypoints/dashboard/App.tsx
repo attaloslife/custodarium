@@ -39,6 +39,7 @@ import {
 import type { DashboardData } from '../../dashboard/types';
 import { getAppVersion, openBulkImporter } from '../../utils/extension';
 import { ArchiveModal } from './ArchiveModal';
+import { CompareModal } from './CompareModal';
 import { ProductDetail } from './ProductDetail';
 import { ProductViews, type ViewMode } from './ProductViews';
 import { Sidebar } from './Sidebar';
@@ -162,6 +163,7 @@ export function App() {
   const [folderModal, setFolderModal] = useState<FolderModalState | null>(null);
   const [folderModalError, setFolderModalError] = useState('');
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [compareProductIds, setCompareProductIds] = useState<string[] | null>(null);
   const [bulkFolderId, setBulkFolderId] = useState('');
   const [actionError, setActionError] = useState('');
   const folderModalRef = useRef<HTMLDivElement>(null);
@@ -727,6 +729,15 @@ export function App() {
                   <button
                     type="button"
                     class="capture__secondary"
+                    disabled={busy || selectedIds.size < 2}
+                    title="Compare two or more selected products side by side"
+                    onClick={() => setCompareProductIds([...selectedIds])}
+                  >
+                    Compare ({selectedIds.size})
+                  </button>
+                  <button
+                    type="button"
+                    class="capture__secondary"
                     disabled={busy}
                     onClick={() => void runBulkAction('trash')}
                   >
@@ -917,6 +928,24 @@ export function App() {
           onClose={() => setOpenProductId(null)}
           onChanged={refresh}
           onOpenProduct={(productId) => setOpenProductId(productId)}
+          onCompare={(productIds) => {
+            setOpenProductId(null);
+            setCompareProductIds(productIds);
+          }}
+        />
+      ) : null}
+
+      {compareProductIds ? (
+        <CompareModal
+          db={database}
+          productIds={compareProductIds}
+          data={data}
+          primaryAssetByProduct={primaryAssetByProduct}
+          onClose={() => setCompareProductIds(null)}
+          onOpenProduct={(productId) => {
+            setCompareProductIds(null);
+            setOpenProductId(productId);
+          }}
         />
       ) : null}
     </div>

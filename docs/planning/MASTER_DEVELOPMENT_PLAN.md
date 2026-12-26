@@ -1,5 +1,5 @@
 # Master Development Plan v1.0 — approved 2026-12-17
-**Status: planning approved; implementation completed through v0.7.0 (unreleased); live retailer verification, archive headed/cross-browser gates, compare/updates and hardening/release pending (see ROADMAP.md and GitHub issues).**
+**Status: planning approved; implementation completed through v0.8.0 (unreleased); live retailer verification, archive headed/cross-browser gates, updates/snapshots and hardening/release pending (see ROADMAP.md and GitHub issues).**
 
 ## Mission
 An independent, offline-capable universal product preservation library for shops, manufacturers and engineering suppliers.
@@ -16,7 +16,7 @@ An independent, offline-capable universal product preservation library for shops
 | 06 Bulk import | 0.5.0 | Preview, persistent queue, progress/pause/resume/cancel, failure report |
 | 07 AliExpress/eBay | 0.6.0 | Dedicated tested adapters and list import |
 | 08 Archive | 0.7.0 | Lossless full/partial .custodarium export, validate, merge/replace |
-| 09 Compare | 0.8.0 | Linked independent products, offline comparison, combined rating |
+| 09 Compare | 0.8.0 | Linked independent products, offline comparison, combined rating (implemented unreleased) |
 | 10 Updates/snapshots | 0.9.0 | Revisit diff approval and optional sanitised snapshot |
 | 11 Hardening | 0.9.5 | Security/privacy/accessibility/performance stress tests |
 | 12 Brave beta/stable | 1.0.0 | Public Brave release with documents and policy validation |

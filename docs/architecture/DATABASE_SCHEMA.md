@@ -32,3 +32,8 @@ Dexie on IndexedDB; UUIDv4 identifiers; timestamps UTC ISO-8601; original curren
 - Gallery links enforce a maximum of three `image` assets per product and a single primary image; documents, snapshots and attachments are separate types and do not consume the gallery limit.
 - `openDatabase` initialises metadata/default settings and rejects databases whose `schemaVersion` is newer than the running application. Future schema changes add Dexie `version(n)` migrations with upgrade transactions; tests cover a versioned upgrade preserving existing records.
 - The `unlimitedStorage` manifest permission was approved for v0.1.0 based on the measured 2 GiB default quota (see decision log and `docs/testing/FEASIBILITY_RESULTS.md`).
+
+## v0.8.0 compare/link implementation notes
+- No new stores, indexes or Dexie migrations were added. Manual equivalent-product links continue to use the existing canonical undirected `product_links` records (`relationshipType: 'same_product'`), managed from the product-detail Linked tab.
+- Comparison data (side-by-side price/shipping/total, normalized/weighted ratings, disclosures and specification difference rows) is computed on demand in `src/dashboard/compare.ts` from local `products` and `specifications` records; no comparison results, individual reviews or combined-rating snapshots are persisted.
+- Price and shipping totals use decimal-safe string arithmetic and are calculated only when both amounts are present in the same original currency. Rating aggregation weights only records with a valid rating and positive valid `ratingCount`; `reviewCount` is display-only and never used as a weight.

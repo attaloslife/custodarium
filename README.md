@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha - up to v0.7.0 with portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests and archive interop/security tests passed, live AliExpress/eBay and full regional/list matrix pending) |
+| Development status | Pre-alpha - up to v0.8.0 with offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; synthetic fixture tests, comparison tests and archive interop/security tests passed, live AliExpress/eBay and full regional/list matrix pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.7.0 build adds streaming portable `.custodarium` archive export/import (full/folder/product scopes, merge/import-into-folder/replace, JSON Schemas, synthetic sample archive and cross-tool/security tests) alongside the Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, comparison and revisit updates described below remain unverified or not implemented yet. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.8.0 build adds offline side-by-side product comparison with manual cross-retailer links, same-currency price/shipping/total comparison, 5-star normalized weighted ratings with source/overlap disclosures and specification difference highlights. It builds on v0.7.0 streaming portable `.custodarium` archive export/import (full/folder/product scopes, merge/import-into-folder/replace, JSON Schemas, synthetic sample archive and cross-tool/security tests) alongside the Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live AliExpress/eBay compatibility, browser bookmark import, revisit updates and optional snapshots described below remain unverified or not implemented yet. There is no store release.
 
 ## Table of contents
 
@@ -124,9 +124,9 @@ Search, organisation, notes, saved images, documents and product comparison are 
 
 ### Product comparison and linked listings
 
-Products from different retailers will remain separate, preserving their individual prices, sellers, specifications and capture dates. Users may manually link equivalent products and compare them side by side.
+Products from different retailers remain separate, preserving their individual prices, sellers, specifications and capture dates. Users can manually link equivalent products from the product-detail **Linked** tab and compare them side by side from the dashboard multi-select bar (**Compare**) or the **Compare linked products** button.
 
-The comparison view will highlight differences in technical specifications, original-currency prices, shipping and ratings. Combined ratings will use comparable source counts where available, with transparent source information and warnings about potentially overlapping review populations. Seller feedback will not be treated as product ratings.
+The offline comparison dialog highlights differing and missing technical specifications, compares price, shipping and totals only within the same original currency (no conversion, and no invented total when price or shipping is missing), and shows a transparently sourced combined rating. Ratings are normalized to a 5-star scale and weighted only by valid positive rating counts; review counts are displayed but never used as weights. Missing, zero or invalid populations are disclosed, potential overlap is flagged when records share a retailer, seller, source URL or rating source, and seller feedback is never mixed with product ratings. No individual reviews are stored.
 
 Automatic currency conversion and automatic equivalent-product discovery are outside the first release.
 
@@ -246,7 +246,7 @@ See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) an
 
 ## Development roadmap
 
-Last updated 2026-12-26 - implemented through v0.7.0 (unreleased); live retailer verification, comparison, updates and hardening/release remain pending.
+Last updated 2026-12-26 - implemented through v0.8.0 (unreleased); live retailer verification, archive headed/cross-browser gates, updates and hardening/release remain pending.
 
 | Target version | Milestone | Status |
 |---|---|---|
@@ -259,7 +259,7 @@ Last updated 2026-12-26 - implemented through v0.7.0 (unreleased); live retailer
 | v0.5.0 | Bulk import engine | Implemented with fixture tests + Brave e2e; live list checks pending; bookmarks deferred |
 | v0.6.0 | AliExpress and eBay integrations | Implemented with synthetic fixture tests; live regional/authenticated checks pending |
 | v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders (unreleased; multi-GB headed and cross-browser manual round trips pending) |
-| v0.8.0 | Product comparison and linking | Pending (manual linking already available) |
+| v0.8.0 | Product comparison and linking | Implemented with unit tests and headless Brave dashboard e2e (unreleased; side-by-side specs/price/shipping, normalized weighted ratings/disclosures; no new permissions or schema migrations) |
 | v0.9.0 | Product updates and optional snapshots | Pending |
 | v0.9.5 | Security and performance hardening | Pending |
 | v1.0.0-beta | Public Brave beta | Pending |
@@ -281,7 +281,7 @@ See the [master development plan](docs/planning/MASTER_DEVELOPMENT_PLAN.md), [ro
 
 ### For users
 
-There is no store release yet. The unreleased v0.7.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
+There is no store release yet. The unreleased v0.8.0 source build can capture a product from a universal product page or supported retailer page (Quick Save or Advanced Save), import product lists/pasted URLs, choose a saved thumbnail, store metadata, chosen original-quality images and separate documents locally in the browser, browse and organise them offline in the library dashboard, compare selected or manually linked records offline, and export/import portable `.custodarium` archives. Follow the repository's development issues and releases for progress.
 
 ### For developers
 
@@ -327,6 +327,7 @@ GitHub Actions runs typechecking, unit tests and the Brave build on pushes to `m
 | [Bulk import results](docs/testing/BULK_IMPORT_RESULTS.md) | v0.5.0 bulk importer checks and limitations |
 | [AliExpress/eBay results](docs/testing/ALIEXPRESS_EBAY_RESULTS.md) | v0.6.0 AliExpress/eBay adapter checks and limitations |
 | [Archive results](docs/testing/ARCHIVE_RESULTS.md) | v0.7.0 portable archive checks, interoperability and limitations |
+| [Compare results](docs/testing/COMPARE_RESULTS.md) | v0.8.0 comparison/linking checks, rating disclosures and limitations |
 | [Archive JSON Schemas](docs/archive-format/schemas/v1.0/) | Normative draft 2020-12 schemas for v1.0 archive JSON files |
 | [Acceptance criteria](docs/testing/ACCEPTANCE_CRITERIA.md) | Testing and release gates |
 | [Decision log](docs/decisions/DECISION_LOG.md) | Approved design decisions |

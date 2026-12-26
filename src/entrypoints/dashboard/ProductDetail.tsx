@@ -20,6 +20,7 @@ import {
   updateProduct,
   type ProductChanges,
 } from '../../database';
+import { getLinkedProductIds } from '../../dashboard/compare';
 import { buildFolderTree, type FolderTreeNode } from '../../dashboard/filters';
 import type { DashboardData } from '../../dashboard/types';
 import { AssetBlobImage } from './AssetBlobImage';
@@ -39,6 +40,7 @@ interface ProductDetailProps {
   onClose: () => void;
   onChanged: () => Promise<void>;
   onOpenProduct: (productId: string) => void;
+  onCompare: (productIds: string[]) => void;
 }
 
 interface OverviewDraft {
@@ -95,6 +97,7 @@ export function ProductDetail({
   onClose,
   onChanged,
   onOpenProduct,
+  onCompare,
 }: ProductDetailProps) {
   const [tab, setTab] = useState<DetailTab>('overview');
   const [draft, setDraft] = useState<OverviewDraft>(() => draftFromProduct(product));
@@ -152,6 +155,9 @@ export function ProductDetail({
   );
   const linkedIds = new Set(
     links.map((link) => (link.productIdA === product.id ? link.productIdB : link.productIdA)),
+  );
+  const linkedProductIds = getLinkedProductIds(data.productLinks, product.id).filter(
+    (linkedId) => data.products.some((candidate) => candidate.id === linkedId),
   );
   const linkCandidates = data.products
     .filter((candidate) => candidate.id !== product.id && !linkedIds.has(candidate.id))
@@ -641,8 +647,21 @@ export function ProductDetail({
           {tab === 'linked' ? (
             <div class="detail-linked">
               <p class="muted">
-                Linked retailer listings stay independent records. Links are manual and optional.
+                Linked retailer listings stay independent records. Links are manual and optional;
+                comparison is offline and never merges or overwrites the linked records.
               </p>
+              {linkedProductIds.length > 0 ? (
+                <div class="detail-actions">
+                  <button
+                    type="button"
+                    class="capture__primary"
+                    disabled={busy}
+                    onClick={() => onCompare([product.id, ...linkedProductIds])}
+                  >
+                    Compare linked products ({linkedProductIds.length + 1})
+                  </button>
+                </div>
+              ) : null}
               {links.length === 0 ? (
                 <p class="muted">No linked products yet.</p>
               ) : (
