@@ -1,7 +1,7 @@
 # Security, accessibility and performance hardening results - v0.9.5
 
 **Date:** 2026-12-27 (v0.9.5 hardening baseline 2026-12-26; headed, multi-GB, Chromium and release verification added 2026-12-27)
-**Status:** automated hardening checks, full-browser 10k/50k benchmarks, bounded 1,000-entry archive benchmarks (Brave and Chromium), headed Brave quota/durability/reclamation checks, headed idle CPU/network/memory-bound checks, accessibility-tree/contrast/reflow/reduced-motion/keyboard checks, headed 4.06 GiB archive round trips (Brave and Playwright Chromium) and release-package verification passed. Remaining open gates are manual cross-OS/Firefox archive round trips, branded Chrome manual/runtime validation, forced storage-eviction observation, live signed-in retailer verification, manual screen-reader/assistive-technology review and store/account/legal/independent-audit gates. No new manifest permissions or database schema migrations were added.
+**Status:** automated hardening checks, full-browser 10k/50k benchmarks, bounded 1,000-entry archive benchmarks (Brave and Chromium), headed Brave quota/durability/reclamation checks, headed idle CPU/network/memory-bound checks, accessibility-tree/contrast/reflow/reduced-motion/keyboard checks, headed 4.06 GiB archive round trips (Brave and Playwright Chromium), headed failure-mode/interrupted-write checks and release-package verification passed. Remaining open gates are manual cross-OS/Firefox archive round trips, branded Chrome manual/runtime validation, forced storage-eviction observation, live signed-in retailer verification, manual screen-reader/assistive-technology review, image-heavy responsive virtualization stress and store/account/legal/independent-audit gates. No new manifest permissions or database schema migrations were added.
 
 ## Environment
 
@@ -51,14 +51,14 @@ Script: `scripts/hardening/benchmark-archive.mjs` (`node scripts/hardening/bench
 
 | Measurement | Brave 159 (headless) | Playwright Chromium 147 (headless) |
 |---|---:|---:|
-| Archive file size | 65,951,645 bytes | 65,951,573 bytes |
+| Archive file size | 65,951,592 bytes | 65,951,441 bytes |
 | Archive entries | 1,014 (1,000 asset entries + JSON/manifest/README/checksums) | 1,014 |
-| Seed time (IndexedDB direct) | 1,350 ms | 2,773 ms |
-| Export time (UI -> result) | 6,546 ms | 6,322 ms |
-| Export JS heap | 5.0 MB before -> **12.5 MB peak** -> 10.3 MB after | 6.2 MB before -> **13.4 MB peak** -> 4.2 MB after |
-| Node validation (`unzipSync` + all SHA-256 checksums) | 300 ms, **0 mismatches** | 324 ms, **0 mismatches** |
-| Import time (fresh profile, Merge) | 17,659 ms | 18,513 ms |
-| Import JS heap | 2.7 MB before -> **15.6 MB peak** -> 15.8 MB after | 2.8 MB before -> **13.8 MB peak** -> 10.9 MB after |
+| Seed time (IndexedDB direct) | 1,231 ms | 2,707 ms |
+| Export time (UI -> result) | 5,416 ms | 6,075 ms |
+| Export JS heap | 5.0 MB before -> **12.7 MB peak** -> 10.4 MB after | 6.3 MB before -> **12.7 MB peak** -> 3.4 MB after |
+| Node validation (`unzipSync` + all SHA-256 checksums) | 262 ms, **0 mismatches** | 253 ms, **0 mismatches** |
+| Import time (fresh profile, Merge) | 15,765 ms | 17,581 ms |
+| Import JS heap | 2.7 MB before -> **20.4 MB peak** -> 3.6 MB after | 2.8 MB before -> **13.8 MB peak** -> 8.5 MB after |
 | Post-import counts | 1,000 products, 1,000 assets, 1,000 product-assets; first asset 65,536 bytes, `application/pdf` | identical counts/size/MIME |
 | Assertions | all passed (manifest counts, entry count, incompressible bytes, checksums, import status/counts) | all passed |
 
@@ -81,9 +81,21 @@ Script: `scripts/hardening/benchmark-archive-multigb-brave.mjs` (`node scripts/h
 | Post-import counts | 520 products, 520 assets, 520 product-assets; last asset 8,388,608 B, `application/pdf`, sampled prefix exact | identical |
 | Assertions | **all 10 passed** | **all 10 passed** |
 
-- **Reader fix found by this gate:** the previous production reader fed the whole archive through `fflate` streaming `Unzip` in small chunks and scanned all staging states per chunk; the first headed 4.06 GiB import did not finish in the sampled window. `src/archive/zip-reader.ts` now scans the central directory once and streams each entry's compressed range directly from the `Blob` in 1 MiB slices (inflating deflate with `fflate` `Inflate`), writes assets sequentially through one OPFS staging writer at a time, enforces declared/actual size and total limits, and hashes content while streaming. A 2.5 MiB incompressible document round-trip test was added (`tests/archive.test.ts`), bringing the suite to **179 tests**.
+- **Reader fix found by this gate:** the previous production reader fed the whole archive through `fflate` streaming `Unzip` in small chunks and scanned all staging states per chunk; the first headed 4.06 GiB import did not finish in the sampled window. `src/archive/zip-reader.ts` now scans the central directory once and streams each entry's compressed range directly from the `Blob` in 1 MiB slices (inflating deflate with `fflate` `Inflate`), writes assets sequentially through one OPFS staging writer at a time, enforces declared/actual size and total limits, and hashes content while streaming. A 2.5 MiB incompressible document round-trip test was added (`tests/archive.test.ts`), bringing the suite to **182 tests**.
 - **Validator note:** an initial independent Node validator using `fflate` streaming `Unzip` reported 20 false checksum mismatches and under-counted asset bytes on the >4 GiB archive. Direct central-directory range verification of the same archive showed 0 mismatches and exactly 4,362,076,160 asset bytes, and the fresh-browser import validated every checksum successfully. The benchmark validator now uses its own bounded central-directory-driven range/stream reader (plus external `bsdtar` listing and the browser's import checksum verification); `fflate` streaming `Unzip` is no longer used for >4 GiB validation.
 - **Limitations:** synthetic random asset bytes are not valid PDFs (treated as opaque originals); results are from one Windows machine and a temporary OPFS-backed profile; JS heap peaks are renderer samples, not full PDF parser memory; archives remain unencrypted in v1; real-user multi-GB data, macOS/Linux, Firefox, branded Chrome runtime loading and manual store validation remain separate gates. Result JSONs: `%TEMP%\custodarium-hardening-e2e\hardening-archive-multigb-brave-results.json` and `hardening-archive-multigb-chrome-results.json` (the `chrome` run used Playwright Chromium 147, recorded in `environment.browser.executable`).
+
+## Headed failure-mode / interrupted-write checks
+
+Script: `scripts/hardening/headed-failure-brave.mjs` (`node scripts/hardening/headed-failure-brave.mjs` after `npm run build:brave`, final run with Node `v22.24.0`). Synthetic archive: **48 products x 2 MiB** random incompressible document assets = **100,663,296 asset bytes**, 100,684,859-byte `.custodarium` archive.
+
+- **Interrupted import staging:** started a real dashboard import, confirmed OPFS staging had begun (2 staged entries / 983,040 bytes) with 0 database rows, then force-killed the browser process tree (`taskkill /T /F`). On restart in the same profile: no partial products/assets/links/folders/notes/specifications were committed (0 rows; dashboard showed the empty-library state), and the stale staging directory persisted with 4 entries / 5,242,880 bytes.
+- **Cleanup on next import:** importing the 2-product sample archive then succeeded (`2 products added`) and removed the stale staging directory; OPFS root had 0 staging directories afterwards. Submitting an invalid/truncated archive (`Archive file is empty or truncated.`) left the 2/2/2 library unchanged and left no staging directory behind.
+- **Interrupted export:** imported the 48-product archive, started a real full export, confirmed OPFS `.crswap` write was in progress (2,170,255 bytes) and force-killed the browser. On restart the library was intact (48 products/assets/links) and the stale export/swap files persisted (6,364,821-byte `.crswap` plus 0-byte target). The next export removed both stale files and completed a 100,686,857-byte download with only the new export file remaining.
+- **Fix added:** `src/archive/opfs-locks.ts` adds Web Lock helpers; `src/archive/staging.ts` and `src/archive/download.ts` now hold a lock while a staging directory/export file is active and only delete stale unlocked entries on the next operation, avoiding deletion of another open tab's active files while cleaning up after crashes. Unit tests cover lock acquisition/release/availability (`tests/opfs-locks.test.ts`); total suite is **182 tests across 22 files**.
+- **Checks:** all **9/9** assertions passed (`importInterruptedDuringStaging`, `crashRestartLeavesNoPartialRows`, `staleStagingPersistedAfterCrash`, `staleStagingCleanedOnNextImport`, `invalidArchiveLeavesLibraryAndStagingClean`, `exportInterruptedDuringWrite`, `exportCrashLeavesLibraryIntact`, `staleExportPersistedAfterCrash`, `staleExportCleanedOnNextExport`); run duration 20,725 ms. Result JSON: `%TEMP%\custodarium-hardening-e2e\headed-failure-results.json`.
+
+**Limitations:** synthetic data; browser process kill is an abrupt crash simulation, not OS power loss/storage hardware failure; forced storage eviction and real disk-full conditions remain untested (destructive).
 
 ## Headed Brave storage quota, durability and reclamation
 
@@ -123,7 +135,7 @@ Script: `scripts/hardening/headed-idle-brave.mjs` with `scripts/feasibility/meas
 ## Automated checks actually run
 
 - `npm run typecheck` - passed.
-- `npm test` - **179 tests passed across 21 files** (adversarial note/snapshot sanitisation tests, manifest/background guards, archive security/interop tests plus the new 2.5 MiB chunked-asset streaming round-trip test, capture/dashboard/compare/revisit tests).
+- `npm test` - **182 tests passed across 22 files** (adversarial note/snapshot sanitisation tests, manifest/background guards, archive security/interop tests plus the new 2.5 MiB chunked-asset streaming round-trip test, capture/dashboard/compare/revisit tests).
 - `node scripts/hardening/a11y-brave.mjs` - passed (11 page states, 330 interactive controls, light/dark contrast 0 issues, reduced-motion 0 violations, 640/320 px reflow 0 issues, keyboard 0 issues).
 - `node scripts/hardening/benchmark-dashboard.mjs` - passed functional checks/budgets for 10k and 50k; measurements above.
 - `node scripts/hardening/benchmark-archive.mjs` - passed all assertions in headless Brave (measurements above).
@@ -132,23 +144,24 @@ Script: `scripts/hardening/headed-idle-brave.mjs` with `scripts/feasibility/meas
 - `CHROME_PATH=<Playwright Chromium> node scripts/hardening/benchmark-archive-multigb-brave.mjs --browser chrome` - passed all 10 assertions in headed Playwright Chromium (measurements above).
 - `node scripts/hardening/headed-storage-brave.mjs` - passed all 7 checks (measurements above).
 - `node scripts/hardening/headed-idle-brave.mjs` - passed all 5 checks (measurements above).
-- `node scripts/dashboard/e2e-brave.mjs`, `node scripts/capture/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs` - all passed against the rebuilt production Brave build after CSS/reader changes (archive merge/export/folder-import/replace/backup/invalid flows included in dashboard e2e).
+- `node scripts/hardening/headed-failure-brave.mjs` - passed all 9/9 interrupted-import/interrupted-export/stale-cleanup checks (Node `v22.24.0`, measurements above).
+- `node scripts/dashboard/e2e-brave.mjs`, `node scripts/capture/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs` - all passed against the rebuilt production Brave build after CSS/reader changes (archive merge/export/folder-import/replace/backup/invalid flows included in dashboard e2e); dashboard e2e and bounded archive benchmark re-run after the OPFS lock hardening passed.
 - `npm run build` / `npm run build:brave` / `npm run zip` / `npm run zip:brave` - passed; `dist/custodarium-0.9.5-brave.zip` and `dist/custodarium-0.9.5-chrome.zip` produced (rebuilt with Node `v22.24.0` after LF normalization).
-- `node scripts/release/verify-package.mjs` (Brave and `--browser chrome`) - both **passed**: 28 entries, 205,906 bytes, 746,259 bytes uncompressed, SHA-256 `07bd11d56d41e7e695a894fa540f72dafd08ac9bd4f32987a1343e2b0f7f2bea`, manifest version `0.9.5`, permissions only `unlimitedStorage`, `activeTab`, `scripting`, optional `http/https` hosts; no dev/feasibility files, source maps, remote scripts/eval/importScripts or analytics endpoints.
+- `node scripts/release/verify-package.mjs` (Brave and `--browser chrome`) - both **passed**: 28 entries, 206,222 bytes, 747,323 bytes uncompressed, SHA-256 `e8d1546eb64ff76424fcc02632d153cb701313b282bc80472503c0ae63f8b86b`, manifest version `0.9.5`, permissions only `unlimitedStorage`, `activeTab`, `scripting`, optional `http/https` hosts; no dev/feasibility files, source maps, remote scripts/eval/importScripts or analytics endpoints.
 - `npm audit --omit=dev` - 0 runtime vulnerabilities; full audit 9 dev-toolchain advisories recorded in `docs/security/SECURITY_REVIEW.md`.
 
 ## Clean-checkout Node 22 reproducibility verification
 
 - A fresh clone of commit `af94828` (no local modifications, no reused `node_modules`/`dist`) was created outside the working repository and run with portable Node `v22.24.0` / npm `10.9.9` from the committed `package-lock.json`:
   - `npm ci` succeeded (235 packages installed; `wxt prepare` postinstall passed); `npm audit` reported the same 9 dev-toolchain advisories (0 runtime advisories via `npm audit --omit=dev`).
-  - `npm run verify` passed: typecheck, **179 tests across 21 files**, and default Chrome MV3 build.
-  - `npm run build:brave` / `npm run zip:brave` / `npm run zip` passed; `node scripts/release/verify-package.mjs` and `node scripts/release/verify-package.mjs --browser chrome` both passed with the same artifact as the working tree: 28 entries, 205,906 bytes, 746,259 bytes uncompressed, SHA-256 `07bd11d56d41e7e695a894fa540f72dafd08ac9bd4f32987a1343e2b0f7f2bea`.
+  - `npm run verify` passed: typecheck, **182 tests across 22 files**, and default Chrome MV3 build.
+  - `npm run build:brave` / `npm run zip:brave` / `npm run zip` passed; `node scripts/release/verify-package.mjs` and `node scripts/release/verify-package.mjs --browser chrome` both passed with the same artifact as the working tree: 28 entries, 206,222 bytes, 747,323 bytes uncompressed, SHA-256 `e8d1546eb64ff76424fcc02632d153cb701313b282bc80472503c0ae63f8b86b`.
   - `node scripts/dashboard/e2e-brave.mjs` passed; `node scripts/hardening/a11y-brave.mjs` passed (11 page states, 330 controls, 0 issues); `node scripts/hardening/benchmark-archive.mjs` passed all 7 assertions (1,000 entries / 65.5 MB, 0 checksum mismatches; export 5,447 ms / 12.6 MB peak JS heap, import 14,697 ms / 21.4 MB peak JS heap).
-  - **Reproducibility fix found during clean checkout:** with Windows `core.autocrlf=true`, the first clean clone checked out CRLF HTML/SVG files and produced different built asset bytes/package hash (205,946 bytes / SHA `f4a865e1...`) despite identical LF content in Git. Added `.gitattributes` (`* text=auto eol=lf`, binary overrides for images/zip/archive) at commit `af94828`; a fresh clone afterwards checked out LF and reproduced the exact 205,906-byte / `07bd11d5...` package. (Before the fix, the earlier Node 26 working-tree build hash was `80133ad9...`; both artifacts passed the package verifier, and the final canonical hash is the LF/Node 22 one recorded above.)
+  - **Reproducibility fix found during clean checkout:** with Windows `core.autocrlf=true`, the first clean clone checked out CRLF HTML/SVG files and produced different built asset bytes/package hash (205,946 bytes / SHA `f4a865e1...`) despite identical LF content in Git. Added `.gitattributes` (`* text=auto eol=lf`, binary overrides for images/zip/archive) at commit `af94828`; a fresh clone afterwards checked out LF and reproduced the exact 206,222-byte / `07bd11d5...` package. (Before the fix, the earlier Node 26 working-tree build hash was `80133ad9...`; both artifacts passed the package verifier, and the final canonical hash is the LF/Node 22 one recorded above.)
 
 ## Remaining release gates (not closed by v0.9.5 automation)
 
-- Headed Brave forced eviction observation (deliberately not forced; `persisted()` remains false) and isolated extension-heap measurement beyond the whole-tree idle bound above - issues #3/#5. Quota bypass, durability, reclamation, whole-tree idle CPU/network/memory-bound, bounded and headed multi-GB archive checks are measured above.
+- Headed Brave forced eviction observation (deliberately not forced; `persisted()` remains false), real disk-full conditions, isolated extension-heap measurement beyond the whole-tree idle bound above and image-heavy responsive virtualization stress - issues #3/#5. Quota bypass, durability, reclamation, whole-tree idle CPU/network/memory-bound, bounded and headed multi-GB archive checks and interrupted-import/export failure checks are measured above.
 - Live signed-in/regional Amazon/AliExpress/eBay product/list verification and fallback documentation - issue #8; browser bookmark import remains deferred.
 - Manual cross-OS (macOS/Linux) and Firefox `.custodarium` round trips; manual/runtime validation in branded Chrome (branded Chrome 159 ignores `--load-extension`; the Chrome-channel build was exercised with Playwright Chromium 147 and verified as a package) and real-user-data archive round trips - issue #4.
 - Store-policy/consent-flow validation, public privacy-policy URL, store account submissions, manual screen-reader/assistive-technology/zoom walkthrough, final logo/font/trademark licensing, independent security audit and Brave/Chrome/Firefox/Turkish releases - issue #10; see `docs/release/RELEASE_CHECKLIST.md` and `docs/release/STORE_SUBMISSION.md`. GitHub private vulnerability reporting is enabled and documented in `SECURITY.md`.

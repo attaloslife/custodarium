@@ -10,7 +10,7 @@ Private vulnerability reporting is enabled for this repository. Use the **Securi
 - **Do not send** passwords, raw cookies/session tokens, payment details, delivery addresses or private `.custodarium` archives. No reporter should need to sign in to a retailer or share an account to demonstrate an issue.
 - Maintainers will acknowledge reports on a best-effort basis (this is a pre-release volunteer project), coordinate a fix and disclosure timeline with the reporter, and credit reporters unless anonymity is requested. Please allow time for a fix before public disclosure.
 
-There is **no bug bounty program** and no independent security audit has been performed. Internal pre-release hardening evidence through v0.9.5 is recorded in [docs/security/SECURITY_REVIEW.md](docs/security/SECURITY_REVIEW.md); remaining release/store-policy gates are listed in [docs/release/RELEASE_CHECKLIST.md](docs/release/RELEASE_CHECKLIST.md).
+There is **no bug bounty program** and no independent security audit has been performed. Internal pre-release hardening evidence through v0.9.5 (including headed failure-mode/interrupted-write checks) is recorded in [docs/security/SECURITY_REVIEW.md](docs/security/SECURITY_REVIEW.md); remaining release/store-policy gates are listed in [docs/release/RELEASE_CHECKLIST.md](docs/release/RELEASE_CHECKLIST.md).
 
 ## Supported versions
 

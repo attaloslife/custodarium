@@ -1,3 +1,40 @@
+import {
+  acquireLock,
+  navigatorLocks,
+  withAvailableLock,
+  type LockManagerLike,
+} from './opfs-locks';
+
+const STAGING_DIRECTORY_PREFIX = 'custodarium-archive-staging-';
+const STAGING_LOCK_PREFIX = 'custodarium-archive-staging-lock:';
+
+async function cleanupStaleStagingDirectories(
+  root: FileSystemDirectoryHandle,
+  locks: LockManagerLike | null,
+): Promise<void> {
+  if (!locks) return;
+  const entries = (
+    root as unknown as {
+      values?: () => AsyncIterable<{ name: string }>;
+    }
+  ).values;
+  if (!entries) return;
+  try {
+    for await (const handle of entries.call(root)) {
+      if (!handle.name.startsWith(STAGING_DIRECTORY_PREFIX)) continue;
+      await withAvailableLock(
+        locks,
+        `${STAGING_LOCK_PREFIX}${handle.name}`,
+        async () => {
+          await root.removeEntry(handle.name, { recursive: true }).catch(() => undefined);
+        },
+      );
+    }
+  } catch {
+    // Directory iteration is best-effort.
+  }
+}
+
 export interface StagingWriter {
   write(chunk: Uint8Array): Promise<void>;
   close(): Promise<Blob>;
@@ -50,8 +87,16 @@ async function opfsStagingArea(): Promise<StagingArea | null> {
   if (!storage || typeof storage.getDirectory !== 'function') return null;
   try {
     const root = await storage.getDirectory();
-    const directoryName = `custodarium-archive-staging-${crypto.randomUUID()}`;
-    const directory = await root.getDirectoryHandle(directoryName, { create: true });
+    const locks = navigatorLocks();
+    await cleanupStaleStagingDirectories(root, locks);
+    const directoryName = `${STAGING_DIRECTORY_PREFIX}${crypto.randomUUID()}`;
+    const releaseLock = await acquireLock(locks, `${STAGING_LOCK_PREFIX}${directoryName}`);
+    const directory = await root
+      .getDirectoryHandle(directoryName, { create: true })
+      .catch((error: unknown) => {
+        releaseLock?.();
+        throw error;
+      });
     let writerIndex = 0;
     return {
       async createWriter() {
@@ -87,6 +132,8 @@ async function opfsStagingArea(): Promise<StagingArea | null> {
           await root.removeEntry(directoryName, { recursive: true });
         } catch {
           // Staging directory may already be gone.
+        } finally {
+          releaseLock?.();
         }
       },
     };

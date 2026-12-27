@@ -2,10 +2,12 @@ import type { CustodariumDatabase } from '../database';
 import { ArchiveError } from './errors';
 import { writeLibraryArchive } from './export';
 import type { ExportArchiveOptions, ExportArchiveResult } from './format';
+import { acquireLock, navigatorLocks, withAvailableLock } from './opfs-locks';
 import { MemoryArchiveSink, type ArchiveSink } from './zip-writer';
 
 const EXPORT_DIRECTORY = 'custodarium-archive-exports';
 const EXPORT_FILE_PREFIX = 'custodarium-export-';
+const EXPORT_LOCK_PREFIX = 'custodarium-archive-export-lock:';
 const DOWNLOAD_CLEANUP_DELAY_MS = 60_000;
 
 interface ExportSinkHandle {
@@ -52,17 +54,25 @@ async function createOpfsExportSink(): Promise<ExportSinkHandle | null> {
     const directory = await root.getDirectoryHandle(EXPORT_DIRECTORY, {
       create: true,
     });
+    const locks = navigatorLocks();
     try {
-      // Remove archives left behind by a previous page session.
+      // Remove archives left behind by a previous page session without
+      // deleting files still being written by another open extension tab.
       const entries = (
         directory as unknown as {
           values?: () => AsyncIterable<{ name: string }>;
         }
       ).values;
-      if (entries) {
+      if (entries && locks) {
         for await (const handle of entries.call(directory)) {
           if (handle.name.startsWith(EXPORT_FILE_PREFIX)) {
-            await directory.removeEntry(handle.name).catch(() => undefined);
+            await withAvailableLock(
+              locks,
+              `${EXPORT_LOCK_PREFIX}${handle.name}`,
+              async () => {
+                await directory.removeEntry(handle.name).catch(() => undefined);
+              },
+            );
           }
         }
       }
@@ -70,9 +80,23 @@ async function createOpfsExportSink(): Promise<ExportSinkHandle | null> {
       // Best-effort cleanup of stale export files.
     }
     const fileName = `${EXPORT_FILE_PREFIX}${crypto.randomUUID()}.custodarium`;
-    const fileHandle = await directory.getFileHandle(fileName, { create: true });
-    const writable = await fileHandle.createWritable();
+    const releaseLock = await acquireLock(locks, `${EXPORT_LOCK_PREFIX}${fileName}`);
+    const fileHandle = await directory
+      .getFileHandle(fileName, { create: true })
+      .catch((error: unknown) => {
+        releaseLock?.();
+        throw error;
+      });
+    let writable: FileSystemWritableFileStream;
+    try {
+      writable = await fileHandle.createWritable();
+    } catch (error) {
+      await directory.removeEntry(fileName).catch(() => undefined);
+      releaseLock?.();
+      throw error;
+    }
     let closed = false;
+    let cleanedUp = false;
     return {
       sink: {
         async write(chunk) {
@@ -89,10 +113,14 @@ async function createOpfsExportSink(): Promise<ExportSinkHandle | null> {
         return fileHandle.getFile();
       },
       async cleanup() {
+        if (cleanedUp) return;
+        cleanedUp = true;
         try {
           await directory.removeEntry(fileName);
         } catch {
           // Already removed.
+        } finally {
+          releaseLock?.();
         }
       },
     };
