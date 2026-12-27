@@ -1,7 +1,7 @@
 # Portable archive results - v0.7.0
 
-**Date:** 2026-12-26
-**Status:** unit, security, schema and cross-tool interoperability tests passed; headless Brave archive UI flow passed; user-reported manual full export/import restored products and folder placement. Headed multi-GB browser round trips and cross-browser/OS manual round trips remain pending.
+**Date:** 2026-12-27 (v0.7.0 baseline 2026-12-26; v0.9.5 headed/multi-GB/Chromium verification added 2026-12-27)
+**Status:** unit, security, schema and cross-tool interoperability tests passed; headless Brave archive UI flow passed; user-reported manual full export/import restored products and folder placement; bounded 1,000-entry/incompressible benchmarks (Brave + Playwright Chromium) and headed 4.06 GiB archive round trips (Brave + Playwright Chromium) passed with bounded renderer heap and 0 checksum mismatches. Manual cross-OS/Firefox/branded-Chrome runtime round trips and real-user multi-GB data remain pending.
 
 ## Implemented scope
 
@@ -36,10 +36,19 @@
 - `npm run build:brave` - passed (no dynamic-import warning after static sink import). `npm run zip:brave` - `dist/custodarium-0.7.0-brave.zip` produced.
 - **User-reported manual smoke (2026-12-26):** full library export then re-import restored all products in their expected folders. (Manual smoke report; state details and browser/OS were not independently audited.)
 
+## v0.9.5 browser/headed archive verification (2026-12-27)
+
+- **Sequential production reader fix:** the previous `fflate` streaming-`Unzip` reader scanned all staging states per small chunk; the first headed 4.06 GiB import did not finish in the sampled window. `src/archive/zip-reader.ts` now scans the central directory once, reads each entry's compressed range from the `Blob` in 1 MiB slices (inflating deflate with `fflate` `Inflate`), writes assets sequentially through one OPFS staging writer at a time, enforces declared/actual and total limits, and hashes content while streaming. A 2.5 MiB incompressible document streaming test was added; **179 tests pass across 21 files**. The archive format/limits are unchanged.
+- **Bounded 1,000-entry benchmark (Brave headless 159 + Playwright Chromium 147 headless):** 1,000 products with 1,000 random 64 KiB document assets (65,536,000 bytes, 1,014 entries). Brave: export 6,546 ms / 12.5 MB peak JS heap, import 17,659 ms / 15.6 MB peak heap; Chromium: export 6,322 ms / 13.4 MB peak heap, import 18,513 ms / 13.8 MB peak heap; 0 checksum mismatches and 1,000/1,000/1,000 counts in both.
+- **Headed multi-GB round trip (Brave headed 159 + Playwright Chromium 147 headed):** 520 products x 8 MiB random incompressible documents = 4,362,076,160 bytes (~4.06 GiB), exported through the real dashboard Archives UI to a 4,362,294,818 / 4,362,294,847 byte ZIP64 archive, downloaded, validated with a bounded central-directory-driven Node range/stream SHA-256 verifier and external `tar -tf` listing, then imported in a fresh headed profile. Brave: export 163,480 ms, download 16,632 ms, validation 15,616 ms, import 179,388 ms; Chromium: export 215,235 ms, download 21,954 ms, validation 19,056 ms, import 210,292 ms. Both had 0 checksum mismatches (533 checksum entries, 534 listed entries), exact asset bytes, renderer export heap peaks <=9.3 MB, import heap peaks <=7.3 MB, and all 10 assertions true.
+- **Validator caveat:** an initial Node validator using `fflate` streaming `Unzip` falsely reported 20 mismatches/undercounted asset bytes on the >4 GiB archive; independent central-directory range verification and successful fresh-browser checksum validation showed 0 mismatches and exact asset bytes. The benchmark validator now uses the central-directory-driven range/stream checker.
+- **Branded Chrome limitation:** Google Chrome `159.0.8154.113` ignores `--load-extension` (removed in Chrome 137 and feature opt-out later removed), so the `chrome-mv3` build was exercised in Playwright unbranded Chromium `147.0.7727.15` and packaged as `dist/custodarium-0.9.5-chrome.zip`. Both Brave and Chrome zips were verified by `scripts/release/verify-package.mjs` (205,914 bytes, 28 entries, SHA-256 `80133ad9e763c825bf860697b7094a127c803ae1361cecb476103df7a682c439`). Manual/runtime validation in branded Chrome remains open.
+- Full details, environment and limitations: `docs/testing/HARDENING_RESULTS.md`.
+
 ## Not verified yet / known limitations
 
 - Archives are **unencrypted** in v1; SHA-256 proves consistency/corruption detection only, not authenticity or tamper resistance.
-- Cross-tool tests cover `fflate` sync extraction and `bsdtar 3.8.9` listing/extraction/creation on Windows; Python/other OS tools and cross-browser/OS library round trips remain release gates (one user-reported manual full export/import round trip restored products in their folders).
-- The v0.0.2 feasibility prototype streamed a 4 GiB synthetic ZIP64 archive; a full-library multi-GB export/import with real user data in a headed browser was not repeated in this pass.
+- Cross-tool tests cover `fflate` sync extraction and `bsdtar 3.8.9` listing/extraction/creation on Windows; Python/other OS tools and manual cross-OS/Firefox/branded-Chrome library round trips remain release gates (one user-reported manual full export/import round trip restored products in their folders).
+- The v0.9.5 headed multi-GB tests used synthetic incompressible documents (not valid PDFs) on Windows; real-user multi-GB data, macOS/Linux and Firefox remain unverified.
 - JSON Schema validation tests use a focused draft 2020-12 subset validator for the keywords used by the published schemas; cross-record rules (foreign keys, cycles, checksums, gallery limits, path/size/MIME alignment) are enforced by importer tests rather than JSON Schema alone.
 - Archive encryption/passwords, incremental/scheduled backups and snapshot creation/revisit updates are not part of v0.7.0.

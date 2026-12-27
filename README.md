@@ -10,14 +10,14 @@ Custodarium is an open-source browser extension project designed to help people 
 
 | Project information | |
 |---|---|
-| Development status | Pre-alpha - up to v0.9.5 with hardening audits/benchmarks plus consent-based revisit updates, optional sanitised static snapshots, offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; 178 tests, accessibility audit, full-browser 10k/50k dashboard benchmark, bounded 1,000-entry/65.5 MB archive benchmark, revisit/snapshot/compare/archive tests passed; live AliExpress/eBay, headed quota/idle-RAM and manual cross-browser archive gates pending) |
+| Development status | Pre-alpha - up to v0.9.5 with hardening audits/benchmarks plus consent-based revisit updates, optional sanitised static snapshots, offline product comparison/linking, portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, universal/manual capture, bulk importer, offline dashboard and database engine (unreleased; 179 tests, accessibility AX/contrast/reflow/reduced-motion/keyboard audit, full-browser 10k/50k dashboard benchmark, bounded 1,000-entry/65.5 MB archive benchmark in Brave + Playwright Chromium, headed 4.06 GiB archive round trips in Brave + Playwright Chromium, headed Brave storage/idle checks and release-package verification passed; live signed-in retailer checks, forced storage eviction, manual screen-reader/cross-OS/Firefox/branded-Chrome archive round trips and store/account/legal gates pending) |
 | First target browser | Brave |
 | Subsequent browsers | Chrome, Firefox |
 | Licence | Apache License 2.0 |
 | Initial language | English |
 | Planned second language | Turkish |
 
-> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.9.5 build adds security/privacy/accessibility/performance hardening: adversarial sanitizer and archive tests, manifest/CSP/background guards, an accessibility-tree audit, full-browser 10k/50k dashboard benchmarks (which caught and fixed a narrow-layout virtualisation regression), and a bounded 1,000-entry/65.5 MB archive export/import benchmark, alongside v0.9.0 revisit updates/snapshots, v0.8.0 comparison/linking, v0.7.0 portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live retailer verification, headed quota/eviction/idle-RAM checks, headed multi-GB/cross-browser archive round trips, store-policy validation and public releases remain pending. There is no store release.
+> **Development notice:** Custodarium is in active pre-alpha development. The unreleased v0.9.5 build adds security/privacy/accessibility/performance hardening: adversarial sanitizer and archive tests, manifest/CSP/background guards, an accessibility AX/contrast/reflow/reduced-motion/keyboard audit, full-browser 10k/50k dashboard benchmarks (which caught and fixed a narrow-layout virtualisation regression), bounded 1,000-entry/65.5 MB archive benchmarks, headed 4.06 GiB archive round trips in Brave and Playwright Chromium, headed Brave storage quota/durability/reclamation and whole-tree idle CPU/network/memory-bound checks, and release-package verification, alongside v0.9.0 revisit updates/snapshots, v0.8.0 comparison/linking, v0.7.0 portable `.custodarium` archives, Amazon/AliExpress/eBay adapters, bulk importer, universal/manual capture, local original storage and offline dashboard. Live signed-in retailer verification, forced storage eviction/persisted-storage nuance, manual screen-reader/assistive-technology and cross-OS/Firefox/branded-Chrome archive round trips, store-policy/public-privacy-URL/account/legal/independent-audit gates and public releases remain pending. Branded Chrome 159 ignores `--load-extension`; the Chrome-channel build was exercised in Playwright Chromium 147 and package-verified. There is no store release.
 
 ## Table of contents
 
@@ -168,7 +168,7 @@ The initial three adapters and fourteen future candidates form a modular expansi
 | Browser | Target | Status |
 |---|---|---|
 | Brave | v1.0.0 | Planned first stable release |
-| Chrome | v1.1.0 | Planned official compatibility validation |
+| Chrome | v1.1.0 | Planned official compatibility validation; Chrome-channel MV3 build/package verified and bounded/headed archive benchmarks passed in Playwright Chromium 147 (branded Chrome 159 manual/store validation pending) |
 | Firefox | v1.2.0 | Planned cross-browser port |
 
 ## Portable product library
@@ -183,7 +183,7 @@ The archive uses a standard ZIP/ZIP64 container with UTF-8 JSON records and orig
 
 Export options include the entire library, selected folders and selected products without broken links. Import modes include non-destructive merge (default), import into folder and explicitly confirmed replacement with a full-backup opportunity. HTML notes/snapshots are sanitised again on import and hostile archives are validated and staged transactionally before any database change.
 
-The format is public and readable independently of Custodarium, without an Attalos account or proprietary server; JSON Schemas, a synthetic sample archive and cross-tool round-trip tests are included. Archives are **unencrypted** in v1 and checksums detect corruption, not authenticity. Multi-gigabyte streaming uses OPFS where available, and cross-browser/OS manual round trips remain release gates.
+The format is public and readable independently of Custodarium, without an Attalos account or proprietary server; JSON Schemas, a synthetic sample archive and cross-tool round-trip tests are included. Archives are **unencrypted** in v1 and checksums detect corruption, not authenticity. Multi-gigabyte streaming uses OPFS where available; headed 4.06 GiB synthetic round trips passed in Brave 159 and Playwright Chromium 147 on Windows (bounded renderer heap, 0 checksum mismatches), while manual cross-OS/Firefox/branded-Chrome runtime and real-user multi-GB round trips remain release gates.
 
 See the [portable archive specification](docs/archive-format/SPECIFICATION.md) and [archive safety](docs/security/ARCHIVE_SECURITY.md).
 
@@ -246,25 +246,25 @@ See the [technical architecture](docs/architecture/TECHNICAL_ARCHITECTURE.md) an
 
 ## Development roadmap
 
-Last updated 2026-12-26 - implemented through v0.9.5 hardening automation (unreleased); headed quota/idle-RAM checks, live retailer verification, manual cross-browser/OS archive round trips and store-policy/release gates remain pending.
+Last updated 2026-12-27 - implemented through v0.9.5 hardening automation and headed verification (unreleased); headed Brave storage/idle checks, headed 4.06 GiB Brave + Playwright Chromium archive round trips, accessibility checks and release-package verification passed; forced storage eviction, live signed-in retailer verification, manual screen-reader and cross-OS/Firefox/branded-Chrome archive round trips, store-policy/public-privacy-URL/account/legal/independent-audit gates and releases remain pending.
 
 | Target version | Milestone | Status |
 |---|---|---|
 | v0.0.1 | Repository and minimal Brave extension foundation | Implemented (unreleased) |
-| v0.0.2 | Technical feasibility prototypes | Results recorded; headed quota/eviction and idle RAM checks pending |
+| v0.0.2 | Technical feasibility prototypes | Results recorded; headed quota bypass/durability/reclamation and whole-tree idle CPU/network/memory bound measured 2026-12-27; forced eviction and isolated extension-heap measurement pending |
 | v0.1.0 | Core database engine | Implemented (unreleased) |
 | v0.2.0 | Universal product capture | Implemented (unreleased) |
 | v0.3.0 | Library dashboard | Implemented (unreleased) |
 | v0.4.0 | Amazon integration | Implemented with fixture tests + manual live smoke; regional matrix pending |
 | v0.5.0 | Bulk import engine | Implemented with fixture tests + Brave e2e; live list checks pending; bookmarks deferred |
 | v0.6.0 | AliExpress and eBay integrations | Implemented with synthetic fixture tests; live regional/authenticated checks pending |
-| v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders (unreleased; multi-GB headed and cross-browser manual round trips pending) |
+| v0.7.0 | Portable archive system | Implemented with schemas, sample archive, security and cross-tool tests; user-reported manual full export/import restored products and folders; headed 4.06 GiB round trips passed in Brave 159 and Playwright Chromium 147 on 2026-12-27 with 0 checksum mismatches and bounded heap (unreleased; manual cross-OS/Firefox/branded-Chrome runtime and real-user multi-GB round trips pending) |
 | v0.8.0 | Product comparison and linking | Implemented with unit tests and headless Brave dashboard e2e (unreleased; side-by-side specs/price/shipping, normalized weighted ratings/disclosures; no new permissions or schema migrations) |
 | v0.9.0 | Product updates and optional snapshots | Implemented with unit tests and headless Brave capture/dashboard e2e (unreleased; consent-based revisit diff/apply, protected data, inert sanitised HTML snapshots off by default; no new permissions or schema migrations) |
-| v0.9.5 | Security and performance hardening | Automated hardening implemented (unreleased): adversarial sanitizer/archive tests, manifest/CSP/background guards, accessibility audit (0 issues), full-browser 10k/50k benchmark (10k load 817 ms/search 19–21 ms), bounded 1,000-entry/65.5 MB archive benchmark, responsive virtualisation fix; headed quota/idle RAM, live retailer matrix, manual cross-browser archive gate and release-policy checks remain pending |
+| v0.9.5 | Security and performance hardening | Hardening implemented and verified (unreleased): adversarial tests (179 tests), manifest/CSP/background guards, accessibility AX/contrast/reflow/reduced-motion/keyboard audit (0 issues), full-browser 10k/50k benchmark (10k load 851.5 ms/search 22.2/19.5 ms), bounded 1,000-entry/65.5 MB and headed 4.06 GiB archive benchmarks in Brave + Playwright Chromium, headed Brave storage/idle checks, release-package verifier, responsive virtualisation fix; forced eviction, live retailer matrix, manual screen-reader/cross-OS/Firefox/branded-Chrome archive gate, store-policy/public-privacy-URL/account/legal/audit and releases remain pending |
 | v1.0.0-beta | Public Brave beta | Pending |
 | v1.0.0 | First stable Brave release | Pending |
-| v1.1.0 | Official Chrome support | Pending |
+| v1.1.0 | Official Chrome support | Pending (Chrome-channel MV3 build/package verified and benchmarked in Playwright Chromium 147; branded Chrome 159 manual/store validation remains) |
 | v1.2.0 | Firefox support and Turkish localisation | Pending |
 
 Versions are proposed milestones rather than fixed release dates. Each milestone must meet its acceptance criteria before release.

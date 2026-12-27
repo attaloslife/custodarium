@@ -1,12 +1,13 @@
 # Security, accessibility and performance hardening results - v0.9.5
 
-**Date:** 2026-12-26
-**Status:** automated hardening checks, full-browser 10k/50k benchmarks, bounded many-entry/incompressible archive benchmark and accessibility-tree audit passed; headed quota/eviction/idle-RAM attribution, manual cross-browser/OS archive round trips, live retailer matrix and store-policy/release gates remain open. No new manifest permissions or database schema migrations were added.
+**Date:** 2026-12-27 (v0.9.5 hardening baseline 2026-12-26; headed, multi-GB, Chromium and release verification added 2026-12-27)
+**Status:** automated hardening checks, full-browser 10k/50k benchmarks, bounded 1,000-entry archive benchmarks (Brave and Chromium), headed Brave quota/durability/reclamation checks, headed idle CPU/network/memory-bound checks, accessibility-tree/contrast/reflow/reduced-motion/keyboard checks, headed 4.06 GiB archive round trips (Brave and Playwright Chromium) and release-package verification passed. Remaining open gates are manual cross-OS/Firefox archive round trips, branded Chrome manual/runtime validation, forced storage-eviction observation, live signed-in retailer verification, manual screen-reader/assistive-technology review and store/account/legal/independent-audit gates. No new manifest permissions or database schema migrations were added.
 
 ## Environment
 
-- Windows (`win32` 10.0.26200 x64), Intel Xeon E3-1535M v6 @ 3.10 GHz, 8 logical CPUs, ~68.5 GB RAM, Node.js `v26.15.1`.
-- Brave/Chromium `Chrome/159.0.8154.59` (HeadlessChrome user agent), unpacked production Brave MV3 build.
+- Windows (`win32` 10.0.26200 x64), Intel Xeon E3-1535M v6 @ 3.10 GHz, 8 logical CPUs, 68,511,793,152 bytes RAM, Node.js `v26.15.1` for the interactive runs (`.nvmrc` declares Node 22; clean-checkout verification is recorded below).
+- Brave/Chromium `Chrome/159.0.8154.59` (headed Brave build; `HeadlessChrome/159.0.0.0` user agent for headless runs), unpacked production Brave MV3 build (`dist/brave-mv3`).
+- Chrome-channel build (`dist/chrome-mv3`): headed/headless archive benchmarks ran with Playwright's unbranded Chromium `147.0.7727.15` (executable under `%LOCALAPPDATA%\ms-playwright\chromium-1217\chrome-win64\chrome.exe`). Branded Google Chrome `159.0.8154.113` is installed, but Chrome branded builds ignore `--load-extension` (removed starting Chrome 137 and the feature opt-out removed later), so runtime loading of the unpacked extension in branded Chrome could not be automated and remains a manual/store validation gate. Both `chrome-mv3` and `brave-mv3` packaged artifacts were independently verified with `scripts/release/verify-package.mjs`.
 - Synthetic fixtures only: no private retailer pages, credentials, cookies or real user archives were used.
 
 ## Security/privacy hardening
@@ -16,63 +17,130 @@
   - Production CSP keeps `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, no `unsafe-inline`, no `unsafe-eval` and no development websocket/localhost allowances.
   - `src/entrypoints/background.ts` remains event-driven with only the `runtime.onMessage` quick-save listener; static guard tests reject timers/alarms/keepalive/webRequest/tab polling in that entrypoint and reject `eval`, `new Function`, `importScripts` and known analytics endpoints in the core capture/archive/snapshot modules.
 - **Adversarial HTML/snapshot sanitisation tests:** added encoded/entity/whitespace `javascript:` URLs, protocol-relative and `data:` links, `ping`/`download`/`target`/`rel` attribute overrides, `<template>`, `<math>`, `<svg><foreignObject>`, `srcdoc`, `<base>`, `<meta>`, `<link>`, `<picture>/<source>/<img>`, `<video>/<audio>`, `<canvas>`, `<object>`, `<embed>`, `<form>/<input>/<button>`, `formaction`, inline styles, ids/classes/data attributes, event handlers, `details/ontoggle` and idempotence checks for both note and snapshot sanitizers.
-- **Archive hardening coverage:** existing hostile ZIP/path/ZIP-bomb/checksum/foreign-key/transaction tests remain plus snapshot export sanitisation/re-hash/alias tests; no archive format or security-regression changes were needed.
+- **Archive hardening coverage:** existing hostile ZIP/path/ZIP-bomb/checksum/foreign-key/transaction tests remain plus snapshot export sanitisation/re-hash/alias tests; multi-GB verification also added a central-directory-driven sequential production reader with bounded 1 MiB entry slices and one staging writer at a time (see below). The archive format, limits and security rules did not change.
 - **Dependency audit:** `npm audit --omit=dev` reports **0 vulnerabilities** in production/runtime dependencies (`dexie 4.4.7`, `fflate 0.8.4`, `preact 11.3.0`). Full `npm audit` reports 9 advisories in dev/build tooling only (4 moderate, 5 high) via WXT/linkedom/htmlparser2/domutils/css-what/node-html-parser/vite-prerender-plugin/@preact/preset-vite; some have no upstream fix and are not bundled into the extension runtime. This is recorded as a tracked toolchain risk in `docs/security/SECURITY_REVIEW.md` rather than silently ignored; no runtime dependency was added or changed.
-- **Accessibility-tree audit (`scripts/hardening/a11y-brave.mjs`):** production pages audited via CDP `Accessibility.getFullAXTree`: dashboard grid, product-detail overview/linked/notes/snapshot tabs, compare modal, archive modal, folder modal, import page, capture page and popup error page — **11 page states, 330 interactive controls, 0 issues** (no unnamed interactive controls/dialogs/images, no duplicate IDs, no unlabeled form controls; `lang="en"` present on every page). Existing e2e tests also verify dialog focus trapping, Escape close and focus restore; CSS provides `:focus-visible` outlines and `prefers-reduced-motion` handling. Manual screen-reader/zoom/colour-contrast review remains a release task.
+- **Accessibility audit (`scripts/hardening/a11y-brave.mjs`):** production pages audited via CDP `Accessibility.getFullAXTree` and browser-side checks: dashboard grid, product-detail overview/linked/notes/snapshot tabs, compare modal, archive modal, folder modal, import page, capture page and popup error page - **11 page states, 330 interactive controls, 0 issues** (no unnamed interactive controls/dialogs/images, no duplicate IDs, no unlabeled form controls; `lang="en"` present on every page). Additional automated checks in the same script:
+  - **Colour contrast (light and dark colour schemes):** computed text/placeholder contrast on every page state, both `prefers-color-scheme: light` and `dark` - **0 issues** after fixing placeholder colour (`::placeholder` now uses `--text-muted` with `opacity: 1`) and introducing `--status-warning-text`/`--status-success-text`/`--status-danger-text` tokens (homepage/import status text previously used low-contrast orange). Contrast calculation approximates alpha/opacity compositing against resolved backgrounds.
+  - **Reduced motion:** `Emulation.setEmulatedMedia` `prefers-reduced-motion: reduce` across dashboard/import/capture/popup confirmed animations/transitions/scroll-behavior are disabled (`global.css` rule covers `*`, `*::before`, `*::after`) - **0 violations**.
+  - **Reflow/zoom:** 640 and 320 CSS px viewport widths across dashboard/import/capture/popup - **no horizontal document overflow and no unclipped offenders** after adding `max-width: 100vw` to popup body.
+  - **Keyboard:** Tab focus visible on all sampled controls (3 px solid outline/inset focus), Enter opens product detail and moves focus inside, Enter opens Archives modal, focus trap cycles inside the modal, Escape closes it - **0 issues**. Existing e2e tests also verify dialog focus trapping, autofocus, Escape close and focus restore.
+  - Manual screen-reader, zoom and assistive-technology walkthrough remains a human release task.
 - **No credentials/cookies/telemetry/remote code:** manifest/permission register, CSP, source guards and existing capture/archive tests verify local-only data flows; no network request was added in v0.9.5.
 
 ## Full-browser dashboard benchmark (10k and 50k products)
 
-Script: `scripts/hardening/benchmark-dashboard.mjs` (`node scripts/hardening/benchmark-dashboard.mjs` after `npm run build:brave`). Synthetic metadata products with one spec per second product, one note per 20th product and one folder membership per product; no images. Headless default viewport (762×434) intentionally exercised the narrow responsive layout.
+Script: `scripts/hardening/benchmark-dashboard.mjs` (`node scripts/hardening/benchmark-dashboard.mjs` after `npm run build:brave`). Synthetic metadata products with one spec per second product, one note per 20th product and one folder membership per product; no images. Headless default viewport (762x434) intentionally exercised the narrow responsive layout. Re-run 2026-12-27 after the CSS/accessibility fixes:
 
 | Measurement | 10,000 products | 50,000 products |
 |---|---:|---:|
-| Seed time (IndexedDB direct) | 4,453 ms | 27,814 ms |
-| Dashboard reload → ready (count rendered) | **817 ms** | **2,785 ms** |
+| Seed time (IndexedDB direct) | 4,277 ms | 30,817 ms |
+| Dashboard reload -> ready (count rendered) | **851.5 ms** | **3,129.3 ms** |
 | Rendered product cards (virtualised) | **6** | **6** |
-| Targeted search (`needle drill`) | **20.7 ms** (1,000 results) | **62.8 ms** (5,000 results) |
-| Broad search (`workshop product`, includes matching notes) | **18.6 ms** (9,500 results) | **41.1 ms** (47,500 results) |
-| JS heap after load | 22.5 MB | 78.8 MB |
-| Browser storage estimate usage | 12.3 MB | 24.3 MB |
+| Targeted search (`needle drill`) | **22.2 ms** (1,000 results) | **52.3 ms** (5,000 results) |
+| Broad search (`workshop product`, includes matching notes) | **19.5 ms** (9,500 results) | **50.7 ms** (47,500 results) |
+| JS heap after load | 22.4 MB | 78.5 MB |
+| Browser storage estimate usage | 12.3 MB | 25.0 MB |
 | Reported quota / persisted | 2.00 GB / false | 2.00 GB / false |
 
 - **Regression found and fixed during hardening:** in the `max-width: 820px` responsive layout `.library` used `height: auto`, which let the products results container grow to the full virtual-canvas height; the dashboard consequently rendered all 10,000/50,000 cards (10k load 5,668 ms, 50k load 28,829 ms, 10k/50k targeted searches 409 ms / 7,207 ms and broad searches timed out). The narrow-layout CSS now constrains `.products-view` with `flex: 0 0 65vh; height: 65vh`, restoring virtualisation (6 rendered cards) without changing desktop semantics.
-- **Budget check:** 10k search target `<200 ms` met (20.7 ms targeted / 18.6 ms broad); 10k initial response target `<1 s` met (817 ms); 50k search remains well under 200 ms (62.8 / 41.1 ms) and full-browser 50k JS heap is below the 100 MB normal-dashboard target (78.8 MB total heap, not an incremental measurement). Headless `navigator.storage.estimate().quota` remains 2 GiB with `persisted() === false`; `unlimitedStorage` quota uplift/eviction behaviour in a **headed** profile is still unverified (issues #3/#5).
+- **Budget check:** 10k search target `<200 ms` met (22.2 ms targeted / 19.5 ms broad); 10k initial response target `<1 s` met (851.5 ms); 50k search remains well under 200 ms (52.3 / 50.7 ms) and full-browser 50k JS heap is below the 100 MB normal-dashboard target (78.5 MB total heap, not an incremental measurement). Headless `navigator.storage.estimate().quota` remains 2 GiB with `persisted() === false`; the headed Brave storage quota/durability/reclamation and whole-tree idle measurements are recorded in the sections below (forced eviction remains untested).
 
 ## Bounded many-entry/incompressible-media archive benchmark
 
-Script: `scripts/hardening/benchmark-archive.mjs` (`node scripts/hardening/benchmark-archive.mjs` after `npm run build:brave`). Synthetic library: **1,000 products**, **1,000 unique random 64 KiB document assets** (65,536,000 bytes ≈ 62.5 MiB incompressible media), seeded directly into IndexedDB; exported as a full archive through the real dashboard Archives UI and downloaded, validated in Node, then imported into a fresh Brave profile through the real Archives UI.
+Script: `scripts/hardening/benchmark-archive.mjs` (`node scripts/hardening/benchmark-archive.mjs` after `npm run build:brave`; for the Chrome-channel build set `CHROME_PATH` to unbranded Chromium and pass `--browser chrome` after `npm run build`). Synthetic library: **1,000 products**, **1,000 unique random 64 KiB document assets** (65,536,000 bytes ~ 62.5 MiB incompressible media), seeded directly into IndexedDB; exported as a full archive through the real dashboard Archives UI and downloaded, validated in Node, then imported into a fresh profile through the real Archives UI. Re-run 2026-12-27 after the sequential production reader change:
+
+| Measurement | Brave 159 (headless) | Playwright Chromium 147 (headless) |
+|---|---:|---:|
+| Archive file size | 65,951,645 bytes | 65,951,573 bytes |
+| Archive entries | 1,014 (1,000 asset entries + JSON/manifest/README/checksums) | 1,014 |
+| Seed time (IndexedDB direct) | 1,350 ms | 2,773 ms |
+| Export time (UI -> result) | 6,546 ms | 6,322 ms |
+| Export JS heap | 5.0 MB before -> **12.5 MB peak** -> 10.3 MB after | 6.2 MB before -> **13.4 MB peak** -> 4.2 MB after |
+| Node validation (`unzipSync` + all SHA-256 checksums) | 300 ms, **0 mismatches** | 324 ms, **0 mismatches** |
+| Import time (fresh profile, Merge) | 17,659 ms | 18,513 ms |
+| Import JS heap | 2.7 MB before -> **15.6 MB peak** -> 15.8 MB after | 2.8 MB before -> **13.8 MB peak** -> 10.9 MB after |
+| Post-import counts | 1,000 products, 1,000 assets, 1,000 product-assets; first asset 65,536 bytes, `application/pdf` | identical counts/size/MIME |
+| Assertions | all passed (manifest counts, entry count, incompressible bytes, checksums, import status/counts) | all passed |
+
+## Headed multi-GB archive round trip (Brave and Chromium)
+
+Script: `scripts/hardening/benchmark-archive-multigb-brave.mjs` (`node scripts/hardening/benchmark-archive-multigb-brave.mjs` after `npm run build:brave`; for the Chrome-channel build `CHROME_PATH=<Playwright Chromium exe> node scripts/hardening/benchmark-archive-multigb-brave.mjs --browser chrome` after `npm run build`). Headed production build in a fresh temporary profile; synthetic library: **520 products**, each linked to one **8 MiB** random incompressible document asset = **4,362,076,160 bytes (~4.06 GiB)**. The full library was exported through the real dashboard Archives UI (OPFS streaming sink), downloaded, validated with a bounded-memory central-directory-driven Node range/stream checker (SHA-256 + exact sizes + `tar -tf` listing) and imported into a fresh headed profile through the real Archives UI.
+
+| Measurement | Brave 159 (headed) | Playwright Chromium 147 (headed) |
+|---|---:|---:|
+| Seed time (IndexedDB direct) | 20,088 ms | 24,249 ms |
+| Archive size | 4,362,294,818 bytes (>4 GiB) | 4,362,294,847 bytes (>4 GiB) |
+| Entries / stored asset entries | 534 / 520 | 534 / 520 |
+| Exact asset bytes / total uncompressed bytes | 4,362,076,160 / 4,362,814,362 | 4,362,076,160 / 4,362,814,362 |
+| Export UI time | **163,480 ms** | **215,235 ms** |
+| Download time | 16,632 ms | 21,954 ms |
+| Node validation time | 15,616 ms, **0 mismatches** (533 checksum entries, 534 external listing entries) | 19,056 ms, **0 mismatches** (533 / 534) |
+| Export JS heap | 4.9 MB before -> **8.9 MB peak** -> 5.2 MB after | 4.9 MB before -> **9.3 MB peak** -> 3.4 MB after |
+| Import UI time (fresh profile, Merge) | **179,388 ms** | **210,292 ms** |
+| Import JS heap | 2.7 MB before -> **7.3 MB peak** -> 4.2 MB after | 2.8 MB before -> **6.0 MB peak** -> 6.2 MB after |
+| Post-import counts | 520 products, 520 assets, 520 product-assets; last asset 8,388,608 B, `application/pdf`, sampled prefix exact | identical |
+| Assertions | **all 10 passed** | **all 10 passed** |
+
+- **Reader fix found by this gate:** the previous production reader fed the whole archive through `fflate` streaming `Unzip` in small chunks and scanned all staging states per chunk; the first headed 4.06 GiB import did not finish in the sampled window. `src/archive/zip-reader.ts` now scans the central directory once and streams each entry's compressed range directly from the `Blob` in 1 MiB slices (inflating deflate with `fflate` `Inflate`), writes assets sequentially through one OPFS staging writer at a time, enforces declared/actual size and total limits, and hashes content while streaming. A 2.5 MiB incompressible document round-trip test was added (`tests/archive.test.ts`), bringing the suite to **179 tests**.
+- **Validator note:** an initial independent Node validator using `fflate` streaming `Unzip` reported 20 false checksum mismatches and under-counted asset bytes on the >4 GiB archive. Direct central-directory range verification of the same archive showed 0 mismatches and exactly 4,362,076,160 asset bytes, and the fresh-browser import validated every checksum successfully. The benchmark validator now uses its own bounded central-directory-driven range/stream reader (plus external `bsdtar` listing and the browser's import checksum verification); `fflate` streaming `Unzip` is no longer used for >4 GiB validation.
+- **Limitations:** synthetic random asset bytes are not valid PDFs (treated as opaque originals); results are from one Windows machine and a temporary OPFS-backed profile; JS heap peaks are renderer samples, not full PDF parser memory; archives remain unencrypted in v1; real-user multi-GB data, macOS/Linux, Firefox, branded Chrome runtime loading and manual store validation remain separate gates. Result JSONs: `%TEMP%\custodarium-hardening-e2e\hardening-archive-multigb-brave-results.json` and `hardening-archive-multigb-chrome-results.json` (the `chrome` run used Playwright Chromium 147, recorded in `environment.browser.executable`).
+
+## Headed Brave storage quota, durability and reclamation
+
+Script: `scripts/hardening/headed-storage-brave.mjs` (`node scripts/hardening/headed-storage-brave.mjs` after `npm run build:brave`). Headed Brave production build in a fresh temporary profile; synthetic data: **40 products**, each linked to one 64 MiB random incompressible IndexedDB Blob document (40 x 67,108,864 = **2,684,354,560 bytes ~ 2.5 GiB**, deliberately larger than the reported 2 GiB default extension-origin quota).
 
 | Measurement | Result |
 |---|---|
-| Archive file size | 65,951,610 bytes |
-| Archive entries | 1,014 (1,000 asset entries + JSON/manifest/README/checksums) |
-| Seed time (IndexedDB direct) | 1,218 ms |
-| Export time (UI → result) | 5,333 ms |
-| Export JS heap | 5.0 MB before → **12.5 MB peak** → 11.0 MB after |
-| Node validation (`unzipSync` + all SHA-256 checksums) | 248 ms, **0 mismatches** |
-| Import time (fresh profile, Merge) | 13,213 ms |
-| Import JS heap | 2.7 MB before → **19.2 MB peak** → 10.8 MB after |
-| Post-import counts | 1,000 products, 1,000 assets, 1,000 product-assets; first asset 65,536 bytes, `application/pdf` |
-| Assertions | all passed (manifest counts, entry count, incompressible bytes, checksums, import status/counts) |
+| `navigator.storage.estimate()` before write | quota 2,147,483,648 B, usage 159,839 B (IndexedDB 33,159 B) |
+| `persisted()` / `persist()` | false / false (before and after write/restart) |
+| Write 40 x 64 MiB blobs | **4,637 ms**, 0 errors, exact readback of first/last samples (64 MiB, `application/pdf`) |
+| `estimate()` after write | usage **2,684,708,791 B** (IndexedDB 2,684,582,111 B) while reported quota stayed 2 GiB |
+| Restart readback | 40 products / 40 assets / 40 product-assets; sample sizes and bytes exact; usage persisted |
+| Delete records (120 rows) | **15 ms**; estimate immediately after delete still ~2.69 GB (browser has not compacted) |
+| Restart after delete | 0 rows; estimate usage **423,679 B**; profile directory **19,134,652 B** (down from 2,699,291,202 B after write) |
+| Checks | all 7 passed (`exceedsReportedQuota`, `estimateReflectsWrite`, `readbackExact`, `restartDurable`, `deleteRemovesRecords`, `estimateReclaimedAfterRestart`, `profileSizeReclaimedAfterRestart`) |
 
-This closes the bounded many-entry/incompressible-media browser evidence gap but is **not** a multi-GB headed round trip; headed multi-GB and manual cross-browser/OS `.custodarium` round trips remain release gates in issue #4.
+**Limitations:** eviction was **not** forced (intentionally filling the disk is destructive); the evidence shows `unlimitedStorage` allowed >2 GiB writes in a headed Brave profile despite the stale 2 GiB `estimate().quota` value, durability across restart, and full reclamation after delete+restart. `persisted()` remained false, so users still need backups and the UI's unencrypted/local-only warnings. Result JSON: `%TEMP%\custodarium-hardening-e2e\headed-storage-results.json`.
+
+## Headed Brave idle CPU/network/memory bound
+
+Script: `scripts/hardening/headed-idle-brave.mjs` with `scripts/feasibility/measure-idle.ps1` (`node scripts/hardening/headed-idle-brave.mjs` after `npm run build:brave`). Method: 5 paired trials per mode in alternating order. The extension profile loads the unpacked production Brave build in a fresh headed temporary profile without opening any extension page, waits until no `chrome-extension://` target remains (worker suspended, observed 30.4-30.7 s in 5/5 trials), settles 3 s, then samples the whole browser process tree for 10 s. Baseline is a fresh headed profile with identical flags, no extension, and an equivalent 33.5 s settling period. Processes are matched by root PID descendants plus exact temporary `--user-data-dir`; CPU/memory/network are sampled after the window (`measure-idle.ps1` records working set, private memory, process types and TCP connection owners).
+
+| Measurement (5 trials each) | Baseline | Extension | Paired delta |
+|---|---:|---:|---:|
+| Mean working set | 553.2 MB | 560.2 MB | **+7.0 MB** |
+| Median working set | 553.2 MB | 559.4 MB | **+6.5 MB** (range 2.9-11.6) |
+| Mean private memory | 337.9 MB | 340.5 MB | **+2.6 MB** |
+| Median private memory | 338.3 MB | 340.9 MB | **+2.6 MB** (range -0.5-6.5) |
+| Mean CPU (whole tree, % of one core) | 1.781% | 2.156% | **+0.375%** (range -0.313-1.093) |
+| Max established connections | 4 | 4 | - |
+| Process profile | 8: browser 2, crashpad 1, GPU 1, renderer 2, utility 2 | identical | - |
+| Remote endpoint /24 ranges | LAN, `199.232.81.0/24`, `3.174.255.0/24` | identical | - |
+
+- All 5 checks passed: all workers suspended; no extra established network (identical process profile, all connection owners `browser`/`utility`, no new remote service range; individual Brave backend nodes rotate within `3.174.255.0/24` in both modes, and loopback sockets are excluded from the range comparison); paired CPU mean <1% and max trial delta <2% of one core; median private and working-set deltas <15 MB.
+- **Limitations:** after MV3 worker suspension there is no separate extension process, so whole-tree memory delta is a measured bound including browser/GPU/renderer noise, not an isolated extension heap measurement. Absolute whole-tree CPU includes browser compositing/utility work (absolute extension mean above 1% here while paired delta is +0.375%). Single Windows machine/Brave build only; `navigator.storage.persist()`/`persisted()` remained false as recorded in the storage section. Result JSON: `%TEMP%\custodarium-hardening-e2e\headed-idle-results.json`.
 
 ## Automated checks actually run
 
-- `npm run typecheck` — passed.
-- `npm test` — **178 tests passed across 21 files** (new adversarial note/snapshot sanitisation tests, manifest hardening test, `tests/security-hardening.test.ts` static guards, plus existing archive/capture/dashboard/compare/revisit tests).
-- `node scripts/hardening/a11y-brave.mjs` — passed (11 page states, 330 interactive controls, 0 issues).
-- `node scripts/hardening/benchmark-dashboard.mjs` — passed functional checks for 10k and 50k; measurements above.
-- `node scripts/hardening/benchmark-archive.mjs` — passed all assertions; measurements above.
-- `node scripts/dashboard/e2e-brave.mjs`, `node scripts/capture/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs` — all passed after hardening changes.
-- `npm run build` / `npm run build:brave` / `npm run zip:brave` — passed; `dist/custodarium-0.9.5-brave.zip` produced.
+- `npm run typecheck` - passed.
+- `npm test` - **179 tests passed across 21 files** (adversarial note/snapshot sanitisation tests, manifest/background guards, archive security/interop tests plus the new 2.5 MiB chunked-asset streaming round-trip test, capture/dashboard/compare/revisit tests).
+- `node scripts/hardening/a11y-brave.mjs` - passed (11 page states, 330 interactive controls, light/dark contrast 0 issues, reduced-motion 0 violations, 640/320 px reflow 0 issues, keyboard 0 issues).
+- `node scripts/hardening/benchmark-dashboard.mjs` - passed functional checks/budgets for 10k and 50k; measurements above.
+- `node scripts/hardening/benchmark-archive.mjs` - passed all assertions in headless Brave (measurements above).
+- `CHROME_PATH=<Playwright Chromium> node scripts/hardening/benchmark-archive.mjs --browser chrome` - passed all assertions (measurements above).
+- `node scripts/hardening/benchmark-archive-multigb-brave.mjs` - passed all 10 assertions in headed Brave (~4.06 GiB round trip; measurements above).
+- `CHROME_PATH=<Playwright Chromium> node scripts/hardening/benchmark-archive-multigb-brave.mjs --browser chrome` - passed all 10 assertions in headed Playwright Chromium (measurements above).
+- `node scripts/hardening/headed-storage-brave.mjs` - passed all 7 checks (measurements above).
+- `node scripts/hardening/headed-idle-brave.mjs` - passed all 5 checks (measurements above).
+- `node scripts/dashboard/e2e-brave.mjs`, `node scripts/capture/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs` - all passed against the rebuilt production Brave build after CSS/reader changes (archive merge/export/folder-import/replace/backup/invalid flows included in dashboard e2e).
+- `npm run build` / `npm run build:brave` / `npm run zip` / `npm run zip:brave` - passed; `dist/custodarium-0.9.5-brave.zip` and `dist/custodarium-0.9.5-chrome.zip` produced.
+- `node scripts/release/verify-package.mjs` (Brave and `--browser chrome`) - both **passed**: 28 entries, 205,914 bytes, 746,263 bytes uncompressed, SHA-256 `80133ad9e763c825bf860697b7094a127c803ae1361cecb476103df7a682c439`, manifest version `0.9.5`, permissions only `unlimitedStorage`, `activeTab`, `scripting`, optional `http/https` hosts; no dev/feasibility files, source maps, remote scripts/eval/importScripts or analytics endpoints.
+- `npm audit --omit=dev` - 0 runtime vulnerabilities; full audit 9 dev-toolchain advisories recorded in `docs/security/SECURITY_REVIEW.md`.
 
 ## Remaining release gates (not closed by v0.9.5 automation)
 
-- Headed Brave profile quota uplift/eviction, storage-estimate/compaction verification and precise idle RAM attribution (<15 MB target) — issues #3/#5. v0.0.2 headless idle worker/CPU/network observations remain recorded in `docs/testing/FEASIBILITY_RESULTS.md`; no background timers/network were added.
-- Live signed-in/regional Amazon/AliExpress/eBay product/list verification and fallback documentation — issue #8; browser bookmark import remains deferred.
-- Headed multi-GB archive round trips and manual cross-browser/OS (Brave/Chrome/Firefox) archive round trips — issue #4.
-- Store-policy/consent-flow validation, vulnerability-reporting channel setup, reproducible release process and Brave/Chrome/Firefox/Turkish releases — issue #10; see `docs/release/RELEASE_CHECKLIST.md`.
-- Manual screen-reader/keyboard/zoom/contrast audit and independent security review; final logo/font/trademark licensing remains open.
+- Headed Brave forced eviction observation (deliberately not forced; `persisted()` remains false) and isolated extension-heap measurement beyond the whole-tree idle bound above - issues #3/#5. Quota bypass, durability, reclamation, whole-tree idle CPU/network/memory-bound, bounded and headed multi-GB archive checks are measured above.
+- Live signed-in/regional Amazon/AliExpress/eBay product/list verification and fallback documentation - issue #8; browser bookmark import remains deferred.
+- Manual cross-OS (macOS/Linux) and Firefox `.custodarium` round trips; manual/runtime validation in branded Chrome (branded Chrome 159 ignores `--load-extension`; the Chrome-channel build was exercised with Playwright Chromium 147 and verified as a package) and real-user-data archive round trips - issue #4.
+- Store-policy/consent-flow validation, public privacy-policy URL, store account submissions, manual screen-reader/assistive-technology/zoom walkthrough, final logo/font/trademark licensing, independent security audit and Brave/Chrome/Firefox/Turkish releases - issue #10; see `docs/release/RELEASE_CHECKLIST.md` and `docs/release/STORE_SUBMISSION.md`. GitHub private vulnerability reporting is enabled and documented in `SECURITY.md`.
 - Dev-toolchain npm advisories (not runtime dependencies) tracked in `docs/security/SECURITY_REVIEW.md`.

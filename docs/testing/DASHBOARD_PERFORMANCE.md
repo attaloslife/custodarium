@@ -16,7 +16,7 @@ These are within the preliminary 10k search target (<200 ms) at the **helper lev
 
 ## v0.9.5 full-browser benchmark
 
-Full-browser headless Brave results (10k: load 817 ms, targeted search 20.7 ms, broad search 18.6 ms, 6 virtualised cards rendered, JS heap 22.5 MB; 50k: load 2,785 ms, targeted search 62.8 ms, broad search 41.1 ms, JS heap 78.8 MB with 6 rendered cards) are recorded in `docs/testing/HARDENING_RESULTS.md`. The benchmark also caught and fixed a narrow responsive-layout regression where `.library { height: auto }` let results expand to full content height and render every row; the mobile layout now constrains `.products-view` to `65vh` with explicit flex-basis so virtualisation works at all viewport sizes.
+Full-browser headless Brave results re-run 2026-12-27 (10k: load 851.5 ms, targeted search 22.2 ms, broad search 19.5 ms, 6 virtualised cards rendered, JS heap 22.4 MB; 50k: load 3,129.3 ms, targeted search 52.3 ms, broad search 50.7 ms, JS heap 78.5 MB with 6 rendered cards) are recorded in `docs/testing/HARDENING_RESULTS.md`. The benchmark also caught and fixed a narrow responsive-layout regression where `.library { height: auto }` let results expand to full content height and render every row; the mobile layout now constrains `.products-view` to `65vh` with explicit flex-basis so virtualisation works at all viewport sizes.
 
 ## Scope / limitations
 

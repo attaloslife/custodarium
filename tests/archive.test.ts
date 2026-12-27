@@ -422,6 +422,53 @@ describe('portable archive core', () => {
     ).rejects.toThrow(/Folder not found/);
   });
 
+  it('round-trips a large incompressible document asset across streaming chunks', async () => {
+    const source = await freshDatabase();
+    const product = await createProduct(source, {
+      id: 'large-document-product',
+      name: 'Large document product',
+      retailer: 'example',
+      sourceUrl: 'https://example.test/large-document',
+    });
+    const bytes = new Uint8Array(2.5 * 1024 * 1024);
+    let state = 0x12345678;
+    for (let index = 0; index < bytes.length; index += 1) {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      bytes[index] = state & 0xff;
+    }
+    const stored = await storeAsset(
+      source,
+      new Blob([bytes], { type: 'application/octet-stream' }),
+      { mimeType: 'application/pdf' },
+    );
+    await attachAssetToProduct(source, {
+      productId: product.id,
+      assetId: stored.asset.id,
+      type: 'document',
+      fileName: 'large-datasheet.pdf',
+    });
+    const { blob } = await buildLibraryArchiveBlob(source, {
+      applicationVersion: '0.9.5-test',
+    });
+    const read = await readZipArchive(blob);
+    try {
+      const assetPath = `assets/documents/${stored.asset.sha256}.pdf`;
+      const restored = read.assets.get(assetPath);
+      expect(restored).toBeDefined();
+      expect(restored?.size).toBe(bytes.byteLength);
+      expect(read.sizes.get(assetPath)).toBe(bytes.byteLength);
+      expect(read.hashes.get(assetPath)).toBe(stored.asset.sha256);
+      const restoredBytes = new Uint8Array(await restored!.arrayBuffer());
+      expect(await sha256Hex(restoredBytes)).toBe(stored.asset.sha256);
+      expect(restoredBytes[0]).toBe(bytes[0]);
+      expect(restoredBytes[bytes.length - 1]).toBe(bytes[bytes.length - 1]);
+    } finally {
+      await read.cleanup();
+    }
+  });
+
   it('streams export through a custom sink', async () => {
     const source = await freshDatabase();
     await seedLibrary(source);

@@ -281,7 +281,7 @@ body {
 .import__item-duplicate,
 .import__item-error {
   font-size: 0.76rem;
-  color: var(--brand-orange);
+  color: var(--status-danger-text);
   overflow-wrap: anywhere;
 }
 
@@ -300,17 +300,17 @@ body {
 }
 
 .import__item-status--succeeded {
-  color: #0b6b3a;
+  color: var(--status-success-text);
   border-color: #2f9e69;
 }
 
 .import__item-status--failed {
-  color: #a3270f;
-  border-color: #a3270f;
+  color: var(--status-danger-text);
+  border-color: var(--status-danger-text);
 }
 
 .import__item-status--skipped {
-  color: #8a5a00;
+  color: var(--status-warning-text);
   border-color: #b8860b;
 }
 

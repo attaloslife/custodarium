@@ -49,7 +49,7 @@ Quota and persistence observations:
 **Interpretation / open items:**
 
 - Exact-byte local Blob persistence and reload durability pass on Brave.
-- A 2 GiB default quota is likely insufficient for large image libraries; `unlimitedStorage` was approved and added for v0.1.0 (see decision log). Follow-up check after adding it: `navigator.storage.estimate().quota` still returned 2,147,483,648 bytes in the same fresh headless Brave setup, so the actual quota uplift is **not yet confirmed** and should be checked in a headed profile or with a >2 GiB write stress test. Deliberate full-quota/eviction stress was not performed (to avoid destructive disk filling).
+- A 2 GiB default quota is likely insufficient for large image libraries; `unlimitedStorage` was approved and added for v0.1.0 (see decision log). Follow-up check after adding it: `navigator.storage.estimate().quota` still returned 2,147,483,648 bytes in the fresh headless Brave setup, so at the v0.0.2 stage the actual quota uplift was **not yet confirmed**. **Headed update (2026-12-27):** `scripts/hardening/headed-storage-brave.mjs` wrote 40 x 64 MiB = 2,684,354,560 bytes (~2.5 GiB) with 0 errors while `estimate().quota` still reported 2 GiB, verified exact readback/restart durability and delete+restart reclamation; `persisted()` remained false and forced eviction was not tested (destructive). See `docs/testing/HARDENING_RESULTS.md`.
 
 ## 2. ZIP64 streaming and interoperability (fflate 0.8.4)
 
@@ -66,7 +66,7 @@ Quota and persistence observations:
 
 - fflate 0.8.4 handled ZIP64 size and offset fields above 4 GiB, streaming output to disk without holding a multi-gigabyte array in memory, and remained interoperable with .NET and bsdtar in these tests.
 - In the streaming fflate read of the .NET-created archive, `file.originalSize` was `null`; verification must use actual decompressed byte counts and checksums rather than trusting header fields (consistent with the archive security specification).
-- Only highly compressible zero payloads were used for the >4 GiB tests. Many-entry archives, incompressible media throughput, decompression-bomb limits and CRC/checksum verification tests remain for the archive milestone (v0.7/v0.9).
+- Only highly compressible zero payloads were used for the >4 GiB tests. Many-entry archives, incompressible media throughput, decompression-bomb limits and CRC/checksum verification tests were added in the archive milestone (v0.7/v0.9); later headed 4.06 GiB / 520 x 8 MiB incompressible round trips in Brave 159 and Playwright Chromium 147 passed on 2026-12-27 (`docs/testing/HARDENING_RESULTS.md`).
 
 ## 3. Permissions, CORS and scripting mechanics
 
@@ -101,13 +101,14 @@ Local `http://127.0.0.1` fixture server, no real retailer pages or credentials:
 | Working set | 339.6 MB | 308.0 MB |
 | Established remote HTTPS endpoints | 3 distinct Brave/OS endpoints | Same 3 endpoints |
 
-- CPU difference was within noise (extension sample slightly lower). Whole-tree working-set difference was +31.6 MB in headless mode; this is not precise extension-attributable memory measurement and does **not** verify the preliminary `<15 MB` incremental idle RAM target. A headed DevTools/task-manager measurement is still needed.
+- CPU difference was within noise (extension sample slightly lower). Whole-tree working-set difference was +31.6 MB in headless mode; this is not precise extension-attributable memory measurement and did **not** verify the preliminary `<15 MB` incremental idle RAM target at the v0.0.2 stage.
+- **Headed update (2026-12-27):** `scripts/hardening/headed-idle-brave.mjs` repeated the measurement in fresh headed Brave profiles with the production extension loaded but no extension page opened: worker suspended in 5/5 trials (~30.4–30.7 s), identical 8-process profile to the no-extension baseline, no new remote service ranges, 10-second whole-tree samples over 5 paired trials measured median deltas of **+6.5 MB working set / +2.6 MB private memory** and paired CPU **+0.375% of one core** (range −0.313–1.093). This is a whole-tree bound, not an isolated extension heap; see `docs/testing/HARDENING_RESULTS.md`.
+- **Headed storage update (2026-12-27):** `scripts/hardening/headed-storage-brave.mjs` wrote 2,684,354,560 bytes (~2.5 GiB) in a headed Brave profile despite `estimate().quota` still reporting 2 GiB, verified exact readback, restart durability and full delete+restart reclamation; `persisted()` stayed false and forced eviction was not tested (destructive). See `docs/testing/HARDENING_RESULTS.md`.
 - Extension code makes no network requests, and CSP restricts extension pages to `connect-src 'self'`; the shared remote endpoints appeared in the baseline without the extension.
 
-## Not covered in v0.0.2
+## Not covered in v0.0.2 (and later status)
 
-- Headed Brave profile quota/eviction and idle memory attribution
-- Chrome (v1.1) runtime validation; Chrome is installed but was not exercised here
-- Firefox compatibility (v1.2)
-- Live authenticated retailer collection discovery/permission prompts
-- Adversarial ZIP/HTML security tests (v0.7/v0.9)
+- Forced eviction/destructive quota stress (not performed) and isolated extension-heap instrumentation beyond the whole-tree bound; headed quota/durability/reclamation and headed whole-tree idle measurements were added 2026-12-27 (see `docs/testing/HARDENING_RESULTS.md`).
+- Firefox runtime compatibility (v1.2). The Chrome-channel MV3 build (`dist/chrome-mv3`) was benchmarked in headless/headed Playwright Chromium 147 on 2026-12-27 (`docs/testing/HARDENING_RESULTS.md`); branded Google Chrome `159.0.8154.113` ignores `--load-extension`, so automated runtime Chrome validation remains pending and the packaged chrome zip was verified separately with `scripts/release/verify-package.mjs`.
+- Live authenticated retailer collection discovery/permission prompts (tracked in #8).
+- Adversarial ZIP/HTML security tests (added v0.7/v0.9; see `docs/testing/HARDENING_RESULTS.md` and `docs/testing/ARCHIVE_RESULTS.md`).

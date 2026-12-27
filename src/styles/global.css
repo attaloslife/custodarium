@@ -11,6 +11,9 @@
   --text-muted: #47615f;
   --border: #d3e3e0;
   --focus: #f63006;
+  --status-warning-text: #8a5a00;
+  --status-success-text: #0b6b3a;
+  --status-danger-text: #a3270f;
   --button-bg: #073333;
   --button-text: #ffffff;
   --button-bg-hover: #0d4a4a;
@@ -28,6 +31,9 @@
     --text-muted: #a9c3bf;
     --border: #244343;
     --focus: #31dabc;
+    --status-warning-text: #ffd166;
+    --status-success-text: #7ee2a8;
+    --status-danger-text: #ff9d86;
     --button-bg: #31dabc;
     --button-text: #073333;
     --button-bg-hover: #6fe6d2;
@@ -63,6 +69,12 @@ img {
   height: auto;
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 button {
   font: inherit;
   color: var(--button-text);
@@ -87,8 +99,11 @@ button:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
     transition: none !important;
+    animation: none !important;
   }
 }

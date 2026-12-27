@@ -1,7 +1,7 @@
 # Dashboard results — v0.3.0 offline library dashboard
 
 **Date:** 2026-12-19
-**Status:** unit tests and headless Brave dashboard smoke test passed; full-browser 10k/50k performance and accessibility-tree hardening results are recorded in `docs/testing/HARDENING_RESULTS.md` (v0.9.5); manual screen-reader/headed checks remain pending.
+**Status:** unit tests and headless Brave dashboard smoke test passed; full-browser 10k/50k performance, accessibility-tree/contrast/reflow/reduced-motion/keyboard results and headed archive round trips are recorded in `docs/testing/HARDENING_RESULTS.md` (v0.9.5, updated 2026-12-27); manual screen-reader/assistive-technology/zoom review remains pending.
 
 ## Implemented scope
 

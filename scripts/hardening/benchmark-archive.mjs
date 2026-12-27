@@ -8,28 +8,50 @@
  * This is a bounded browser benchmark; headed multi-GB and cross-browser/OS manual
  * round trips remain separate release gates.
  *
- * Requires Brave; run after: npm run build:brave
- *   node scripts/hardening/benchmark-archive.mjs
+ * Supports Brave (default, dist/brave-mv3) and the Chromium/Chrome MV3 build
+ * (dist/chrome-mv3). Branded Chrome ignores --load-extension since Chrome 137;
+ * set CHROME_PATH to an unbranded Chromium/Chrome-for-Testing binary for the
+ * automated Chrome-channel run:
+ *   npm run build:brave && node scripts/hardening/benchmark-archive.mjs
+ *   npm run build && CHROME_PATH=<chromium exe> node scripts/hardening/benchmark-archive.mjs --browser chrome
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import {
+  BRAVE_PATH,
+  CHROME_PATH,
+  EXTENSION_DIR,
   browserCommand,
   connectToPage,
-  createCdpClient,
   discoverExtensionId,
   evaluateJson,
   launchBrave,
-  listTargets,
   navigateToExtensionPage,
   sleep,
 } from '../feasibility/lib/cdp.mjs';
 
+const args = process.argv.slice(2);
+function argValue(name, fallback) {
+  const index = args.indexOf(name);
+  if (index >= 0 && args[index + 1]) return args[index + 1];
+  return fallback;
+}
+const browser = argValue('--browser', 'brave');
+if (!['brave', 'chrome'].includes(browser)) {
+  throw new Error('Unsupported --browser (use brave or chrome)');
+}
+const browserPath = browser === 'chrome' ? CHROME_PATH : BRAVE_PATH;
+const defaultExtensionDir =
+  browser === 'chrome' ? resolve('dist/chrome-mv3') : EXTENSION_DIR;
+const extensionDir = resolve(argValue('--extension-dir', defaultExtensionDir));
+const resultFile =
+  browser === 'brave' ? 'hardening-archive-results.json' : 'hardening-archive-' + browser + '-results.json';
 const OUT_DIR = join(tmpdir(), 'custodarium-hardening-e2e');
-const DOWNLOAD_DIR = join(OUT_DIR, 'archive-downloads');
+const DOWNLOAD_DIR = join(OUT_DIR, 'archive-downloads-' + browser);
+
 mkdirSync(OUT_DIR, { recursive: true });
 mkdirSync(DOWNLOAD_DIR, { recursive: true });
 for (const name of readdirSync(DOWNLOAD_DIR)) {
@@ -223,7 +245,7 @@ async function waitForDownload(filename, timeoutMs = 120000) {
 }
 
 async function exportBenchmark(environment) {
-  const brave = await launchBrave({ port: 9361, downloadPath: DOWNLOAD_DIR });
+  const brave = await launchBrave({ port: 9361, downloadPath: DOWNLOAD_DIR, headless: true, browserPath, extensionDir });
   try {
     const extensionId = await discoverExtensionId(brave.port);
     const cdp = await connectToPage(brave.port);
@@ -326,7 +348,7 @@ async function exportBenchmark(environment) {
 }
 
 async function importBenchmark(archivePath) {
-  const brave = await launchBrave({ port: 9362 });
+  const brave = await launchBrave({ port: 9362, headless: true, browserPath, extensionDir });
   try {
     const extensionId = await discoverExtensionId(brave.port);
     const cdp = await connectToPage(brave.port);
@@ -390,7 +412,7 @@ async function importBenchmark(archivePath) {
 }
 
 async function main() {
-  const versionProbe = await launchBrave({ port: 9360 });
+  const versionProbe = await launchBrave({ port: 9360, headless: true, browserPath, extensionDir });
   let version;
   try {
     version = await browserCommand(versionProbe.port, 'Browser.getVersion');
@@ -406,7 +428,14 @@ async function main() {
     cpus: os.cpus().length,
     cpuModel: os.cpus()[0]?.model ?? null,
     generatedAt: new Date().toISOString(),
-    browser: { product: version.product, userAgent: version.userAgent, jsVersion: version.jsVersion },
+    browser: {
+      name: browser,
+      executable: browserPath,
+      product: version.product,
+      userAgent: version.userAgent,
+      jsVersion: version.jsVersion,
+    },
+    extensionDir,
     syntheticData: {
       products: PRODUCT_COUNT,
       assets: PRODUCT_COUNT,
@@ -446,7 +475,7 @@ async function main() {
     assertions: checks,
     note: 'Bounded browser benchmark with ~64 MiB of incompressible media and ~1,000 asset entries. Headed multi-GB and manual cross-browser/OS round trips remain separate release gates.',
   };
-  writeFileSync(join(OUT_DIR, 'hardening-archive-results.json'), JSON.stringify(results, null, 2));
+  writeFileSync(join(OUT_DIR, resultFile), JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results, null, 2));
   const failed = Object.entries(checks).filter(([, value]) => !value);
   if (failed.length > 0) {

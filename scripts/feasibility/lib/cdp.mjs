@@ -9,6 +9,8 @@ export const BRAVE_PATH =
 export const EXTENSION_DIR = process.env.CUSTODARIUM_EXTENSION_DIR
   ? resolve(process.env.CUSTODARIUM_EXTENSION_DIR)
   : resolve('dist/brave-mv3');
+export const CHROME_PATH =
+  process.env.CHROME_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 export const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 
@@ -182,15 +184,24 @@ export async function discoverExtensionId(port, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const result = await browserCommand(port, 'Target.getTargets');
-    const target = result.targetInfos.find((info) =>
-      info.url.startsWith('chrome-extension://'),
-    );
+    // Branded Chrome also starts built-in component extensions (thunk.js /
+    // service_worker.js), so match Custodarium's manifest background worker.
+    const target = result.targetInfos.find((info) => {
+      if (!info.url.startsWith('chrome-extension://')) return false;
+      try {
+        return new URL(info.url).pathname === '/background.js';
+      } catch {
+        return false;
+      }
+    });
     if (target) {
       return new URL(target.url).host;
     }
     await sleep(150);
   }
-  throw new Error('Extension did not load (no chrome-extension:// target found).');
+  throw new Error(
+    'Extension did not load (no chrome-extension:// background.js target found).',
+  );
 }
 
 export async function launchBrave({
@@ -198,9 +209,12 @@ export async function launchBrave({
   profileDir = mkdtempSync(join(tmpdir(), 'custodarium-feas-')),
   port = 9341,
   downloadPath = null,
+  headless = true,
+  browserPath = BRAVE_PATH,
+  extraArgs = [],
 } = {}) {
   const args = [
-    '--headless=new',
+    ...(headless ? ['--headless=new'] : []),
     `--user-data-dir=${profileDir}`,
     `--remote-debugging-port=${port}`,
     '--no-first-run',
@@ -208,7 +222,8 @@ export async function launchBrave({
     '--disable-background-networking',
     '--disable-component-update',
     '--disable-sync',
-    '--disable-gpu',
+    ...(headless ? ['--disable-gpu'] : []),
+    ...extraArgs,
   ];
   if (extensionDir) {
     args.push(
@@ -218,7 +233,7 @@ export async function launchBrave({
   }
   args.push('about:blank');
 
-  const child = spawn(BRAVE_PATH, args, { stdio: 'ignore' });
+  const child = spawn(browserPath, args, { stdio: 'ignore' });
   await getJson(port, '/json/version');
 
   if (downloadPath) {

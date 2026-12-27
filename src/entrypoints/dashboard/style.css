@@ -390,7 +390,7 @@ body {
 
 .storage-status--warning,
 .storage-status--critical {
-  color: var(--brand-orange);
+  color: var(--status-danger-text);
   font-weight: 700;
 }
 
@@ -653,13 +653,13 @@ button:disabled {
 }
 
 .flag--favourite {
-  color: #b45309;
+  color: var(--status-warning-text);
   border-color: #d97706;
 }
 
 .flag--trash {
-  color: #a3270f;
-  border-color: #a3270f;
+  color: var(--status-danger-text);
+  border-color: var(--status-danger-text);
 }
 
 .tag-chip {

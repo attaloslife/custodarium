@@ -1,26 +1,29 @@
 # Performance budgets and measured evidence
 
-**Status:** preliminary targets plus measured evidence recorded through v0.9.5; some headed/manual targets remain unverified. See `docs/testing/HARDENING_RESULTS.md` for environments, scripts and detailed results.
+**Status:** preliminary targets plus measured evidence recorded through v0.9.5 including headed storage/idle checks, bounded and headed multi-GB archive round trips in Brave and Playwright Chromium, accessibility checks and release-package verification; manual/OS/Firefox/branded-Chrome and store gates remain unverified. See `docs/testing/HARDENING_RESULTS.md` for environments, scripts and detailed results.
 
-| Metric | Proposed target | Measured status (2026-12-26) |
+| Metric | Proposed target | Measured status (2026-12-27) |
 |---|---|---|
-| CPU/network when idle | ~0% CPU, zero network requests | v0.0.2 headless prototype recorded ~0% CPU within noise and no extension network endpoints; no background timers/network added through v0.9.5; headed idle RAM attribution pending |
-| Incremental idle RAM | <15 MB where feasible | **Unverified** — headed DevTools/task-manager attribution still required |
-| Extension package | <5 MB where feasible | Met: `dist/custodarium-0.9.5-brave.zip` ≈ 207 kB (well below 5 MB) |
+| CPU/network when idle | ~0% CPU, zero network requests | **Headed Brave, 5 paired 10 s trials:** worker suspended 5/5 (~30.4-30.7 s), identical 8-process profile, no extra remote service ranges, max 4 connections both modes, paired whole-tree CPU **+0.375%** of one core mean (max trial +1.093%; absolute tree includes browser GPU/utility noise); no background timers/network added |
+| Incremental idle RAM | <15 MB where feasible | **Headed Brave bound met:** 5 paired 10 s trials, median delta **+6.5 MB working set / +2.6 MB private memory** (range 2.9-11.6 / -0.5-6.5); whole-tree bound, not isolated extension heap (no extension process remains after suspension) |
+| Extension package | <5 MB where feasible | Met: `dist/custodarium-0.9.5-brave.zip` and `dist/custodarium-0.9.5-chrome.zip` each 205,914 bytes / 28 entries (~206 kB; well below 5 MB), SHA-256 `80133ad9e763c825bf860697b7094a127c803ae1361cecb476103df7a682c439` |
 | Popup response | <200 ms | Not independently benchmarked with a headed popup gesture; fixture e2e flows complete quickly |
-| Dashboard initial response | <1 s | 10k products: **817 ms** headless Brave full browser (synthetic metadata library); 50k: 2,785 ms |
-| 10k product search | <200 ms | **20.7 ms** targeted / **18.6 ms** broad (helper-level 6.5 ms / 17.5 ms) |
-| 50k product search (stress) | — | **62.8 ms** targeted / **41.1 ms** broad |
-| Normal dashboard RAM | <100 MB | 10k JS heap 22.5 MB; 50k JS heap 78.8 MB after load (headless, total heap not incremental) |
+| Dashboard initial response | <1 s | 10k products: **851.5 ms** headless Brave full browser (synthetic metadata library); 50k: 3,129.3 ms |
+| 10k product search | <200 ms | **22.2 ms** targeted / **19.5 ms** broad |
+| 50k product search (stress) | - | **52.3 ms** targeted / **50.7 ms** broad |
+| Normal dashboard RAM | <100 MB | 10k JS heap 22.4 MB; 50k JS heap 78.5 MB after load (headless, total heap not incremental) |
 | Default concurrent enrichments | 3 | Implemented constant and tests (`BulkImportRunner` concurrency 3) |
 | Images per product | 1 default; user-selectable max 3 total | Implemented current single chosen image + legacy database max-three capacity |
-| Archive throughput/memory | Bounded memory for large/many-entry archives | 1,000 entries / 65.5 MB incompressible media: export 5.3 s / 12.5 MB peak JS heap, import 13.2 s / 19.2 MB peak heap; headed multi-GB and cross-browser manual gates pending |
+| Archive throughput/memory | Bounded memory for large/many-entry archives | **Bounded 1,000-entry / 65.5 MB incompressible media:** Brave export 6.5 s / 12.5 MB peak JS heap, import 17.7 s / 15.6 MB peak heap; Playwright Chromium export 6.3 s / 13.4 MB peak, import 18.5 s / 13.8 MB peak; 0 checksum mismatches. **Headed 4.06 GiB / 520-asset round trip:** Brave export 163.5 s / 8.9 MB peak heap, import 179.4 s / 7.3 MB peak heap; Playwright Chromium export 215.2 s / 9.3 MB peak, import 210.3 s / 6.0 MB peak; 0 mismatches, exact 4,362,076,160 asset bytes. Manual cross-OS/Firefox/branded-Chrome runtime and real-user data remain pending |
 
 Reference environment: 4-core CPU, 8GB RAM, SSD, integrated graphics, ~20 tabs, Windows/Linux; benchmark 10,000 products and stress at 50,000. At 500KB/image, primary gallery alone costs ~5GB/10k and ~25GB/50k. Benchmark real quota, worker suspension, memory leaks, lazy loading and archive handling; never claim targets met before tests.
 
 ## Scripts
 
-- `npx vitest run tests/performance.test.ts --reporter=verbose` — helper-level 10k search/filter/sort/virtual-window test.
-- `node scripts/hardening/benchmark-dashboard.mjs` — full-browser 10k/50k dashboard benchmark (after `npm run build:brave`).
-- `node scripts/hardening/benchmark-archive.mjs` — bounded many-entry/incompressible-media archive export/import benchmark.
-- `node scripts/hardening/a11y-brave.mjs` — computed accessibility-tree audit.
+- `npx vitest run tests/performance.test.ts --reporter=verbose` - helper-level 10k search/filter/sort/virtual-window test.
+- `node scripts/hardening/benchmark-dashboard.mjs` - full-browser 10k/50k dashboard benchmark (after `npm run build:brave`).
+- `node scripts/hardening/benchmark-archive.mjs` - bounded many-entry/incompressible-media archive export/import benchmark (Brave default; `--browser chrome` with `CHROME_PATH` pointing to unbranded Chromium/Chrome-for-Testing).
+- `node scripts/hardening/a11y-brave.mjs` - computed accessibility-tree audit plus light/dark contrast, reduced-motion, 640/320 px reflow and keyboard checks.
+- `node scripts/hardening/headed-storage-brave.mjs` - headed Brave quota bypass (40 x 64 MiB = 2.5 GiB), restart durability and delete/restart reclamation checks.
+- `node scripts/hardening/headed-idle-brave.mjs` - 5-trial headed Brave vs no-extension idle CPU/network/memory-bound measurement (`scripts/feasibility/measure-idle.ps1`).
+- `node scripts/hardening/benchmark-archive-multigb-brave.mjs` - headed ~4 GiB incompressible archive round trip (Brave default; `--browser chrome` with `CHROME_PATH` pointing to unbranded Chromium; branded Chrome 159 ignores `--load-extension`).
