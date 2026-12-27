@@ -1,0 +1,11 @@
+# Keep text sources LF on every platform so production builds and package
+# checksums are reproducible across Windows, macOS and Linux checkouts.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.zip binary
+*.custodarium binary
