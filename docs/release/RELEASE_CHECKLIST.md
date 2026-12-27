@@ -4,13 +4,13 @@
 
 ## Reproducible build and verification
 
-- [ ] Clean checkout on Node.js version from `.nvmrc`; `npm ci` succeeds using committed `package-lock.json`. (In progress: verified portable Node `v22.24.0`/npm `10.9.9`; clean-checkout run recorded in `docs/testing/HARDENING_RESULTS.md` when completed.)
+- [x] Clean checkout on Node.js version from `.nvmrc`; `npm ci` succeeds using committed `package-lock.json`: verified at commit `af94828` with portable Node `v22.24.0`/npm `10.9.9` in a fresh clone (no local modifications): `npm ci`, `npm run verify` (179 tests/21 files), `npm run build:brave`, `npm run zip:brave`, `npm run zip`, both `verify-package.mjs` runs, `dashboard/e2e-brave.mjs`, `a11y-brave.mjs` and `benchmark-archive.mjs` passed; clean-build package hash matched the LF-normalized working-tree build. `.gitattributes` enforces LF text checkouts so Vite/WXT package output is reproducible across checkout line endings (an initial CRLF clone produced different HTML/SVG bytes/hash; fixed and re-verified).
 - [x] `npm run verify` passes (typecheck, 179 tests across 21 files, default Chrome MV3 build).
 - [x] `npm run build:brave` / `npm run zip:brave` / `npm run zip` produce release archives without unexpected files (no feasibility lab/dev entrypoints, no source maps containing private data, no remote code).
 - [x] Re-run `node scripts/dashboard/e2e-brave.mjs`, `node scripts/capture/e2e-brave.mjs`, `node scripts/import/e2e-brave.mjs` after CSS/reader changes - all passed 2026-12-27.
 - [x] Re-run hardening scripts and record results/machine/browser versions in `docs/testing/HARDENING_RESULTS.md`: `a11y-brave.mjs` (11 states/330 controls/0 issues), `benchmark-dashboard.mjs` (10k/50k), `benchmark-archive.mjs` (Brave + Playwright Chromium), `benchmark-archive-multigb-brave.mjs` (Brave + Playwright Chromium, 4.06 GiB round trips), `headed-storage-brave.mjs` (7/7), `headed-idle-brave.mjs` (5/5).
 - [x] `npm audit --omit=dev` reports zero runtime vulnerabilities; 9 dev-toolchain advisories reviewed and disposition recorded in `docs/security/SECURITY_REVIEW.md`.
-- [x] Confirm extension zip size/hash and version in manifest/package/zip metadata match release notes and `CHANGELOG.md`: Brave and Chrome zips are each 28 entries, 205,914 bytes, 746,263 bytes uncompressed, SHA-256 `80133ad9e763c825bf860697b7094a127c803ae1361cecb476103df7a682c439`, version `0.9.5`; `scripts/release/verify-package.mjs` passed both.
+- [x] Confirm extension zip size/hash and version in manifest/package/zip metadata match release notes and `CHANGELOG.md`: Brave and Chrome zips are each 28 entries, 205,906 bytes, 746,259 bytes uncompressed, SHA-256 `07bd11d56d41e7e695a894fa540f72dafd08ac9bd4f32987a1343e2b0f7f2bea`, version `0.9.5`; `scripts/release/verify-package.mjs` passed both.
 - [x] Confirm database schema version/migration tests and archive format version remain compatible with previous unreleased builds/archives (179 tests include schema/archive compatibility; no schema or archive-format changes).
 
 ## Browser store policy and consent flows

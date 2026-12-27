@@ -6,7 +6,7 @@
 |---|---|---|
 | CPU/network when idle | ~0% CPU, zero network requests | **Headed Brave, 5 paired 10 s trials:** worker suspended 5/5 (~30.4-30.7 s), identical 8-process profile, no extra remote service ranges, max 4 connections both modes, paired whole-tree CPU **+0.375%** of one core mean (max trial +1.093%; absolute tree includes browser GPU/utility noise); no background timers/network added |
 | Incremental idle RAM | <15 MB where feasible | **Headed Brave bound met:** 5 paired 10 s trials, median delta **+6.5 MB working set / +2.6 MB private memory** (range 2.9-11.6 / -0.5-6.5); whole-tree bound, not isolated extension heap (no extension process remains after suspension) |
-| Extension package | <5 MB where feasible | Met: `dist/custodarium-0.9.5-brave.zip` and `dist/custodarium-0.9.5-chrome.zip` each 205,914 bytes / 28 entries (~206 kB; well below 5 MB), SHA-256 `80133ad9e763c825bf860697b7094a127c803ae1361cecb476103df7a682c439` |
+| Extension package | <5 MB where feasible | Met: `dist/custodarium-0.9.5-brave.zip` and `dist/custodarium-0.9.5-chrome.zip` each 205,906 bytes / 28 entries (~206 kB; well below 5 MB), SHA-256 `07bd11d56d41e7e695a894fa540f72dafd08ac9bd4f32987a1343e2b0f7f2bea` |
 | Popup response | <200 ms | Not independently benchmarked with a headed popup gesture; fixture e2e flows complete quickly |
 | Dashboard initial response | <1 s | 10k products: **851.5 ms** headless Brave full browser (synthetic metadata library); 50k: 3,129.3 ms |
 | 10k product search | <200 ms | **22.2 ms** targeted / **19.5 ms** broad |
