@@ -4,7 +4,8 @@ export const DASHBOARD_PAGE = '/dashboard.html';
 export const BULK_IMPORT_PAGE = '/import.html';
 
 export function getAppVersion(): string {
-  return browser.runtime.getManifest().version;
+  const manifest = browser.runtime.getManifest();
+  return manifest.version_name ?? manifest.version;
 }
 
 export async function openDashboard(): Promise<void> {

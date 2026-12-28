@@ -1,0 +1,83 @@
+# Custodarium v1.0.0-beta.1 release notes (prepared)
+
+**Status:** prepared release candidate for a first public Brave beta. **Not published or tagged yet**; publish/tag only after the remaining manual, store-policy, account and legal gates in [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) are reviewed and explicitly accepted by the project owner. This file is the source for the future GitHub pre-release notes.
+
+**Date prepared:** 2026-12-28
+
+## What is in this beta
+
+Custodarium is a local-first, offline-capable product library for Brave (Chromium MV3):
+
+- **Capture:** universal/manual capture, Quick Save, Advanced Save, selected variation, one chosen original-quality image plus separate documents, destination folders, optional inert sanitised static snapshots (off by default).
+- **Retailers and import:** Amazon, AliExpress and eBay adapters with read-only product/list extraction and a bulk importer (preview, deduplication, persistent queue, retry/pause/resume/cancel, pasted URLs, one chosen image per item). Browser bookmark import is deferred and no `bookmarks` permission is requested.
+- **Library:** offline grid/table dashboard, nested folders, search/filter/sort, notes, favourites, archive/trash/restore/permanent delete, exact local-library storage reporting and orphan cleanup.
+- **Revisit updates:** consent-based diff on already-archived products with **Update All**, **Review Changes**, **Keep Original** and **Dismiss**; missing fields never clear known data and notes/folders/tags/links/originals are protected.
+- **Compare/link:** side-by-side offline comparison of selected or manually linked products, original-currency price/shipping/total with no conversion, transparent 5-star normalized weighted ratings and spec difference highlights.
+- **Portable archives:** `.custodarium` standard ZIP/ZIP64 library export/import (full, folder, product; merge/folder/replace import) with original bytes, SHA-256 checksums, JSON Schemas and cross-tool validation.
+- **Hardening:** 184 automated tests across 23 files, strict production CSP, minimal permissions, hostile archive/sanitizer validation, accessibility audit, 10k/50k and 2,000-image dashboard stress, headed Brave/Playwright Chromium 4.06 GiB archive round trips, headed Brave storage/idle/failure-mode checks and package verification.
+
+## Artifacts and checksums
+
+Built and verified on 2026-12-28 with portable Node `v22.24.0` / npm `10.9.9` (`.nvmrc` = 22), matching the LF-normalized source tree. Both ZIPs contain identical bytes in this version.
+
+| Browser package | File (release asset to attach) | Entries | Size | Uncompressed | SHA-256 |
+|---|---|---:|---:|---:|---|
+| Brave MV3 | `dist/custodarium-1.0.0-beta.1-brave.zip` | 28 | 206,253 bytes | 747,377 bytes | `d791af6cea8a26b41514e98b09e203ad7acf7c6833f43239b432a703a61db618` |
+| Chrome MV3 | `dist/custodarium-1.0.0-beta.1-chrome.zip` | 28 | 206,253 bytes | 747,377 bytes | `d791af6cea8a26b41514e98b09e203ad7acf7c6833f43239b432a703a61db618` |
+
+- Manifest metadata: `version: "1.0.0"` (Chromium numeric version requirement) and `version_name: "1.0.0-beta.1"`; the popup/dashboard and archive `applicationVersion` display the full beta semver via `version_name`.
+- Permissions unchanged: `unlimitedStorage`, `activeTab`, `scripting` plus optional `http://*/*` / `https://*/*` host permissions (not granted at install). No manifest permissions, database schema migrations or archive-format/limit changes were introduced for beta prep.
+- Verify locally before attaching:
+
+```bash
+# Node 22, from the requested commit
+npm ci
+npm run verify
+npm run build:brave && npm run zip:brave
+npm run zip
+node scripts/release/verify-package.mjs
+node scripts/release/verify-package.mjs --browser chrome
+node scripts/release/generate-third-party-notices.mjs --check
+```
+
+- `scripts/release/verify-package.mjs` passed both packages with 28 entries and no unexpected files/source patterns, and asserts `version_name` matches the beta semver.
+
+## Privacy, security and data-handling summary
+
+- No account, backend, cloud storage, telemetry, analytics, advertising or affiliate-link rewriting; no remote executable code, content scripts or always-on host access.
+- Saved products/notes/images/documents/snapshots stay in extension-origin IndexedDB/OPFS in the browser profile unless the user explicitly exports them.
+- Retailer access is read-only and user-initiated; credentials/cookies/payment details are never intentionally collected and media fetches omit credentials; no CAPTCHA/authentication bypass or cart/wishlist/order mutation.
+- `.custodarium` archives are **unencrypted** in v1 and may reveal saved products, notes and files; SHA-256 checksums detect corruption, not authenticity.
+- Local storage is not encrypted and not guaranteed against browser eviction under disk pressure (`persisted()`/`persist()` remain false in tested Brave); users should keep exported backups.
+- Privacy policy: [`PRIVACY.md`](../../PRIVACY.md) (candidate public URL: <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>). Security reporting: [`SECURITY.md`](../../SECURITY.md) (GitHub private vulnerability reporting; no bug bounty or independent audit claim). Third-party notices: [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Asset provenance: [`ASSET_LICENSING.md`](ASSET_LICENSING.md).
+
+## Installation for beta testers
+
+**Brave (primary beta target):** install the packed beta from the Brave extension store once published, or use a disposable profile for local testing: build with `npm run build:brave`, open `brave://extensions`, enable Developer mode, choose **Load unpacked** and select `dist/brave-mv3` (or unzip the Brave package). Reload the extension after rebuilding.
+
+**Chrome:** `npm run build` / `dist/custodarium-1.0.0-beta.1-chrome.zip` is packaged and verified, but branded Chrome runtime/store validation is still an open gate. Load `dist/chrome-mv3` manually via `chrome://extensions` only for testing; do not treat Chrome as officially supported in this beta until that gate is recorded. (Branded Chrome 159 ignores command-line `--load-extension`; automated Chrome-channel runs used Playwright Chromium 147.)
+
+**Firefox:** not supported in this beta; no Firefox package or compatibility claim is made.
+
+## Known limitations and open gates (not claimed complete)
+
+These remain explicit release gates; see [`MANUAL_VERIFICATION.md`](MANUAL_VERIFICATION.md) and [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md):
+
+- Manual screen-reader/assistive-technology/keyboard/zoom walkthrough (automated AX/contrast/reflow/reduced-motion/keyboard checks pass).
+- Real user photo-library responsiveness review (synthetic 2,000-image stress passes in Brave 159 and Playwright Chromium 147).
+- Manual cross-OS macOS/Linux, Firefox, branded Chrome runtime and real-user multi-GB `.custodarium` archive round trips (synthetic 4.06 GiB round trips pass in Brave 159 and Playwright Chromium 147; user-reported manual full export/import and 2-/3-product compare smoke passed earlier).
+- Live signed-in/regional Amazon, AliExpress and eBay verification with documented fallbacks and no credential/cookie collection (synthetic fixture tests pass; Amazon has an earlier user-reported live smoke only).
+- Store-policy/consent-flow validation in each store, store account submissions, public privacy-policy URL verification, final logo/font/trademark legal sign-off and independent third-party security audit.
+- Optional destructive forced storage-eviction/real disk-full observation and isolated extension-heap measurement beyond the whole-tree idle bound.
+- Dev-toolchain `npm audit` advisories remain in build-only packages; `npm audit --omit=dev` reports zero runtime vulnerabilities.
+- Browser bookmark import is deferred; Turkish localisation, Chrome stable and Firefox are later milestones.
+
+## Store assets
+
+Synthetic 1280x800 store-listing screenshots (generated demo data and placeholder product art only; no real retailer pages, logos or user library) are in [`store-assets/`](store-assets/) and can be regenerated with `node scripts/release/capture-store-screenshots.mjs` after `npm run build:brave`:
+
+- `01-library-grid.png`
+- `02-product-detail.png`
+- `03-compare.png`
+- `04-archives.png`
+- `05-table-view.png`

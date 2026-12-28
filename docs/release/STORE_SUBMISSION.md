@@ -1,10 +1,31 @@
-# Browser store submission notes (pre-beta)
+# Browser store submission notes (v1.0.0-beta.1)
 
-**Status:** prepared draft for Brave/Chrome/Firefox store submission; **not submitted** and not a substitute for final legal/store-policy review. Verify all statements against the final release artifact before submitting. See `docs/release/RELEASE_CHECKLIST.md` for remaining gates. Local artifact verified 2026-12-27: `dist/custodarium-0.9.5-brave.zip` and `dist/custodarium-0.9.5-chrome.zip` are each 206,222 bytes / 28 entries with SHA-256 `e8d1546eb64ff76424fcc02632d153cb701313b282bc80472503c0ae63f8b86b` (version `0.9.5`, permissions unchanged; `scripts/release/verify-package.mjs` passed both). The artifact was reproduced from a clean checkout at commit `ae7a657` with Node `v22.24.0`/npm `10.9.9` (`npm ci`, `npm run verify`, Brave/Chrome builds and zips, `verify-package`), with `.gitattributes` enforcing LF so package checksums are stable across checkouts. This artifact still requires final store-policy/legal review before submission.
+**Status:** finalized beta submission packet for Brave/Chrome/Firefox store review; **not submitted** and not a substitute for final legal/store-policy sign-off. Verify all statements against the final release artifact before submitting. See `docs/release/RELEASE_CHECKLIST.md` for open gates.
+
+**Verified beta artifact (2026-12-28, Node `v22.24.0`/npm `10.9.9`):** `dist/custodarium-1.0.0-beta.1-brave.zip` and `dist/custodarium-1.0.0-beta.1-chrome.zip` are each **28 entries / 206,253 bytes / 747,377 bytes uncompressed**, SHA-256 `d791af6cea8a26b41514e98b09e203ad7acf7c6833f43239b432a703a61db618`; manifest `version: "1.0.0"`, `version_name: "1.0.0-beta.1"`; permissions unchanged (`unlimitedStorage`, `activeTab`, `scripting`, optional `http/https` hosts); `scripts/release/verify-package.mjs` passed both. `.gitattributes` enforces LF so package checksums are stable across checkouts. Earlier v0.9.5 packaging evidence (identical 206,222-byte 0.9.5 zips reproduced at commit `ae7a657`) is recorded in `docs/testing/HARDENING_RESULTS.md`.
 
 ## Single purpose
 
 Custodarium is a local-first product library: save product details, one chosen original-quality image and separate documents from shopping pages the user explicitly visits, then organise, compare and revisit them offline.
+
+## Store listing fields
+
+| Field | Ready-to-use value / draft |
+|---|---|
+| Extension name | `Custodarium` |
+| Short description | `Preserve what you discover. Local-first product library.` |
+| Long description | Save products from shopping pages you choose, keep one original-quality image plus separate documents, organise with folders and notes, compare linked products offline, and revisit saved products with consent-based updates and optional inert snapshots. Everything stays in your browser profile; no account, telemetry or cloud backend. |
+| Category | Productivity (or Shopping helper where the store requires it) |
+| Language | English (Turkish localization is a later milestone; do not claim Turkish UI yet) |
+| Homepage / support URL | <https://github.com/attaloslife/custodarium> / <https://github.com/attaloslife/custodarium/issues> |
+| Privacy policy URL | Candidate: <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md> (public repository, `PRIVACY.md` source in repo; verify logged-out after pushing `main` before submitting) |
+| Security contact | <https://github.com/attaloslife/custodarium/security/advisories/new> (GitHub private vulnerability reporting; see `SECURITY.md`) |
+| Licence | Apache-2.0 (<https://github.com/attaloslife/custodarium/blob/main/LICENSE>) |
+| Source code / notices | <https://github.com/attaloslife/custodarium> / `THIRD_PARTY_NOTICES.md` |
+| Store screenshots | `docs/release/store-assets/01-library-grid.png`, `02-product-detail.png`, `03-compare.png`, `04-archives.png`, `05-table-view.png` (1280x800 synthetic demo data only; see `docs/release/ASSET_LICENSING.md`) |
+| Small/promo assets | Project-owned icons/vector masters in `assets/branding/` and `public/icon/` (final legal/trademark sign-off remains an owner gate) |
+
+**Runtime validation note for reviewers:** automated archive/benchmark/e2e checks passed in Brave 159 and Playwright Chromium 147; branded Chrome/Edge/Firefox store-manual validation remains pending because current branded Chrome ignores command-line `--load-extension`. Do not claim full Chrome/Firefox compatibility in store copy until that manual/store validation is recorded. Primary beta target is Brave.
 
 ## Permission justifications
 
@@ -17,39 +38,35 @@ Custodarium is a local-first product library: save product details, one chosen o
 
 No `host_permissions`, `cookies`, `history`, `tabs`, `downloads`, `webRequest`, `declarativeNetRequest`, `bookmarks`, `management`, `nativeMessaging`, content scripts, web-accessible resources or externally connectable messaging are requested.
 
-## Data-use / privacy disclosures
+## Data-use / privacy disclosures and draft store answers
 
-- **Local storage only:** product metadata, options/specifications, original media/documents, thumbnails, notes, folders, tags, manual links, optional sanitised snapshots, settings and archive/import metadata are stored in local IndexedDB/OPFS inside the browser profile.
-- **No sale/transfer:** no data is sold, transferred, shared with third parties, used for advertising, creditworthiness, lending or profiling.
-- **No telemetry/analytics/backend:** no extension-owned backend, account, analytics, ads, affiliate-link rewriting or remote executable code.
-- **Network use:** only user-initiated reads of retailer pages/lists and selected media/document downloads during capture/import, using the declared permissions; credentials are omitted on media fetches. No passwords, cookies, payment details, addresses, order histories or general browsing history are intentionally collected.
-- **Retailer interaction is read-only:** no cart/wishlist/account mutation, purchase, CAPTCHA bypass or authentication bypass.
-- **User-initiated export:** `.custodarium` archives are standard ZIP/ZIP64, **unencrypted** in v1, and downloaded only when the user clicks export. Import reads only the file chosen in the file picker.
-- **Deletion:** products go to Trash for explicit permanent deletion; local data is removed when the user deletes it or the extension/browser profile is removed.
+Use these consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and actual code; confirm labels with each store's current questionnaire during policy review:
 
-Privacy policy source: `PRIVACY.md` (must be published at a public URL for store submission). Security contact/policy: `SECURITY.md` (GitHub private vulnerability reporting enabled).
+| Store question (typical Chromium/AMO wording) | Draft answer |
+|---|---|
+| Does the extension collect or transmit user data to the developer or third parties? | **No.** No account, backend, telemetry, analytics, ads, affiliate rewriting or cloud storage. Saved products, notes, images, documents and snapshots remain in extension-origin IndexedDB/OPFS in the user's browser profile unless the user explicitly exports them. |
+| Does it sell/transfer data, use it for advertising/creditworthiness/lending or profiling? | **No.** |
+| Does it use remote code? | **No.** All JavaScript is bundled in the extension package; CSP `script-src 'self'`; no `eval`, `new Function`, `importScripts` or remote scripts. No remote fonts/styles/executable code are loaded by extension pages. |
+| Does it use content scripts or always-on host access? | **No.** Extraction runs only after explicit user action via `activeTab` + `scripting`; optional host permissions are requested at user action for selected media/document origins (and narrow AliExpress domains for the explicit AliExpress preview action). |
+| Network use disclosure | Only user-initiated reads of retailer pages/lists and selected media/document downloads during capture/import, using declared permissions; credentials are omitted on media fetches. No passwords, cookies, payment details, addresses, order histories or general browsing history are intentionally collected. Retailer interaction is read-only: no cart/wishlist/account mutation, purchase, CAPTCHA/authentication bypass. |
+| Local storage disclosure | Product metadata, options/specifications, original media/documents, thumbnails, notes, folders, legacy tags, manual links, optional sanitised snapshots, settings and archive/import metadata are stored locally in IndexedDB/OPFS. |
+| User-initiated export warning | `.custodarium` archives are standard ZIP/ZIP64, **unencrypted** in v1, and downloaded only when the user clicks export. Import reads only the file chosen in the file picker. Imported content is validated/sanitised and stored locally. |
+| Deletion disclosure | Products go to Trash for explicit permanent deletion; local data is removed when the user deletes it or the extension/browser profile is removed. Shared assets are freed only once unreferenced. |
+| Snapshots | Optional inert sanitised static HTML stored locally, off by default; scripts/styles/forms/media/remote loads stripped; re-sanitised on capture, display, export and import. |
 
 ## Remote code and content declarations
 
 - **Remote code:** No. All JavaScript is bundled in the extension package; CSP `script-src 'self'`; no `eval`, `new Function`, `importScripts` or remote scripts.
 - **Content scripts:** None. Extraction runs only after explicit user action via `activeTab` + `scripting`.
-- **Data collection certification:** The extension does not collect or transmit user data to the developer or third parties; it stores user-provided/saved content locally and fetches retailer/media resources only at explicit user request.
+- **Data collection certification:** The extension does not collect or transmit user data to the developer or third parties; it stores user-provided/saved content locally and fetches retailer/media resources only at explicit user request (local-only handling; confirm final wording with store-policy review).
 - **Snapshots:** optional inert sanitised static HTML stored locally, off by default; scripts/styles/forms/media/remote loads are stripped.
-
-## Store listing draft
-
-- **Name:** Custodarium
-- **Short description:** Preserve what you discover. Local-first product library.
-- **Long description:** Save products from shopping pages you choose, keep one original-quality image plus separate documents, organise with folders and notes, compare linked products offline, and revisit saved products with consent-based updates and optional inert snapshots. Everything stays in your browser profile; no account, telemetry or cloud backend.
-- **Category:** Productivity (or Shopping helper where the store requires it)
-- **Languages:** English (Turkish localization is a later milestone; do not claim Turkish UI yet).
-- **Runtime validation note for reviewers:** automated archive/benchmark checks passed in Brave 159 and Playwright Chromium 147; branded Chrome/Edge/Firefox store-manual validation remains pending because current branded Chrome ignores command-line `--load-extension`. Do not claim full Chrome/Firefox compatibility in store copy until that manual/store validation is recorded.
 
 ## Assets and legal checklist
 
-- [ ] Publish `PRIVACY.md` at a stable public URL and use it in the store privacy field.
-- [ ] Confirm final logo/icon/font/trademark licensing and that store promotional screenshots use only synthetic/demo data (no real private retailer pages or user library). (`THIRD_PARTY_NOTICES.md` covers third-party dependencies; logo/font/trademark sign-off remains open.)
-- [ ] Attach the built zip and its SHA-256 checksum from the release notes; verify manifest version matches the store version.
-- [ ] Answer store data-use questions consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and this document.
+- [ ] Publish `PRIVACY.md` at a stable public URL (candidate GitHub blob URL above) and verify it logged-out; use it in each store privacy field.
+- [ ] Confirm final logo/icon/font/trademark licensing and review the synthetic store screenshots/promo assets (`docs/release/ASSET_LICENSING.md`; provenance verified, legal/trademark sign-off remains open).
+- [ ] Attach the built beta zip and SHA-256 checksum from `docs/release/RELEASE_NOTES_v1.0.0-beta.1.md`; verify manifest `version_name` (`1.0.0-beta.1`) matches the store beta version field and `version` (`1.0.0`) is accepted by the store.
+- [ ] Answer store data-use questions consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and this document; confirm legal/store-policy review.
 - [ ] Review Brave/Chrome/Firefox policy differences for `unlimitedStorage`, optional host permissions and extension snapshots/sanitisation claims.
-- [ ] Record submission/review outcomes and any conditions requested by each store.
+- [ ] Run the store-policy/consent-flow smoke in `docs/release/MANUAL_VERIFICATION.md` (MV-05).
+- [ ] Record submission/review outcomes and any conditions requested by each store (no credentials or account secrets in repo files).

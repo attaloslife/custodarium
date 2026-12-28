@@ -24,6 +24,14 @@ const browser = argValue('--browser', 'brave');
 const builtDir = resolve(argValue('--dir', `dist/${browser}-mv3`));
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const version = packageJson.version;
+const prereleaseSeparator = version.indexOf('-');
+const isPrerelease = prereleaseSeparator > 0;
+// Chromium manifests only accept numeric major.minor.patch versions. WXT emits
+// that base in `version` and the full package semver (including prerelease) in
+// `version_name`; the UI/archive applicationVersion reads version_name first.
+const expectedManifestVersion = isPrerelease
+  ? version.slice(0, prereleaseSeparator)
+  : version;
 const zipPath = resolve(
   argValue('--zip', `dist/custodarium-${version}-${browser}.zip`),
 );
@@ -164,8 +172,21 @@ if (zipEntries['manifest.json']) {
 }
 if (manifest) {
   if (manifest.manifest_version !== 3) issues.push(`manifest-version:${manifest.manifest_version}`);
-  if (manifest.version !== version) {
-    issues.push(`manifest-version-mismatch:${manifest.version}!=${version}`);
+  if (manifest.version !== expectedManifestVersion) {
+    issues.push(
+      `manifest-version-mismatch:${manifest.version}!=${expectedManifestVersion}`,
+    );
+  }
+  if (isPrerelease) {
+    if (manifest.version_name !== version) {
+      issues.push(
+        `manifest-version-name-mismatch:${manifest.version_name}!=${version}`,
+      );
+    }
+  } else if (manifest.version_name !== undefined && manifest.version_name !== version) {
+    issues.push(
+      `manifest-version-name-mismatch:${manifest.version_name}!=${version}`,
+    );
   }
   if (manifest.name !== 'Custodarium') issues.push(`manifest-name:${manifest.name}`);
   if (JSON.stringify(manifest.permissions) !== JSON.stringify(expectedPermissions)) {
@@ -238,6 +259,7 @@ const result = {
   manifest: manifest
     ? {
         version: manifest.version,
+        versionName: manifest.version_name ?? null,
         manifestVersion: manifest.manifest_version,
         permissions: manifest.permissions,
         optionalHostPermissions: manifest.optional_host_permissions,
