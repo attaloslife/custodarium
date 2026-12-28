@@ -41,6 +41,7 @@ node scripts/release/generate-third-party-notices.mjs --check
 ```
 
 - `scripts/release/verify-package.mjs` passed both packages with 28 entries and no unexpected files/source patterns, and asserts `version_name` matches the beta semver.
+- Reproducibility: a fresh clean clone of commit `3add6a9` with portable Node `v22.24.0`/npm `10.9.9` passed `npm ci`, `npm run verify` (184 tests/23 files), notices `--check`, both builds/zips and both package verifiers, producing the identical SHA-256 above. Later docs-only commits do not change package bytes.
 
 ## Privacy, security and data-handling summary
 
@@ -49,7 +50,7 @@ node scripts/release/generate-third-party-notices.mjs --check
 - Retailer access is read-only and user-initiated; credentials/cookies/payment details are never intentionally collected and media fetches omit credentials; no CAPTCHA/authentication bypass or cart/wishlist/order mutation.
 - `.custodarium` archives are **unencrypted** in v1 and may reveal saved products, notes and files; SHA-256 checksums detect corruption, not authenticity.
 - Local storage is not encrypted and not guaranteed against browser eviction under disk pressure (`persisted()`/`persist()` remain false in tested Brave); users should keep exported backups.
-- Privacy policy: [`PRIVACY.md`](../../PRIVACY.md) (candidate public URL: <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>). Security reporting: [`SECURITY.md`](../../SECURITY.md) (GitHub private vulnerability reporting; no bug bounty or independent audit claim). Third-party notices: [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Asset provenance: [`ASSET_LICENSING.md`](ASSET_LICENSING.md).
+- Privacy policy: [`PRIVACY.md`](../../PRIVACY.md) (public URL <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>, verified publicly reachable logged-out HTTP 200 on 2026-12-28; final store-policy/legal approval remains open). Security reporting: [`SECURITY.md`](../../SECURITY.md) (GitHub private vulnerability reporting; no bug bounty or independent audit claim). Third-party notices: [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Asset provenance: [`ASSET_LICENSING.md`](ASSET_LICENSING.md).
 
 ## Installation for beta testers
 

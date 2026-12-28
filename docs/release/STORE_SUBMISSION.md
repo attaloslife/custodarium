@@ -18,7 +18,7 @@ Custodarium is a local-first product library: save product details, one chosen o
 | Category | Productivity (or Shopping helper where the store requires it) |
 | Language | English (Turkish localization is a later milestone; do not claim Turkish UI yet) |
 | Homepage / support URL | <https://github.com/attaloslife/custodarium> / <https://github.com/attaloslife/custodarium/issues> |
-| Privacy policy URL | Candidate: <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md> (public repository, `PRIVACY.md` source in repo; verify logged-out after pushing `main` before submitting) |
+| Privacy policy URL | <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md> (public repository; verified publicly reachable logged-out HTTP 200 on 2026-12-28 after pushing `main`; final store-policy/legal approval remains open) |
 | Security contact | <https://github.com/attaloslife/custodarium/security/advisories/new> (GitHub private vulnerability reporting; see `SECURITY.md`) |
 | Licence | Apache-2.0 (<https://github.com/attaloslife/custodarium/blob/main/LICENSE>) |
 | Source code / notices | <https://github.com/attaloslife/custodarium> / `THIRD_PARTY_NOTICES.md` |
@@ -63,7 +63,7 @@ Use these consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and a
 
 ## Assets and legal checklist
 
-- [ ] Publish `PRIVACY.md` at a stable public URL (candidate GitHub blob URL above) and verify it logged-out; use it in each store privacy field.
+- [ ] Confirm the public privacy-policy URL (<https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>, verified reachable logged-out HTTP 200 on 2026-12-28) is acceptable in final store-policy/legal review and enter it in each store privacy field.
 - [ ] Confirm final logo/icon/font/trademark licensing and review the synthetic store screenshots/promo assets (`docs/release/ASSET_LICENSING.md`; provenance verified, legal/trademark sign-off remains open).
 - [ ] Attach the built beta zip and SHA-256 checksum from `docs/release/RELEASE_NOTES_v1.0.0-beta.1.md`; verify manifest `version_name` (`1.0.0-beta.1`) matches the store beta version field and `version` (`1.0.0`) is accepted by the store.
 - [ ] Answer store data-use questions consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and this document; confirm legal/store-policy review.
