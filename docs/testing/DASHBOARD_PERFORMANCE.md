@@ -1,6 +1,6 @@
 # Dashboard 10k-product performance check
 
-**Date:** 2026-12-19
+**Date:** 2026-12-19 (image-heavy responsive stress added 2026-12-28)
 **Environment:** Windows (`win32`), Node.js `v26.15.1`, Vitest single run (`tests/performance.test.ts`).
 
 ## Measured (helper-level, single run)
@@ -21,5 +21,5 @@ Full-browser headless Brave results re-run 2026-12-27 (10k: load 851.5 ms, targe
 ## Scope / limitations
 
 - The original helper-level table above measures pure search-index, filtering, sorting and virtual-window helpers, not full browser IndexedDB read latency, DOM commit or image decoding time.
-- Browser dashboard uses scroll virtualisation (only visible rows/cards are mounted) and cached thumbnails; the v0.9.5 full-browser benchmark uses synthetic metadata-only products (no image decoding), so image-heavy libraries still need separate evaluation.
+- Browser dashboard uses scroll virtualisation (only visible rows/cards are mounted) and cached thumbnails; the v0.9.5 10k/50k benchmark uses synthetic metadata-only products (no image decoding). Image-heavy responsive virtualization is measured separately by `scripts/hardening/benchmark-image-dashboard.mjs` (2026-12-28): 2,000 products with valid JPEG originals and precomputed WebP thumbnails across 1440/1024/821/820/640/320 px loads, scroll stress and live resize sweeps passed in Brave 159 and Playwright Chromium 147 (bounded 4-20 rendered cards per load, max 32 rendered/16 visible across scroll and resize sweeps, all visible images decoded, no horizontal overflow, bounded Blob URLs, 3.9 MB JS heap). That stress uses a synthetic 32-variant image pool; real user photo libraries and cross-OS/Firefox visual review remain separate evidence. Details in `docs/testing/HARDENING_RESULTS.md`.
 - Numbers vary by machine; re-run before making future performance claims.
