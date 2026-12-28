@@ -107,3 +107,70 @@ button:hover {
     animation: none !important;
   }
 }
+
+@media (forced-colors: active) {
+  :root {
+    --surface: Canvas;
+    --surface-muted: Canvas;
+    --text: CanvasText;
+    --text-muted: CanvasText;
+    --border: ButtonText;
+    --focus: Highlight;
+    --button-bg: ButtonFace;
+    --button-text: ButtonText;
+    --button-bg-hover: ButtonFace;
+    --status-warning-text: CanvasText;
+    --status-success-text: CanvasText;
+    --status-danger-text: CanvasText;
+  }
+
+  button:not(.product-card__button):not(.table-link):not(.detail-tab):not(.sidebar__item):not(.sidebar__mini-button):not(.sidebar__toggle):not(.sidebar__new-button):not(.capture__link-button):not(.popup__link),
+  input,
+  select,
+  textarea {
+    border: 1px solid ButtonText !important;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  a {
+    color: LinkText;
+  }
+
+  :focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .product-card.is-selected,
+  .product-table__row.is-selected,
+  .sidebar__item.is-active,
+  .sidebar__folder-row.is-active,
+  .view-toggle__button.is-active,
+  .detail-tab.is-active,
+  .capture__thumb-choice.is-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .sidebar__folder-row.is-drop-target,
+  .sidebar__system-row.is-drop-target {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+
+  .product-card__select input,
+  .capture__thumb-choice,
+  .compare-product,
+  .modal,
+  .detail-panel,
+  .detail-lightbox__dialog {
+    forced-color-adjust: auto;
+  }
+}

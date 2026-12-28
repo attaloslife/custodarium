@@ -14,7 +14,7 @@ Custodarium is a local-first, offline-capable product library for Brave (Chromiu
 - **Revisit updates:** consent-based diff on already-archived products with **Update All**, **Review Changes**, **Keep Original** and **Dismiss**; missing fields never clear known data and notes/folders/tags/links/originals are protected.
 - **Compare/link:** side-by-side offline comparison of selected or manually linked products, original-currency price/shipping/total with no conversion, transparent 5-star normalized weighted ratings and spec difference highlights.
 - **Portable archives:** `.custodarium` standard ZIP/ZIP64 library export/import (full, folder, product; merge/folder/replace import) with original bytes, SHA-256 checksums, JSON Schemas and cross-tool validation.
-- **Hardening:** 184 automated tests across 23 files, strict production CSP, minimal permissions, hostile archive/sanitizer validation, accessibility audit, 10k/50k and 2,000-image dashboard stress, headed Brave/Playwright Chromium 4.06 GiB archive round trips, headed Brave storage/idle/failure-mode checks and package verification.
+- **Hardening:** 184 automated tests across 23 files, strict production CSP, minimal permissions, hostile archive/sanitizer validation, accessibility-tree/contrast/reflow/reduced-motion/keyboard audit plus the MV-01 assisted accessibility/keyboard/zoom/forced-colors walkthrough, 10k/50k and 2,000-image dashboard stress, headed Brave/Playwright Chromium 4.06 GiB archive round trips, headed Brave storage/idle/failure-mode checks and package verification. MV-01 fixes include nested focus traps with inert backgrounds, dialog descriptions/live status announcements, roving detail-tab keyboard navigation, accessible card status names, narrow table/capture/popup reflow fixes, duplicate-row contrast and forced-colors borders/outlines.
 
 ## Artifacts and checksums
 
@@ -22,8 +22,8 @@ Built and verified on 2026-12-28 with portable Node `v22.24.0` / npm `10.9.9` (`
 
 | Browser package | File (release asset to attach) | Entries | Size | Uncompressed | SHA-256 |
 |---|---|---:|---:|---:|---|
-| Brave MV3 | `dist/custodarium-1.0.0-beta.1-brave.zip` | 28 | 206,253 bytes | 747,377 bytes | `d791af6cea8a26b41514e98b09e203ad7acf7c6833f43239b432a703a61db618` |
-| Chrome MV3 | `dist/custodarium-1.0.0-beta.1-chrome.zip` | 28 | 206,253 bytes | 747,377 bytes | `d791af6cea8a26b41514e98b09e203ad7acf7c6833f43239b432a703a61db618` |
+| Brave MV3 | `dist/custodarium-1.0.0-beta.1-brave.zip` | 28 | 207,859 bytes | 753,190 bytes | `6ea0c6a698f0992bc6a18bf7aa7ff9ae37c671fd147a1770661bb33de561dabf` |
+| Chrome MV3 | `dist/custodarium-1.0.0-beta.1-chrome.zip` | 28 | 207,859 bytes | 753,190 bytes | `6ea0c6a698f0992bc6a18bf7aa7ff9ae37c671fd147a1770661bb33de561dabf` |
 
 - Manifest metadata: `version: "1.0.0"` (Chromium numeric version requirement) and `version_name: "1.0.0-beta.1"`; the popup/dashboard and archive `applicationVersion` display the full beta semver via `version_name`.
 - Permissions unchanged: `unlimitedStorage`, `activeTab`, `scripting` plus optional `http://*/*` / `https://*/*` host permissions (not granted at install). No manifest permissions, database schema migrations or archive-format/limit changes were introduced for beta prep.
@@ -41,7 +41,7 @@ node scripts/release/generate-third-party-notices.mjs --check
 ```
 
 - `scripts/release/verify-package.mjs` passed both packages with 28 entries and no unexpected files/source patterns, and asserts `version_name` matches the beta semver.
-- Reproducibility: a fresh clean clone of commit `3add6a9` with portable Node `v22.24.0`/npm `10.9.9` passed `npm ci`, `npm run verify` (184 tests/23 files), notices `--check`, both builds/zips and both package verifiers, producing the identical SHA-256 above. Later docs-only commits do not change package bytes.
+- Reproducibility: a fresh clean clone of beta-prep commit `3add6a9` with portable Node `v22.24.0`/npm `10.9.9` passed `npm ci`, `npm run verify` (184 tests/23 files), notices `--check`, both builds/zips and both package verifiers, reproducing that commit's 206,253-byte zips (SHA-256 `d791af6cea8a26b41514e98b09e203ad7acf7c6833f43239b432a703a61db618`). The MV-01 accessibility fixes above changed source/CSS bytes; the current packages were rebuilt and both verified with Node `v22.24.0` (28 entries, 207,859 bytes, 753,190 bytes uncompressed, SHA-256 `6ea0c6a698f0992bc6a18bf7aa7ff9ae37c671fd147a1770661bb33de561dabf`). A separate clean-clone run for the MV-01-updated tree has not yet been recorded.
 
 ## Privacy, security and data-handling summary
 
@@ -64,7 +64,7 @@ node scripts/release/generate-third-party-notices.mjs --check
 
 These remain explicit release gates; see [`MANUAL_VERIFICATION.md`](MANUAL_VERIFICATION.md) and [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md):
 
-- Manual screen-reader/assistive-technology/keyboard/zoom walkthrough (automated AX/contrast/reflow/reduced-motion/keyboard checks pass).
+- Human screen-reader/assistive-technology/keyboard/zoom/High Contrast walkthrough (automated AX/contrast/reflow/reduced-motion/keyboard checks and the MV-01 assisted walkthrough pass; real AT speech/reading order, native permission-prompt cancellation, physical zoom and real Windows High Contrast theme review remain open).
 - Real user photo-library responsiveness review (synthetic 2,000-image stress passes in Brave 159 and Playwright Chromium 147).
 - Manual cross-OS macOS/Linux, Firefox, branded Chrome runtime and real-user multi-GB `.custodarium` archive round trips (synthetic 4.06 GiB round trips pass in Brave 159 and Playwright Chromium 147; user-reported manual full export/import and 2-/3-product compare smoke passed earlier).
 - Live signed-in/regional Amazon, AliExpress and eBay verification with documented fallbacks and no credential/cookie collection (synthetic fixture tests pass; Amazon has an earlier user-reported live smoke only).

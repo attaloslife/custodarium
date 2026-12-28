@@ -258,7 +258,8 @@ body {
 }
 
 .import__item--duplicate {
-  opacity: 0.78;
+  background: var(--surface-muted);
+  border-style: dashed;
 }
 
 .import__item-body {

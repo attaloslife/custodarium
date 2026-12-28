@@ -23,6 +23,14 @@ const GRID_GAP = 14;
 const GRID_ROW_HEIGHT = 314;
 const TABLE_ROW_HEIGHT = 46;
 
+function cardStatusSuffix(product: ProductRecord): string {
+  const flags: string[] = [];
+  if (product.favourite) flags.push('favourite');
+  if (product.archived) flags.push('archived');
+  if (product.status === 'trashed') flags.push('in trash');
+  return flags.length > 0 ? `, ${flags.join(', ')}` : '';
+}
+
 function useElementSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -76,11 +84,37 @@ export function ProductViews({
     [products.length, columns, rowHeight, scrollTop, size.height],
   );
   const visibleProducts = products.slice(windowed.startIndex, windowed.endIndex);
+  const isTable = viewMode === 'table' && products.length > 0;
 
   return (
-    <div class="products-view">
-      {viewMode === 'table' && products.length > 0 ? (
-        <div class="product-table__header" role="row">
+    <div
+      class={`products-view ${isTable ? 'products-view--table' : ''}`}
+      role={isTable ? 'table' : undefined}
+      aria-label={isTable ? `Products table, ${products.length} products` : undefined}
+      aria-rowcount={isTable ? products.length + 1 : undefined}
+      aria-colcount={isTable ? 6 : undefined}
+      tabIndex={isTable ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (!isTable) return;
+        const container = event.currentTarget;
+        if (container.scrollWidth <= container.clientWidth) return;
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          container.scrollLeft += 48;
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          container.scrollLeft -= 48;
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          container.scrollLeft = 0;
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          container.scrollLeft = container.scrollWidth;
+        }
+      }}
+    >
+      {isTable ? (
+        <div class="product-table__header" role="row" aria-rowindex={1}>
           <span role="columnheader">Select</span>
           <span role="columnheader">Name</span>
           <span role="columnheader">Retailer</span>
@@ -102,7 +136,11 @@ export function ProductViews({
             <p class="muted">{emptyMessage}</p>
           </>
         ) : (
-        <div class="virtual-canvas" style={{ height: `${windowed.totalHeight}px` }}>
+        <div
+          class="virtual-canvas"
+          style={{ height: `${windowed.totalHeight}px` }}
+          role={isTable ? 'presentation' : undefined}
+        >
           <div
             class={`virtual-window virtual-window--${viewMode}`}
             style={{
@@ -114,8 +152,9 @@ export function ProductViews({
                   }
                 : {}),
             }}
+            role={isTable ? 'rowgroup' : undefined}
           >
-            {visibleProducts.map((product) => {
+            {visibleProducts.map((product, visibleIndex) => {
               const selected = selectedIds.has(product.id);
               const primaryAssetId = primaryAssetByProduct.get(product.id) ?? null;
               if (viewMode === 'grid') {
@@ -144,7 +183,7 @@ export function ProductViews({
                       type="button"
                       class="product-card__button"
                       onClick={() => onOpen(product.id)}
-                      aria-label={`Open details for ${product.name}`}
+                      aria-label={`Open details for ${product.name}${cardStatusSuffix(product)}`}
                     >
                       <div class="product-card__media">
                         <AssetBlobImage
@@ -193,6 +232,7 @@ export function ProductViews({
                 <div
                   key={product.id}
                   role="row"
+                  aria-rowindex={windowed.startIndex + visibleIndex + 2}
                   class={`product-table__row ${selected ? 'is-selected' : ''}`}
                   draggable
                   onDragStart={(event) => {

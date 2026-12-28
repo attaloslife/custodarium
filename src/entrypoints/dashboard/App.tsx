@@ -166,6 +166,7 @@ export function App() {
   const [compareProductIds, setCompareProductIds] = useState<string[] | null>(null);
   const [bulkFolderId, setBulkFolderId] = useState('');
   const [actionError, setActionError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
   const folderModalRef = useRef<HTMLDivElement>(null);
   useFocusTrap(folderModalRef, Boolean(folderModal), () => setFolderModal(null));
 
@@ -327,6 +328,7 @@ export function App() {
     if (action === 'moveFolder' && !bulkFolderId) return;
     setBusy(true);
     setActionError('');
+    setActionNotice('');
     try {
       for (const id of ids) {
         if (action === 'favourite') await updateProduct(database, id, { favourite: true });
@@ -342,6 +344,16 @@ export function App() {
       setSelectedIds(new Set());
       setBulkFolderId('');
       await refresh();
+      const noun = `${ids.length} product${ids.length === 1 ? '' : 's'}`;
+      const messages: Record<typeof action, string> = {
+        favourite: `Marked ${noun} as favourite.`,
+        archive: `Archived ${noun}.`,
+        trash: `Moved ${noun} to trash.`,
+        restore: `Restored ${noun}.`,
+        delete: `Deleted ${noun} permanently.`,
+        moveFolder: `Moved ${noun} to the selected folder.`,
+      };
+      setActionNotice(messages[action]);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Bulk action failed.');
     } finally {
@@ -366,6 +378,7 @@ export function App() {
     }
     setBusy(true);
     setActionError('');
+    setActionNotice('');
     try {
       for (const id of trashIds) {
         await deleteProductPermanently(database, id);
@@ -373,6 +386,9 @@ export function App() {
       setSelectedIds(new Set());
       if (openProductId && trashIds.includes(openProductId)) setOpenProductId(null);
       await refresh();
+      setActionNotice(
+        `Deleted ${trashIds.length} product${trashIds.length === 1 ? '' : 's'} permanently.`,
+      );
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : 'Could not delete all trash items.',
@@ -447,6 +463,8 @@ export function App() {
     ) {
       return;
     }
+    setActionError('');
+    setActionNotice('');
     try {
       await deleteFolder(database, folder.id);
       if (collection === `folder:${folder.id}`) {
@@ -454,6 +472,7 @@ export function App() {
         setSelectedIds(new Set());
       }
       await refresh();
+      setActionNotice(`Deleted folder “${folder.name}”. Products were not deleted.`);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not delete folder.');
     }
@@ -469,6 +488,7 @@ export function App() {
     }
     setBusy(true);
     setFolderModalError('');
+    setActionNotice('');
     try {
       if (folderModal.mode === 'create') {
         const created = await createFolder(database, {
@@ -479,8 +499,11 @@ export function App() {
       } else if (folderModal.folderId) {
         await updateFolder(database, folderModal.folderId, { name });
       }
+      const message =
+        folderModal.mode === 'create' ? `Folder “${name}” created.` : `Folder renamed to “${name}”.`;
       setFolderModal(null);
       await refresh();
+      setActionNotice(message);
     } catch (error) {
       setFolderModalError(error instanceof Error ? error.message : 'Could not save folder.');
     } finally {
@@ -637,7 +660,7 @@ export function App() {
           <div class="library__toolbar">
             <div>
               <h1 class="library__title">{collectionTitle(collection, data.folders)}</h1>
-              <p class="muted library__count">
+              <p class="muted library__count" role="status">
                 {filteredProducts.length} product{filteredProducts.length === 1 ? '' : 's'}
                 {selectedIds.size > 0 ? ` · ${selectedIds.size} selected` : ''}
               </p>
@@ -790,6 +813,11 @@ export function App() {
               {actionError}
             </p>
           ) : null}
+          {actionNotice ? (
+            <p class="detail-notice" role="status">
+              {actionNotice}
+            </p>
+          ) : null}
 
           <ProductViews
             db={database}
@@ -841,12 +869,18 @@ export function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="folder-modal-title"
+            aria-describedby="folder-modal-description"
             tabIndex={-1}
           >
             <form class="modal__form" onSubmit={(event) => void submitFolderModal(event)}>
               <h2 id="folder-modal-title">
                 {folderModal.mode === 'create' ? 'New folder' : 'Rename folder'}
               </h2>
+              <p id="folder-modal-description" class="sr-only">
+                {folderModal.mode === 'create'
+                  ? 'Choose a folder name and optional parent folder.'
+                  : 'Enter a new name for the selected folder. Products are not affected.'}
+              </p>
               <label class="capture__field">
                 <span>Folder name</span>
                 <input

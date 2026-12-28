@@ -13,6 +13,36 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+interface TrapEntry {
+  container: HTMLElement;
+  close: () => void;
+}
+
+const trapStack: TrapEntry[] = [];
+
+function isolateBackground(container: HTMLElement): HTMLElement[] {
+  const isolated: HTMLElement[] = [];
+  let child: HTMLElement = container;
+  let parent = container.parentElement;
+  while (parent) {
+    if (parent.tagName !== 'HTML' && parent.tagName !== 'HEAD') {
+      for (const sibling of Array.from(parent.children)) {
+        if (sibling === child || !(sibling instanceof HTMLElement)) continue;
+        const tag = sibling.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'TEMPLATE') {
+          continue;
+        }
+        if (sibling.inert) continue;
+        sibling.inert = true;
+        isolated.push(sibling);
+      }
+    }
+    child = parent;
+    parent = parent.parentElement;
+  }
+  return isolated;
+}
+
 export function useFocusTrap<T extends HTMLElement>(
   containerRef: RefLike<T>,
   active: boolean,
@@ -28,12 +58,20 @@ export function useFocusTrap<T extends HTMLElement>(
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
+    const entry: TrapEntry = {
+      container,
+      close: () => escapeRef.current?.(),
+    };
+    trapStack.push(entry);
+    const isolated = isolateBackground(container);
+
     const getFocusable = (): HTMLElement[] =>
       Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
         (element) => {
           if (element.hasAttribute('hidden') || element.getAttribute('aria-hidden') === 'true') {
             return false;
           }
+          if (element.closest('[inert]')) return false;
           if (
             typeof element.checkVisibility === 'function' &&
             !element.checkVisibility()
@@ -51,6 +89,7 @@ export function useFocusTrap<T extends HTMLElement>(
     initial.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (trapStack[trapStack.length - 1] !== entry) return;
       if (event.key === 'Escape') {
         if (escapeRef.current) {
           event.preventDefault();
@@ -84,6 +123,11 @@ export function useFocusTrap<T extends HTMLElement>(
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      const index = trapStack.indexOf(entry);
+      if (index >= 0) trapStack.splice(index, 1);
+      for (const element of isolated.reverse()) {
+        if (element.isConnected) element.inert = false;
+      }
       if (previousFocus && previousFocus.isConnected) {
         previousFocus.focus();
       }

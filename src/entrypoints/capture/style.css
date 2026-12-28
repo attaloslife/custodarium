@@ -52,6 +52,7 @@ body {
 .capture__card {
   display: grid;
   gap: 0.85rem;
+  min-width: 0;
   padding: 1.25rem;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -218,7 +219,7 @@ body {
 
 @media (max-width: 720px) {
   .capture__details-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .capture__thumb-grid {
@@ -398,4 +399,14 @@ button:disabled {
 
 .capture__hint {
   font-size: 0.82rem;
+}
+
+@media (max-width: 720px) {
+  .capture__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .capture__row .capture__secondary {
+    justify-self: start;
+  }
 }

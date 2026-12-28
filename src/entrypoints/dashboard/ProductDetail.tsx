@@ -109,19 +109,10 @@ export function ProductDetail({
   const [linkTargetId, setLinkTargetId] = useState('');
   const panelRef = useRef<HTMLElement>(null);
   const thumbButtonRef = useRef<HTMLButtonElement>(null);
-  const lightboxCloseRef = useRef<HTMLButtonElement>(null);
-  useFocusTrap(panelRef, true, () => {
-    if (lightboxOpen) {
-      setLightboxOpen(false);
-      thumbButtonRef.current?.focus();
-      return;
-    }
-    onClose();
-  });
-
-  useEffect(() => {
-    if (lightboxOpen) lightboxCloseRef.current?.focus();
-  }, [lightboxOpen]);
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Partial<Record<DetailTab, HTMLButtonElement | null>>>({});
+  useFocusTrap(panelRef, true, onClose);
+  useFocusTrap(lightboxRef, lightboxOpen, () => setLightboxOpen(false));
 
   useEffect(() => {
     setDraft(draftFromProduct(product));
@@ -254,6 +245,21 @@ export function ProductDetail({
     { key: 'snapshot', label: `Snapshot (${snapshotLinks.length})` },
   ];
 
+  function handleTabKeyDown(event: KeyboardEvent, current: DetailTab): void {
+    const currentIndex = tabs.findIndex((entry) => entry.key === current);
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    if (!nextTab) return;
+    setTab(nextTab.key);
+    tabButtonRefs.current[nextTab.key]?.focus();
+  }
+
   return (
     <div
       class="detail-overlay"
@@ -267,8 +273,12 @@ export function ProductDetail({
         role="dialog"
         aria-modal="true"
         aria-labelledby="detail-title"
+        aria-describedby="detail-panel-description"
         tabIndex={-1}
       >
+        <p id="detail-panel-description" class="sr-only">
+          Local product details, folders, linked records and notes for {product.name}.
+        </p>
         <header class="detail-panel__header">
           <div class="detail-panel__heading">
             <p class="detail-panel__eyebrow muted">
@@ -290,7 +300,10 @@ export function ProductDetail({
                 type="button"
                 class="detail-panel__thumb detail-panel__thumb--button"
                 aria-label={`Enlarge saved thumbnail for ${product.name}`}
-                onClick={() => setLightboxOpen(true)}
+                onClick={() => {
+                  thumbButtonRef.current?.focus();
+                  setLightboxOpen(true);
+                }}
               >
                 <AssetBlobImage
                   db={db}
@@ -319,10 +332,17 @@ export function ProductDetail({
           {tabs.map((entry) => (
             <button
               key={entry.key}
+              ref={(element) => {
+                tabButtonRefs.current[entry.key] = element;
+              }}
+              id={`detail-tab-${entry.key}`}
               type="button"
               role="tab"
               aria-selected={tab === entry.key}
+              aria-controls="detail-tabpanel"
+              tabIndex={tab === entry.key ? 0 : -1}
               class={`detail-tab ${tab === entry.key ? 'is-active' : ''}`}
+              onKeyDown={(event) => handleTabKeyDown(event, entry.key)}
               onClick={() => setTab(entry.key)}
             >
               {entry.label}
@@ -341,7 +361,13 @@ export function ProductDetail({
           </p>
         ) : null}
 
-        <div class="detail-panel__body" role="tabpanel">
+        <div
+          id="detail-tabpanel"
+          class="detail-panel__body"
+          role="tabpanel"
+          aria-labelledby={`detail-tab-${tab}`}
+          tabIndex={0}
+        >
           {tab === 'overview' ? (
             <div class="detail-overview">
               <div class="detail-actions">
@@ -694,6 +720,7 @@ export function ProductDetail({
                           <button
                             type="button"
                             class="capture__secondary"
+                            aria-label={`Open ${other.name}`}
                             onClick={() => onOpenProduct(other.id)}
                           >
                             Open
@@ -701,6 +728,7 @@ export function ProductDetail({
                           <button
                             type="button"
                             class="capture__secondary"
+                            aria-label={`Unlink ${other.name}`}
                             disabled={busy}
                             onClick={() =>
                               void mutate(() => deleteProductLink(db, link.id))
@@ -747,43 +775,43 @@ export function ProductDetail({
             />
           ) : null}
         </div>
-        {lightboxOpen && primaryImageLink ? (
-          <div
-            class="detail-lightbox"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                setLightboxOpen(false);
-                thumbButtonRef.current?.focus();
-              }
-            }}
-          >
-            <div
-              class="detail-lightbox__dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Saved thumbnail for ${product.name}`}
-            >
-              <button
-                ref={lightboxCloseRef}
-                type="button"
-                class="detail-lightbox__close"
-                onClick={() => {
-                  setLightboxOpen(false);
-                  thumbButtonRef.current?.focus();
-                }}
-              >
-                Close
-              </button>
-              <AssetBlobImage
-                db={db}
-                assetId={primaryImageLink.assetId}
-                alt={`Large saved thumbnail for ${product.name}`}
-                class="detail-lightbox__image"
-              />
-            </div>
-          </div>
-        ) : null}
       </section>
+      {lightboxOpen && primaryImageLink ? (
+        <div
+          class="detail-lightbox"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setLightboxOpen(false);
+          }}
+        >
+          <div
+            ref={lightboxRef}
+            class="detail-lightbox__dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Saved thumbnail for ${product.name}`}
+            aria-describedby="detail-lightbox-description"
+            tabIndex={-1}
+          >
+            <p id="detail-lightbox-description" class="sr-only">
+              Enlarged saved thumbnail preview. Press Escape or Close to return to product details.
+            </p>
+            <button
+              type="button"
+              class="detail-lightbox__close"
+              data-autofocus
+              onClick={() => setLightboxOpen(false)}
+            >
+              Close
+            </button>
+            <AssetBlobImage
+              db={db}
+              assetId={primaryImageLink.assetId}
+              alt={`Large saved thumbnail for ${product.name}`}
+              class="detail-lightbox__image"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -873,6 +901,7 @@ function SpecificationsPanel({
                   <button
                     type="button"
                     class="capture__secondary"
+                    aria-label={`Delete specification ${spec.name}`}
                     disabled={busy}
                     onClick={() => void removeSpecification(spec.id)}
                   >
@@ -953,6 +982,7 @@ function DocumentsPanel({
                 <button
                   type="button"
                   class="capture__secondary"
+                  aria-label={`Download document ${link.fileName ?? link.type}`}
                   disabled={busy}
                   onClick={() => {
                     setError('');
@@ -974,6 +1004,7 @@ function DocumentsPanel({
                 <button
                   type="button"
                   class="capture__secondary"
+                  aria-label={`Remove document ${link.fileName ?? link.type}`}
                   disabled={busy}
                   onClick={() => void onChanged(() => removeProductAsset(db, link.id))}
                 >

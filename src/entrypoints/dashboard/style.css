@@ -1700,6 +1700,20 @@ button:disabled {
     height: 65vh;
   }
 
+  .products-view--table {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .products-view--table .product-table__header,
+  .products-view--table .products-view__results {
+    min-width: 632px;
+  }
+
+  .products-view--table .products-view__results {
+    overflow-x: hidden;
+  }
+
   .product-table__header,
   .product-table__row {
     grid-template-columns: 44px minmax(160px, 2fr) minmax(100px, 1fr) 100px 90px 80px;
@@ -1710,6 +1724,11 @@ button:disabled {
     max-height: 100%;
     height: 100%;
     border-radius: 10px;
+  }
+
+  .detail-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
 
   .detail-overlay {

@@ -88,12 +88,13 @@ export function CompareModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="compare-modal-title"
+        aria-describedby="compare-modal-description"
         tabIndex={-1}
       >
         <div class="compare-modal__heading">
           <div>
             <h2 id="compare-modal-title">Compare products</h2>
-            <p class="muted compare-modal__intro">
+            <p id="compare-modal-description" class="muted compare-modal__intro">
               Side-by-side comparison of locally archived records. Records stay independent and
               nothing is fetched from retailers.
             </p>

@@ -175,12 +175,13 @@ export function ArchiveModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="archive-modal-title"
+        aria-describedby="archive-modal-description"
         tabIndex={-1}
       >
         <div class="modal__form">
           <div class="archive-modal__heading">
             <h2 id="archive-modal-title">Portable archives</h2>
-            <p class="muted archive-modal__intro">
+            <p id="archive-modal-description" class="muted archive-modal__intro">
               Export your library to a standard ZIP/ZIP64 <code>.custodarium</code> file, or
               import an existing archive.
             </p>

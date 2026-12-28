@@ -51,7 +51,13 @@ function SnapshotPreview({ db, assetId }: { db: CustodariumDatabase; assetId: st
       </p>
     );
   }
-  if (!html) return <p class="muted">Loading sanitised snapshot...</p>;
+  if (!html) {
+    return (
+      <p class="muted" role="status">
+        Loading sanitised snapshot...
+      </p>
+    );
+  }
   return <div class="snapshot-preview" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
@@ -196,6 +202,7 @@ export function SnapshotPanel({ db, snapshotLinks, onChanged }: SnapshotPanelPro
                     <button
                       type="button"
                       class="capture__secondary"
+                      aria-label={`Download snapshot ${link.fileName ?? 'Snapshot'}`}
                       onClick={() => void downloadSnapshot(link)}
                     >
                       Download local copy
@@ -203,6 +210,7 @@ export function SnapshotPanel({ db, snapshotLinks, onChanged }: SnapshotPanelPro
                     <button
                       type="button"
                       class="capture__secondary"
+                      aria-label={`Remove snapshot ${link.fileName ?? 'Snapshot'}`}
                       disabled={busy}
                       onClick={() => void removeSnapshot(link)}
                     >

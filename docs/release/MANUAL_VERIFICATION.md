@@ -1,7 +1,7 @@
 # Manual and real-world verification playbook (pre-beta)
 
 **Date:** 2026-12-28
-**Status:** ready-to-run human release gates for the prepared `v1.0.0-beta.1` candidate (2026-12-28). None of the items below are completed by the automated/headed benchmarks alone; record results only after actually running them. Associated tracker issues: #3/#5 (storage/heap), #4 (archive/browser/OS), #8 (live retailers), #10 (release/store-policy/accessibility). The beta candidate packages, release notes, store submission packet, privacy policy and synthetic store screenshots are prepared but not published/tagged.
+**Status:** ready-to-run human release gates for the prepared `v1.0.0-beta.1` candidate (2026-12-28). None of the items below are completed by the automated/headed benchmarks alone; record results only after actually running them. **MV-01 note:** an assisted automated walkthrough (`scripts/hardening/mv01-walkthrough-brave.mjs`, results in `docs/testing/HARDENING_RESULTS.md`) passed its machine-checkable checks on 2026-12-28, but the human screen-reader/AT and real zoom/High Contrast session below is still required and is not replaced by AX-tree results. Associated tracker issues: #3/#5 (storage/heap), #4 (archive/browser/OS), #8 (live retailers), #10 (release/store-policy/accessibility). The beta candidate packages, release notes, store submission packet, privacy policy and synthetic store screenshots are prepared but not published/tagged.
 
 Use only disposable test profiles or synthetic/fixture data unless a gate specifically says to use your own library, and never attach private retailer pages, credentials, cookies, personal libraries or unlicensed screenshots to issues, commits or releases.
 
@@ -17,6 +17,8 @@ Use only disposable test profiles or synthetic/fixture data unless a gate specif
 **Covers:** manual screen-reader/assistive-technology/zoom gate (issue #10). Automated AX-tree, contrast, reflow and keyboard checks are already recorded in `docs/testing/HARDENING_RESULTS.md`; this is the human usability pass.
 
 **Environment:** Brave (and Chrome where testing store builds) with NVDA on Windows and/or VoiceOver on macOS/Linux Orca; include at least one 200% browser zoom pass and one 400%/320 CSS px pass.
+
+**Assisted/automated pre-check (2026-12-28, not a substitute for the human steps):** `node scripts/hardening/mv01-walkthrough-brave.mjs` ran against the production `dist/brave-mv3` (fresh profile) and a temporary fixture-host-permission copy for synthetic fixture pages: 173 checks passed, 28 audited page states / 491 interactive controls with 0 AX/contrast issues, keyboard-only popup Quick Save (thumbnail cycle, folder toggle, Enter), keyboard-only Advanced Save (validation error then save), keyboard-only import, dashboard bulk/compare/folder modals/detail tabs/roving focus/nested lightbox focus trap/archive invalid-import alert/trash native-confirm cancel+accept, 36 zoom state checks at 640x400 and 320x640 (0 document overflow, 0 clipped/offscreen dialog controls; table header/rows share a keyboard-scrollable container), forced-colors emulation on 6 states (Canvas/CanvasText/ButtonText/Highlight tokens, borders, selected and focus outlines), dark contrast on 6 newly populated states, reduced-motion on 4 open-modal states, 5 native confirm dialogs observed via CDP, and 0 page/console errors. Real screen-reader speech/reading order/announcement quality, native browser permission-prompt cancellation (unit coverage only in `tests/quick-save.test.ts`), physical 200%/400% browser/OS zoom and actual Windows High Contrast theme review remain for the human session.
 
 1. Load the production unpacked build (`dist/brave-mv3`) or beta-signed build in a fresh profile. Confirm the extension name/icon/description and no host permissions are granted at install.
 2. Open the toolbar popup on a synthetic product fixture page; use screen reader browse/focus mode: confirm header, version, status and each button/select/field announce meaningful names/roles/states; verify candidate-image previous/next controls and folder select are understandable; verify errors/status messages are announced.
@@ -93,7 +95,7 @@ Use a disposable VM/test disk/profile with a hard quota/disk limit, seed a synth
 
 | Gate | Tested by | Date | Environment | Result/evidence link | Remaining action |
 |---|---|---|---|---|---|
-| MV-01 Accessibility/AT/zoom | | | | | |
+| MV-01 Accessibility/AT/zoom | | | | | Automated assisted pre-check passed 2026-12-28 (see `docs/testing/HARDENING_RESULTS.md`); human screen-reader/AT + real zoom/High Contrast session still required |
 | MV-02 Real-photo library | | | | | |
 | MV-03 Cross-OS/Firefox/Chrome/real archives | | | | | |
 | MV-04 Live retailers | | | | | |

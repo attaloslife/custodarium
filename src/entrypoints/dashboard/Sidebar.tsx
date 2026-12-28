@@ -77,6 +77,12 @@ export function Sidebar({
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       onWidthChange(Math.min(MAX_WIDTH, width + 16));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      onWidthChange(MIN_WIDTH);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      onWidthChange(MAX_WIDTH);
     }
   }
 
@@ -144,6 +150,7 @@ export function Sidebar({
               <button
                 type="button"
                 class="sidebar__mini-button"
+                aria-label={`Rename folder ${folder.name}`}
                 onClick={() => onRenameFolder(folder)}
               >
                 Rename
@@ -151,6 +158,7 @@ export function Sidebar({
               <button
                 type="button"
                 class="sidebar__mini-button"
+                aria-label={`Delete folder ${folder.name}`}
                 onClick={() => onDeleteFolder(folder)}
               >
                 Delete
@@ -270,6 +278,7 @@ export function Sidebar({
         aria-valuemin={MIN_WIDTH}
         aria-valuemax={MAX_WIDTH}
         aria-valuenow={Math.round(width)}
+        aria-valuetext={`${Math.round(width)} pixels`}
         tabIndex={0}
         onPointerDown={startResize}
         onKeyDown={handleResizeKey}

@@ -402,7 +402,7 @@ export function App() {
       ) : null}
 
       {saveState.status === 'saved' ? (
-        <section class="capture__card capture__success" aria-labelledby="saved-title">
+        <section class="capture__card capture__success" aria-labelledby="saved-title" role="status">
           <h2 id="saved-title">Saved offline</h2>
           <p>
             <strong>{saveState.result.product.name}</strong> was saved
@@ -751,6 +751,7 @@ export function App() {
                     <button
                       type="button"
                       class="capture__secondary"
+                      aria-label={`Remove variation attribute ${index + 1}`}
                       onClick={() => removeVariationRow(index)}
                     >
                       Remove
@@ -781,6 +782,7 @@ export function App() {
                     <button
                       type="button"
                       class="capture__link-button"
+                      aria-label={`Remove specification ${spec.name}`}
                       onClick={() =>
                         setDraft((previous) => ({
                           ...previous,
@@ -825,6 +827,7 @@ export function App() {
                     <button
                       type="button"
                       class="capture__link-button"
+                      aria-label={`Remove document ${document.label || document.url}`}
                       onClick={() => removeDocumentCandidate(document.url)}
                     >
                       Remove

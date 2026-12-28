@@ -934,7 +934,7 @@ export function App() {
       ) : null}
 
       {state.status === 'saved' ? (
-        <section class="popup__preview" aria-label="Save complete">
+        <section class="popup__preview" aria-label="Save complete" role="status">
           <p class="popup__eyebrow">Saved</p>
           <h2 class="popup__product-name">{state.result.product.name}</h2>
           <p class="muted">

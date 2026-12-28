@@ -949,16 +949,18 @@ export function App() {
                 {queue.length} discovered · destination: {folderName}
               </p>
             </div>
-            <span class={`import__status import__status--${job.status}`}>
+            <span class={`import__status import__status--${job.status}`} role="status">
               {runnerState === 'paused' ? 'Paused' : statusLabel(job.status)}
             </span>
           </div>
           <div
             class="import__progress"
             role="progressbar"
+            aria-label="Import progress"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={processedPercent}
+            aria-valuetext={`${processedPercent}%`}
           >
             <div class="import__progress-bar" style={{ width: `${processedPercent}%` }} />
           </div>
@@ -1033,7 +1035,7 @@ export function App() {
         </section>
 
         {job.counts.processed === job.counts.discovered && job.counts.discovered > 0 ? (
-          <section class="import__card import__report" aria-label="Import report">
+          <section class="import__card import__report" aria-label="Import report" role="status">
             <h2>Report</h2>
             <p>
               Import finished: {job.counts.succeeded} succeeded, {job.counts.skipped} skipped
@@ -1318,6 +1320,7 @@ export function App() {
                 <button
                   type="button"
                   class="import__secondary"
+                  aria-label={`Open import job: ${jobSourceLabel(jobRecord)}, ${statusLabel(jobRecord.status)}`}
                   onClick={() => void handleOpenJob(jobRecord)}
                 >
                   Open
