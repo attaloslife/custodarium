@@ -1,7 +1,7 @@
 # Manual and real-world verification playbook (pre-beta)
 
-**Date:** 2026-12-28 (release-prep updates 2026-12-29: 2 project-owned promo tiles prepared; isolated extension-target heap/extension-process measurement recorded for empty/2-product states)
-**Status:** ready-to-run human release gates for the prepared `v1.0.0-beta.1` candidate (2026-12-28). None of the items below are completed by the automated/headed benchmarks alone; record results only after actually running them. **MV-01 note:** an assisted automated walkthrough (`scripts/hardening/mv01-walkthrough-brave.mjs`, results in `docs/testing/HARDENING_RESULTS.md`) passed its machine-checkable checks on 2026-12-28, but the human screen-reader/AT and real zoom/High Contrast session below is still required and is not replaced by AX-tree results. Associated tracker issues: #3/#5 (storage/heap), #4 (archive/browser/OS), #8 (live retailers), #10 (release/store-policy/accessibility). The beta candidate packages, release notes, store submission packet, privacy policy, 5 synthetic store screenshots and 2 promo tiles are prepared but not published/tagged; isolated extension-target heap/process results complement but do not replace the human/real-library gates below.
+**Date:** 2026-12-28 (release-prep updates 2026-12-29: 2 project-owned promo tiles prepared; isolated extension-target heap/extension-process measurement recorded for empty/2-product states; MV-01 human Narrator/zoom/contrast/reduced-motion session completed by the project owner)
+**Status:** ready-to-run human release gates for the prepared `v1.0.0-beta.1` candidate (2026-12-28). None of the items below are completed by the automated/headed benchmarks alone; record results only after actually running them. **MV-01 note:** an assisted automated walkthrough (`scripts/hardening/mv01-walkthrough-brave.mjs`, results in `docs/testing/HARDENING_RESULTS.md`) passed its machine-checkable checks on 2026-12-28, and the human Windows Narrator/Brave/zoom/contrast/reduced-motion session below was completed on 2026-12-29 (recorded in the MV-01 section and sign-off table); this is a scoped walkthrough result, not a claim of complete WCAG or cross-AT/browser coverage. MV-02..MV-06 remain open. Associated tracker issues: #3/#5 (storage/heap), #4 (archive/browser/OS), #8 (live retailers), #10 (release/store-policy/accessibility). The beta candidate packages, release notes, store submission packet, privacy policy, 5 synthetic store screenshots and 2 promo tiles are prepared but not published/tagged; isolated extension-target heap/process results complement but do not replace the remaining human/real-library gates below.
 
 Use only disposable test profiles or synthetic/fixture data unless a gate specifically says to use your own library, and never attach private retailer pages, credentials, cookies, personal libraries or unlicensed screenshots to issues, commits or releases.
 
@@ -29,7 +29,15 @@ Use only disposable test profiles or synthetic/fixture data unless a gate specif
 
 **Result template:** `Date | OS | Browser | AT/version | Zoom | Steps 1-6 PASS/FAIL + notes | Tester`.
 
-## MV-02 — Real user photo-library responsiveness review
+**Human session result (2026-12-29) - PASS (project owner, self-reported):** Windows 11 Pro `10.0.26200`, Brave `159.1.101.63`, Windows Narrator `10.0.26100.8972`, disposable Brave profile, production unpacked `dist/brave-mv3` (`v1.0.0-beta.1`), synthetic local fixture pages served on `127.0.0.1`/`localhost` (no retailer pages, credentials or personal data). Steps 1-6 completed:
+- Popup, Quick Save, library/grid/table, bulk bar, product-detail tabs, thumbnail lightbox, New folder, rename/delete folder, Compare, Archives, Snapshot remove-cancel and Trash/restore/permanent-delete dialogs were navigated with Narrator and keyboard; user reported content and controls were read correctly and all dialogs/keyboard flows worked.
+- Advanced Save capture page and saved library detail were read line by line and the save completed; native optional host-permission prompt was also announced on a later attempt.
+- **Observation (browser UI, not extension UI):** on the first native host-permission prompt, Narrator did not announce the Brave permission bubble automatically; the user reached Allow/Deny by Tab. Allow and Deny were exercised; denying returned to the page/product with no partial-save reported (unit coverage in `tests/quick-save.test.ts` verifies denied saves do not persist partial data). The prompt is Brave's native browser UI and outside extension control; this is recorded as an assistive-technology/browser observation rather than a Custodarium defect.
+- **Zoom/reflow:** physical browser zoom at **200%** and **400%** tested across popup, dashboard, detail/lightbox, dialogs and capture flow; user reported everything remained readable with no clipped/unreachable controls or unintended page scrolling.
+- **Colour/motion:** light and dark schemes, **all four Windows contrast themes**, and disabled animation effects (`prefers-reduced-motion`) were tested; user reported all readable with no missing controls or focus issues.
+- **Scope:** Windows Brave + Narrator + synthetic fixtures only; Chrome/Firefox, macOS/Linux, other screen readers and real-library data are not covered by this result.
+
+## MV-02 - Real user photo-library responsiveness review
 
 **Covers:** real-photo-library responsiveness and synthetic-benchmark limitation (issues #3/#10). Automated evidence: `scripts/hardening/benchmark-image-dashboard.mjs` (2,000 synthetic JPEG/WebP products, 1440-320 px, 13/13 checks in Brave 159 + Playwright Chromium 147).
 
@@ -95,7 +103,7 @@ Use a disposable VM/test disk/profile with a hard quota/disk limit, seed a synth
 
 | Gate | Tested by | Date | Environment | Result/evidence link | Remaining action |
 |---|---|---|---|---|---|
-| MV-01 Accessibility/AT/zoom | | | | | Automated assisted pre-check passed 2026-12-28 (see `docs/testing/HARDENING_RESULTS.md`); human screen-reader/AT + real zoom/High Contrast session still required |
+| MV-01 Accessibility/AT/zoom | Project owner (self-reported) | 2026-12-29 | Windows 11 Pro `10.0.26200`, Brave `159.1.101.63`, Windows Narrator `10.0.26100.8972`, synthetic local fixtures | **PASS** for scoped human session (see MV-01 section above; automated pre-check 173 checks/0 issues in `docs/testing/HARDENING_RESULTS.md`) | None for scoped walkthrough; native Brave permission bubble was not auto-announced on first attempt (browser UI; reachable by Tab, later announced). Other OS/browsers/screen readers not covered |
 | MV-02 Real-photo library | | | | | |
 | MV-03 Cross-OS/Firefox/Chrome/real archives | | | | | |
 | MV-04 Live retailers | | | | | |
