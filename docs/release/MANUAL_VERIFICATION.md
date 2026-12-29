@@ -1,7 +1,7 @@
 # Manual and real-world verification playbook (pre-beta)
 
-**Date:** 2026-12-28
-**Status:** ready-to-run human release gates for the prepared `v1.0.0-beta.1` candidate (2026-12-28). None of the items below are completed by the automated/headed benchmarks alone; record results only after actually running them. **MV-01 note:** an assisted automated walkthrough (`scripts/hardening/mv01-walkthrough-brave.mjs`, results in `docs/testing/HARDENING_RESULTS.md`) passed its machine-checkable checks on 2026-12-28, but the human screen-reader/AT and real zoom/High Contrast session below is still required and is not replaced by AX-tree results. Associated tracker issues: #3/#5 (storage/heap), #4 (archive/browser/OS), #8 (live retailers), #10 (release/store-policy/accessibility). The beta candidate packages, release notes, store submission packet, privacy policy and synthetic store screenshots are prepared but not published/tagged.
+**Date:** 2026-12-28 (release-prep updates 2026-12-29: 2 project-owned promo tiles prepared; isolated extension-target heap/extension-process measurement recorded for empty/2-product states)
+**Status:** ready-to-run human release gates for the prepared `v1.0.0-beta.1` candidate (2026-12-28). None of the items below are completed by the automated/headed benchmarks alone; record results only after actually running them. **MV-01 note:** an assisted automated walkthrough (`scripts/hardening/mv01-walkthrough-brave.mjs`, results in `docs/testing/HARDENING_RESULTS.md`) passed its machine-checkable checks on 2026-12-28, but the human screen-reader/AT and real zoom/High Contrast session below is still required and is not replaced by AX-tree results. Associated tracker issues: #3/#5 (storage/heap), #4 (archive/browser/OS), #8 (live retailers), #10 (release/store-policy/accessibility). The beta candidate packages, release notes, store submission packet, privacy policy, 5 synthetic store screenshots and 2 promo tiles are prepared but not published/tagged; isolated extension-target heap/process results complement but do not replace the human/real-library gates below.
 
 Use only disposable test profiles or synthetic/fixture data unless a gate specifically says to use your own library, and never attach private retailer pages, credentials, cookies, personal libraries or unlicensed screenshots to issues, commits or releases.
 
@@ -100,6 +100,6 @@ Use a disposable VM/test disk/profile with a hard quota/disk limit, seed a synth
 | MV-03 Cross-OS/Firefox/Chrome/real archives | | | | | |
 | MV-04 Live retailers | | | | | |
 | MV-05 Store policy/consent/privacy URL | | | | | |
-| MV-06 Eviction/disk-full (optional) | | | | | |
+| MV-06 Eviction/disk-full (optional) | | | | | Automated isolated extension-target heap/extension-renderer measurement passed 2026-12-29 in Brave 159 + Playwright Chromium 147 on empty/2-product states (see `docs/testing/HARDENING_RESULTS.md`); forced eviction/disk-full remains optional/unrun |
 
 Update `docs/release/RELEASE_CHECKLIST.md` and GitHub issues #3/#4/#5/#8/#10 only with the actual recorded outcomes; leave items unchecked while unrun.

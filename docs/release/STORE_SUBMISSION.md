@@ -23,7 +23,7 @@ Custodarium is a local-first product library: save product details, one chosen o
 | Licence | Apache-2.0 (<https://github.com/attaloslife/custodarium/blob/main/LICENSE>) |
 | Source code / notices | <https://github.com/attaloslife/custodarium> / `THIRD_PARTY_NOTICES.md` |
 | Store screenshots | `docs/release/store-assets/01-library-grid.png`, `02-product-detail.png`, `03-compare.png`, `04-archives.png`, `05-table-view.png` (1280x800 synthetic demo data only; see `docs/release/ASSET_LICENSING.md`) |
-| Small/promo assets | Project-owned icons/vector masters in `assets/branding/` and `public/icon/` (final legal/trademark sign-off remains an owner gate) |
+| Small/promo assets | `docs/release/store-assets/promo-small-440x280.png` (small promo tile, 440x280) and `docs/release/store-assets/promo-marquee-1400x560.png` (marquee, 1400x560), generated 2026-12-29 from project-owned `assets/branding/logo-horizontal-dark.svg` by `scripts/release/generate-store-promo-assets.mjs`; icons/vector masters remain in `assets/branding/` and `public/icon/` (final legal/trademark sign-off remains an owner gate) |
 
 **Runtime validation note for reviewers:** automated archive/benchmark/e2e checks passed in Brave 159 and Playwright Chromium 147; branded Chrome/Edge/Firefox store-manual validation remains pending because current branded Chrome ignores command-line `--load-extension`. Do not claim full Chrome/Firefox compatibility in store copy until that manual/store validation is recorded. Primary beta target is Brave.
 
@@ -64,7 +64,7 @@ Use these consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and a
 ## Assets and legal checklist
 
 - [ ] Confirm the public privacy-policy URL (<https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>, verified reachable logged-out HTTP 200 on 2026-12-28) is acceptable in final store-policy/legal review and enter it in each store privacy field.
-- [ ] Confirm final logo/icon/font/trademark licensing and review the synthetic store screenshots/promo assets (`docs/release/ASSET_LICENSING.md`; provenance verified, legal/trademark sign-off remains open).
+- [ ] Confirm final logo/icon/font/trademark licensing and review the synthetic store screenshots and project-owned promo tiles (`docs/release/ASSET_LICENSING.md`; 5 screenshots + 2 promo tiles prepared; legal/trademark sign-off remains open).
 - [ ] Attach the built beta zip and SHA-256 checksum from `docs/release/RELEASE_NOTES_v1.0.0-beta.1.md`; verify manifest `version_name` (`1.0.0-beta.1`) matches the store beta version field and `version` (`1.0.0`) is accepted by the store.
 - [ ] Answer store data-use questions consistently with `PRIVACY.md`, `docs/security/DATA_HANDLING.md` and this document; confirm legal/store-policy review.
 - [ ] Review Brave/Chrome/Firefox policy differences for `unlimitedStorage`, optional host permissions and extension snapshots/sanitisation claims.

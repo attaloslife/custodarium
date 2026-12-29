@@ -14,7 +14,7 @@ Custodarium is a local-first, offline-capable product library for Brave (Chromiu
 - **Revisit updates:** consent-based diff on already-archived products with **Update All**, **Review Changes**, **Keep Original** and **Dismiss**; missing fields never clear known data and notes/folders/tags/links/originals are protected.
 - **Compare/link:** side-by-side offline comparison of selected or manually linked products, original-currency price/shipping/total with no conversion, transparent 5-star normalized weighted ratings and spec difference highlights.
 - **Portable archives:** `.custodarium` standard ZIP/ZIP64 library export/import (full, folder, product; merge/folder/replace import) with original bytes, SHA-256 checksums, JSON Schemas and cross-tool validation.
-- **Hardening:** 184 automated tests across 23 files, strict production CSP, minimal permissions, hostile archive/sanitizer validation, accessibility-tree/contrast/reflow/reduced-motion/keyboard audit plus the MV-01 assisted accessibility/keyboard/zoom/forced-colors walkthrough, 10k/50k and 2,000-image dashboard stress, headed Brave/Playwright Chromium 4.06 GiB archive round trips, headed Brave storage/idle/failure-mode checks and package verification. MV-01 fixes include nested focus traps with inert backgrounds, dialog descriptions/live status announcements, roving detail-tab keyboard navigation, accessible card status names, narrow table/capture/popup reflow fixes, duplicate-row contrast and forced-colors borders/outlines.
+- **Hardening:** 184 automated tests across 23 files, strict production CSP, minimal permissions, hostile archive/sanitizer validation, accessibility-tree/contrast/reflow/reduced-motion/keyboard audit plus the MV-01 assisted accessibility/keyboard/zoom/forced-colors walkthrough, 10k/50k and 2,000-image dashboard stress, headed Brave/Playwright Chromium 4.06 GiB archive round trips, headed Brave storage/idle/failure-mode checks, isolated extension-target heap/extension-process checks in Brave 159 + Playwright Chromium 147 (7/7 each, empty/2-product states, 2026-12-29) and package verification. MV-01 fixes include nested focus traps with inert backgrounds, dialog descriptions/live status announcements, roving detail-tab keyboard navigation, accessible card status names, narrow table/capture/popup reflow fixes, duplicate-row contrast and forced-colors borders/outlines.
 
 ## Artifacts and checksums
 
@@ -69,7 +69,7 @@ These remain explicit release gates; see [`MANUAL_VERIFICATION.md`](MANUAL_VERIF
 - Manual cross-OS macOS/Linux, Firefox, branded Chrome runtime and real-user multi-GB `.custodarium` archive round trips (synthetic 4.06 GiB round trips pass in Brave 159 and Playwright Chromium 147; user-reported manual full export/import and 2-/3-product compare smoke passed earlier).
 - Live signed-in/regional Amazon, AliExpress and eBay verification with documented fallbacks and no credential/cookie collection (synthetic fixture tests pass; Amazon has an earlier user-reported live smoke only).
 - Store-policy/consent-flow validation in each store, store account submissions, public privacy-policy URL verification, final logo/font/trademark legal sign-off and independent third-party security audit.
-- Optional destructive forced storage-eviction/real disk-full observation and isolated extension-heap measurement beyond the whole-tree idle bound.
+- Optional destructive forced storage-eviction/real disk-full observation and large real-library memory measurement (isolated extension-target heap/extension-process checks passed in empty/2-product states in Brave 159 and Playwright Chromium 147 on 2026-12-29; whole-tree idle bounds are recorded in `docs/testing/HARDENING_RESULTS.md`).
 - Dev-toolchain `npm audit` advisories remain in build-only packages; `npm audit --omit=dev` reports zero runtime vulnerabilities.
 - Browser bookmark import is deferred; Turkish localisation, Chrome stable and Firefox are later milestones.
 
@@ -82,3 +82,8 @@ Synthetic 1280x800 store-listing screenshots (generated demo data and placeholde
 - `03-compare.png`
 - `04-archives.png`
 - `05-table-view.png`
+
+Project-owned promotional tiles (generated 2026-12-29 from `assets/branding/logo-horizontal-dark.svg` with system fallback fonts and local inline rendering only; no external network/third-party assets) are in [`store-assets/`](store-assets/) and can be regenerated with `node scripts/release/generate-store-promo-assets.mjs`:
+
+- `promo-small-440x280.png` (440x280, 11,381 bytes)
+- `promo-marquee-1400x560.png` (1400x560, 31,326 bytes)
