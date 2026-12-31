@@ -51,6 +51,12 @@ export interface ListDiscoveryAdapterDescriptor {
   id: RetailerId;
   name: string;
   pageType: 'wishlist' | 'cart' | 'watchlist';
+  /**
+   * True when this retailer's list pages render additional cards lazily as the
+   * page scrolls. The popup then runs a bounded, user-initiated scroll scan and
+   * merges discovery snapshots instead of only reading the initially rendered DOM.
+   */
+  lazyLoadedItems?: boolean;
   discover: (
     providedDocument?: Document,
     providedPageUrl?: string,

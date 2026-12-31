@@ -100,6 +100,7 @@ export function listDiscoveryAdapterForUrl(
         id: 'aliexpress',
         name: 'AliExpress',
         pageType,
+        lazyLoadedItems: true,
         discover: discoverAliExpressListInPage,
       };
     }

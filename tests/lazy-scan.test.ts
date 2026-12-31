@@ -1,0 +1,304 @@
+import { JSDOM } from 'jsdom';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  mergeListDiscoveries,
+  scanLazyList,
+  type LazyListScrollStepResult,
+} from '../src/bulk/lazy-scan';
+import {
+  restoreListScrollInPage,
+  scrollListPageStepInPage,
+} from '../src/bulk/lazy-scroll-page';
+import { discoverAliExpressListInPage } from '../src/retailers/aliexpress/discover-page';
+import type {
+  RetailerDiscoveredItem,
+  RetailerListDiscoveryResult,
+} from '../src/retailers/shared/types';
+import { listDiscoveryAdapterForUrl } from '../src/retailers/registry';
+
+function item(id: string, overrides: Partial<RetailerDiscoveredItem> = {}): RetailerDiscoveredItem {
+  return {
+    retailer: 'aliexpress',
+    retailerProductId: id,
+    title: `Product ${id}`,
+    url: `https://www.aliexpress.com/item/${id}.html`,
+    listType: 'wishlist',
+    position: 0,
+    ...overrides,
+  };
+}
+
+function discovery(...items: RetailerDiscoveredItem[]): RetailerListDiscoveryResult {
+  return {
+    retailer: 'aliexpress',
+    pageType: 'wishlist',
+    items: items.map((entry, index) => ({ ...entry, position: index })),
+  };
+}
+
+function step(overrides: Partial<LazyListScrollStepResult> = {}): LazyListScrollStepResult {
+  return {
+    atBottom: false,
+    changed: true,
+    scrollHeight: 3000,
+    scrollY: 400,
+    scrollYBefore: 100,
+    itemCount: 1,
+    ...overrides,
+  };
+}
+
+describe('lazy list scroll scan', () => {
+  it('marks only AliExpress list adapters as lazily loaded', () => {
+    expect(
+      listDiscoveryAdapterForUrl('https://www.aliexpress.com/p/wishlist/index.html')
+        ?.lazyLoadedItems,
+    ).toBe(true);
+    expect(
+      listDiscoveryAdapterForUrl('https://www.amazon.de/hz/wishlist/ls/abc')?.lazyLoadedItems,
+    ).toBeUndefined();
+  });
+
+  it('merges snapshots without duplicates, fills missing fields and reindexes positions', () => {
+    const merged = mergeListDiscoveries(
+      discovery(
+        item('1001', { imageUrl: 'https://img.test/a.jpg', position: 2 }),
+        item('1002'),
+      ),
+      discovery(
+        item('1002', { priceText: 'US $9.99', title: 'Changed title' }),
+        item('1003', { position: 1 }),
+      ),
+    );
+    expect(merged.pageType).toBe('wishlist');
+    expect(merged.items.map((entry) => [entry.retailerProductId, entry.position])).toEqual([
+      ['1001', 0],
+      ['1002', 1],
+      ['1003', 2],
+    ]);
+    expect(merged.items[0]?.imageUrl).toBe('https://img.test/a.jpg');
+    expect(merged.items[1]?.title).toBe('Product 1002');
+    expect(merged.items[1]?.priceText).toBe('US $9.99');
+  });
+
+  it('scrolls and merges lazy-loaded items, then restores the original scroll offset', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    const snapshots = [
+      discovery(item('1001')),
+      discovery(item('1001'), item('1002')),
+      discovery(item('1001'), item('1002'), item('1003')),
+    ];
+    let discoverCalls = 0;
+    const scrollStep = vi
+      .fn<() => Promise<LazyListScrollStepResult>>()
+      .mockResolvedValueOnce(step({ atBottom: false, changed: true, scrollYBefore: 140, scrollY: 900 }))
+      .mockResolvedValueOnce(step({ atBottom: false, changed: true, scrollYBefore: 900, scrollY: 1600 }))
+      .mockResolvedValueOnce(step({ atBottom: false, changed: true, scrollYBefore: 1600, scrollY: 2300 }))
+      .mockResolvedValueOnce(step({ atBottom: true, changed: false, scrollYBefore: 2300, scrollY: 2300 }));
+    const progress = vi.fn();
+    const result = await scanLazyList({
+      initial: snapshots[0]!,
+      discover: async () => snapshots[Math.min(discoverCalls++, snapshots.length - 1)]!,
+      scrollStep,
+      restoreScroll,
+      onProgress: progress,
+    });
+    expect(result.discovery.items.map((entry) => entry.retailerProductId)).toEqual([
+      '1001',
+      '1002',
+      '1003',
+    ]);
+    expect(result.steps).toBe(4);
+    expect(result.limited).toBe(false);
+    expect(result.scrolled).toBe(true);
+    expect(restoreScroll).toHaveBeenCalledTimes(1);
+    expect(restoreScroll).toHaveBeenCalledWith(140);
+    expect(progress).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops at the end of a short list after one bottom check and still restores scroll', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    const scrollStep = vi.fn(async () =>
+      step({ atBottom: true, changed: false, scrollYBefore: 0, scrollY: 0 }),
+    );
+    const result = await scanLazyList({
+      initial: discovery(item('1001')),
+      discover: async () => discovery(item('1001')),
+      scrollStep,
+      restoreScroll,
+    });
+    expect(result.steps).toBe(1);
+    expect(result.limited).toBe(false);
+    expect(result.scrolled).toBe(false);
+    expect(result.discovery.items).toHaveLength(1);
+    expect(restoreScroll).toHaveBeenCalledWith(0);
+  });
+
+  it('flags the scan as limited when the step or time budget stops it early', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    let clock = 0;
+    const result = await scanLazyList({
+      initial: discovery(item('1001')),
+      discover: async () => discovery(item('1001')),
+      scrollStep: async () => step({ atBottom: false, changed: true, scrollYBefore: 250 }),
+      restoreScroll,
+      maxSteps: 2,
+      maxDurationMs: 10_000,
+      now: () => {
+        const value = clock;
+        clock += 100;
+        return value;
+      },
+    });
+    expect(result.steps).toBe(2);
+    expect(result.limited).toBe(true);
+    expect(restoreScroll).toHaveBeenCalledWith(250);
+
+    clock = 0;
+    const timedOut = await scanLazyList({
+      initial: discovery(item('1001')),
+      discover: async () => discovery(item('1001')),
+      scrollStep: async () => step({ atBottom: false, changed: true, scrollYBefore: 50 }),
+      restoreScroll,
+      maxSteps: 50,
+      maxDurationMs: 50,
+      now: () => {
+        const value = clock;
+        clock += 40;
+        return value;
+      },
+    });
+    expect(timedOut.limited).toBe(true);
+    expect(timedOut.steps).toBeLessThanOrEqual(2);
+  });
+
+  it('caps merged items at maxItems and marks the result limited', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    let n = 0;
+    const result = await scanLazyList({
+      initial: discovery(item('1001'), item('1002')),
+      discover: async () => discovery(item('1001'), item('1002'), item(`100${++n + 2}`)),
+      scrollStep: async () => step({ atBottom: false, changed: true, scrollYBefore: 300 }),
+      restoreScroll,
+      maxItems: 3,
+      maxSteps: 10,
+    });
+    expect(result.discovery.items).toHaveLength(3);
+    expect(result.limited).toBe(true);
+    expect(restoreScroll).toHaveBeenCalledWith(300);
+  });
+
+  it('restores the scroll offset if a discovery call fails', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    await expect(
+      scanLazyList({
+        initial: discovery(item('1001')),
+        discover: async () => {
+          throw new Error('tab closed');
+        },
+        scrollStep: async () => step({ scrollYBefore: 420 }),
+        restoreScroll,
+      }),
+    ).rejects.toThrow('tab closed');
+    expect(restoreScroll).toHaveBeenCalledWith(420);
+  });
+
+  it('discovers lazily appended AliExpress wishlist cards while scrolling and restores scroll', async () => {
+    const total = 8;
+    let loaded = 2;
+    let scrollY = 250;
+    const viewport = 800;
+    const dom = new JSDOM(
+      '<!doctype html><html><body><main id="items"></main></body></html>',
+      { url: 'https://www.aliexpress.com/p/wishlist/index.html' },
+    );
+    const { window } = dom;
+    const { document } = window;
+    const container = document.querySelector('#items')!;
+    const render = () => {
+      container.innerHTML = Array.from({ length: loaded }, (_, index) => {
+        const id = `100500000000${String(index).padStart(4, '0')}`;
+        return `<div class="product-card" data-product-id="${id}">
+          <a href="/item/${id}.html">Lazy Wishlist Product ${index}</a>
+          <img src="https://ae01.alicdn.com/kf/S${index}.jpg" />
+          <span class="price--current">US $${10 + index}.00</span>
+        </div>`;
+      }).join('');
+    };
+    render();
+    const currentHeight = () => Math.max(viewport, loaded * 600);
+    let pendingLoad = false;
+    const maybeLoadMore = () => {
+      if (pendingLoad || loaded >= total) return;
+      if (scrollY + viewport >= currentHeight() - 200) {
+        pendingLoad = true;
+        setTimeout(() => {
+          pendingLoad = false;
+          loaded = Math.min(total, loaded + 2);
+          render();
+        }, 250);
+      }
+    };
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: currentHeight,
+    });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: viewport,
+    });
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollY,
+      set: (value: number) => {
+        scrollY = Math.max(0, Math.min(value, currentHeight() - viewport));
+      },
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewport });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: (_x: number, y: number) => {
+        scrollY = Math.max(0, Math.min(y, currentHeight() - viewport));
+        maybeLoadMore();
+      },
+    });
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    for (const key of ['window', 'document', 'location'] as const) {
+      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value: key === 'window' ? window : key === 'document' ? document : window.location,
+        configurable: true,
+        writable: true,
+      });
+    }
+    vi.useFakeTimers();
+    try {
+      const initial = discoverAliExpressListInPage();
+      expect(initial.items).toHaveLength(2);
+      const scanPromise = scanLazyList({
+        initial,
+        discover: async () => discoverAliExpressListInPage(),
+        scrollStep: scrollListPageStepInPage,
+        restoreScroll: async (y) => restoreListScrollInPage(y),
+        maxDurationMs: 30_000,
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      const result = await scanPromise;
+      expect(result.limited).toBe(false);
+      expect(result.discovery.items).toHaveLength(total);
+      expect(result.discovery.items.map((entry) => entry.title)).toEqual(
+        Array.from({ length: total }, (_, index) => `Lazy Wishlist Product ${index}`),
+      );
+      expect(result.discovery.items.every((entry, index) => entry.position === index)).toBe(true);
+      expect(scrollY).toBe(250);
+    } finally {
+      vi.useRealTimers();
+      dom.window.close();
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  });
+});

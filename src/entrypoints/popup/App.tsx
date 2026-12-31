@@ -32,19 +32,29 @@ import {
 import { captureSnapshotFromTab } from '../../snapshots/capture';
 import { sanitizeSnapshotHtml } from '../../snapshots/sanitize';
 import { discoveryToHandoff, storeImportHandoff } from '../../bulk/handoff';
+import {
+  scanLazyList,
+  type LazyListScrollStepResult,
+} from '../../bulk/lazy-scan';
+import {
+  restoreListScrollInPage,
+  scrollListPageStepInPage,
+} from '../../bulk/lazy-scroll-page';
 import { getAppVersion, openDashboard } from '../../utils/extension';
 import { captureAdapterForUrl, listDiscoveryAdapterForUrl } from '../../retailers/registry';
 import type { RetailerListDiscoveryResult } from '../../retailers/shared/types';
 import { extractPageProduct } from '../../retailers/universal/extract-page';
 
 type PopupState =
-  | { status: 'loading' }
+  | { status: 'loading'; message?: string }
   | { status: 'error'; message: string; tabId: number | null; tabUrl: string; tabTitle: string }
   | {
       status: 'list-ready';
       discovery: RetailerListDiscoveryResult;
       tabId: number;
       tabUrl: string;
+      scrolledList?: boolean;
+      scanLimited?: boolean;
     }
   | { status: 'ready'; candidate: ExtractedCandidate; tabId: number; duplicate?: ProductRecord }
   | { status: 'saving'; candidate: ExtractedCandidate; tabId: number }
@@ -147,7 +157,9 @@ function PopupThumbnail({ url, alt }: { url: string; alt: string }) {
 }
 
 export function App() {
-  const [state, setState] = useState<PopupState>({ status: 'loading' });
+  const [state, setState] = useState<PopupState>({
+    status: 'loading',
+  });
   const [selectedImageUrl, setSelectedImageUrl] = useState('');
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [destinationFolderId, setDestinationFolderId] = useState('');
@@ -222,11 +234,72 @@ export function App() {
         const listAdapter = tab.url ? listDiscoveryAdapterForUrl(tab.url) : null;
         if (tab.url && listAdapter) {
           const listUrl = tab.url;
-          const injection = await browser.scripting.executeScript({
-            target: { tabId: tab.id },
-            func: listAdapter.discover,
-          });
-          const discovery = injection[0]?.result as RetailerListDiscoveryResult | undefined;
+          const tabId = tab.id;
+          const discoverOnce = async (): Promise<RetailerListDiscoveryResult | undefined> => {
+            const injection = await browser.scripting.executeScript({
+              target: { tabId },
+              func: listAdapter.discover,
+            });
+            return injection[0]?.result as RetailerListDiscoveryResult | undefined;
+          };
+          let discovery = await discoverOnce();
+          let scrolledList = false;
+          let scanLimited = false;
+          if (listAdapter.lazyLoadedItems) {
+            const initial: RetailerListDiscoveryResult = discovery ?? {
+              retailer: listAdapter.id,
+              pageType: listAdapter.pageType,
+              items: [],
+            };
+            if (!cancelled) {
+              setState({
+                status: 'loading',
+                message: 'Scrolling the list to load all products. Your scroll position will be restored.',
+              });
+            }
+            const scan = await scanLazyList({
+              initial,
+              discover: async () => {
+                const next = await discoverOnce();
+                return next ?? { ...initial, items: [] };
+              },
+              scrollStep: async () => {
+                const stepInjection = await browser.scripting.executeScript({
+                  target: { tabId },
+                  func: scrollListPageStepInPage,
+                });
+                const step = stepInjection[0]?.result as LazyListScrollStepResult | undefined;
+                return (
+                  step ?? {
+                    atBottom: true,
+                    changed: false,
+                    scrollHeight: 0,
+                    scrollY: 0,
+                    scrollYBefore: 0,
+                    itemCount: initial.items.length,
+                  }
+                );
+              },
+              restoreScroll: async (scrollY) => {
+                await browser.scripting.executeScript({
+                  target: { tabId },
+                  func: restoreListScrollInPage,
+                  args: [scrollY],
+                });
+              },
+              onProgress: (items) => {
+                if (!cancelled) {
+                  setState({
+                    status: 'loading',
+                    message: `Scrolling the list to load all products. ${items.length} product${items.length === 1 ? '' : 's'} found so far.`,
+                  });
+                }
+              },
+            });
+            discovery = scan.discovery;
+            scrolledList = scan.scrolled;
+            scanLimited = scan.limited;
+          }
           if (!discovery || discovery.items.length === 0) {
             throw new Error(
               'No products were found on this list page. Open a populated wishlist, watchlist or cart page to import.',
@@ -236,8 +309,10 @@ export function App() {
             setState({
               status: 'list-ready',
               discovery,
-              tabId: tab.id,
+              tabId,
               tabUrl: listUrl,
+              scrolledList,
+              scanLimited,
             });
           }
           return;
@@ -540,7 +615,7 @@ export function App() {
 
       {state.status === 'loading' ? (
         <p class="popup__status" role="status">
-          Reading product information from this page…
+          {state.message ?? 'Reading product information from this page…'}
         </p>
       ) : null}
 
@@ -561,6 +636,18 @@ export function App() {
             {state.discovery.items.length === 1 ? '' : 's'} found on this page
             {state.discovery.nextPageUrl ? ' · more pages available in the importer' : ''}
           </p>
+          {state.scanLimited ? (
+            <p class="muted popup__meta">
+              The automatic list scan stopped at its limit, so only the products loaded so far
+              are shown. Scroll further on the page and reopen Custodarium for the rest.
+            </p>
+          ) : null}
+          {state.scrolledList ? (
+            <p class="muted popup__meta">
+              Custodarium scrolled through the list to load lazily rendered products, then returned
+              the tab to your previous scroll position.
+            </p>
+          ) : null}
           <ul class="popup__import-list">
             {state.discovery.items.slice(0, 4).map((item) => (
               <li key={`${item.retailerProductId}:${item.url}`}>{item.title}</li>

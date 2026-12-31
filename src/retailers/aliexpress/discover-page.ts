@@ -3,8 +3,10 @@ import type { RetailerListDiscoveryResult } from '../shared/types';
 /**
  * Read-only list discovery for AliExpress wishlist/cart pages.
  * Self-contained for chrome.scripting.executeScript({ func }) and direct calls on a parsed
- * DOMParser document. Never clicks, mutates, paginates automatically or bypasses
- * authentication/CAPTCHA; returns visible items only.
+ * DOMParser document. Never clicks, navigates, mutates or bypasses authentication/CAPTCHA;
+ * returns the cards currently rendered in the DOM. For lazily loaded lists the popup runs a
+ * separate bounded, user-initiated scroll step (see src/bulk/lazy-scroll-page.ts) and merges
+ * successive snapshots.
  */
 export function discoverAliExpressListInPage(
   providedDocument?: Document,
@@ -12,7 +14,7 @@ export function discoverAliExpressListInPage(
 ): RetailerListDiscoveryResult {
   const rootDocument: Document = providedDocument ?? document;
   const pageUrl: string = providedPageUrl ?? location.href;
-  const MAX_ITEMS = 200;
+  const MAX_ITEMS = 500;
   const result: RetailerListDiscoveryResult = {
     retailer: 'aliexpress',
     pageType: 'unknown',
