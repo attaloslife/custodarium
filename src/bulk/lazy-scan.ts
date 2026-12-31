@@ -32,9 +32,9 @@ export interface LazyListScanResult {
   scrolled: boolean;
 }
 
-export const LAZY_LIST_SCAN_DEFAULT_MAX_STEPS = 45;
+export const LAZY_LIST_SCAN_DEFAULT_MAX_STEPS = 90;
 export const LAZY_LIST_SCAN_DEFAULT_MAX_ITEMS = 500;
-export const LAZY_LIST_SCAN_DEFAULT_MAX_DURATION_MS = 25_000;
+export const LAZY_LIST_SCAN_DEFAULT_MAX_DURATION_MS = 45_000;
 export const LAZY_LIST_SCAN_DEFAULT_STALLED_STEPS = 4;
 
 function itemKey(item: RetailerDiscoveredItem): string {
@@ -117,7 +117,8 @@ export async function scanLazyList(
       const beforeCount = discovery.items.length;
       const step = await options.scrollStep();
       steps += 1;
-      if (step.scrollY !== step.scrollYBefore) scrolled = true;
+      const moved = step.scrollY !== step.scrollYBefore;
+      if (moved) scrolled = true;
       if (restoreY === null) restoreY = step.scrollYBefore;
       discovery = mergeListDiscoveries(discovery, await options.discover());
       if (discovery.items.length >= maxItems) {
@@ -127,15 +128,22 @@ export async function scanLazyList(
         break;
       }
       const gained = discovery.items.length - beforeCount;
-      stalled = gained > 0 ? 0 : stalled + 1;
+      // Scrolling through already-rendered cards yields no new items yet, but it
+      // is real progress toward the next lazy-load trigger; only count a step as
+      // stalled when neither new products nor scroll movement happened.
+      stalled = gained > 0 || moved ? 0 : stalled + 1;
       options.onProgress?.(discovery.items, steps);
-      if (step.atBottom && stalled >= 2) {
+      if (step.atBottom && gained === 0) {
+        // The scroll step already waited and nudged at the bottom for lazy
+        // content; no further products appeared, so this is the end of the list.
         reachedEnd = true;
         break;
       }
       if (!step.changed && stalled >= 1) {
-        // No scrolling happened (e.g. page height changed or an inner container
-        // prevented scrolling) and no products appeared; stop instead of looping.
+        // No scrolling happened (e.g. an inner container prevented scrolling)
+        // and no products appeared; stop instead of looping. The scroll step
+        // already waited/poked near the bottom, so a non-limited stop at the
+        // bottom is treated as the end of the list.
         if (!step.atBottom) limited = true;
         break;
       }

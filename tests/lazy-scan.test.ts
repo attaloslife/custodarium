@@ -134,6 +134,51 @@ describe('lazy list scroll scan', () => {
     expect(restoreScroll).toHaveBeenCalledWith(0);
   });
 
+  it('keeps scanning through already-known items beyond stalledSteps before the next lazy batch', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    const initial = discovery(item('1001'));
+    const afterFirstBatch = discovery(item('1001'), item('1002'));
+    const finalBatch = discovery(item('1001'), item('1002'), item('1003'));
+    let discoverCalls = 0;
+    const snapshots = [
+      afterFirstBatch,
+      afterFirstBatch,
+      afterFirstBatch,
+      afterFirstBatch,
+      afterFirstBatch,
+      afterFirstBatch,
+      finalBatch,
+      finalBatch,
+    ];
+    const scrollStep = vi.fn(async () => {
+      const index = discoverCalls;
+      return step({
+        atBottom: index >= 6,
+        changed: index !== 7,
+        scrollYBefore: 100 + index * 500,
+        scrollY: index < 7 ? 100 + (index + 1) * 500 : 100 + index * 500,
+      });
+    });
+    const result = await scanLazyList({
+      initial,
+      discover: async () => snapshots[Math.min(discoverCalls++, snapshots.length - 1)]!,
+      scrollStep,
+      restoreScroll,
+      maxSteps: 20,
+      maxDurationMs: 60_000,
+    });
+    expect(scrollStep).toHaveBeenCalledTimes(8);
+    expect(result.steps).toBe(8);
+    expect(result.limited).toBe(false);
+    expect(result.scrolled).toBe(true);
+    expect(result.discovery.items.map((entry) => entry.retailerProductId)).toEqual([
+      '1001',
+      '1002',
+      '1003',
+    ]);
+    expect(restoreScroll).toHaveBeenCalledWith(100);
+  });
+
   it('flags the scan as limited when the step or time budget stops it early', async () => {
     const restoreScroll = vi.fn(async () => undefined);
     let clock = 0;
@@ -236,7 +281,7 @@ describe('lazy list scroll scan', () => {
           pendingLoad = false;
           loaded = Math.min(total, loaded + 2);
           render();
-        }, 250);
+        }, 1500);
       }
     };
     Object.defineProperty(document.documentElement, 'scrollHeight', {
@@ -283,7 +328,7 @@ describe('lazy list scroll scan', () => {
         restoreScroll: async (y) => restoreListScrollInPage(y),
         maxDurationMs: 30_000,
       });
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(75_000);
       const result = await scanPromise;
       expect(result.limited).toBe(false);
       expect(result.discovery.items).toHaveLength(total);
