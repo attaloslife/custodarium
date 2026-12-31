@@ -79,6 +79,14 @@ For each retailer and each row, use your own account/session only if you choose 
 
 For each row record: `Date | Retailer/domain/region | Browser | Page type | Result/fields captured | Fallback observed | Privacy/read-only check | Tester`. Add any required extractor/fallback fixes with synthetic regression tests; do not commit live private pages.
 
+**Observed partial evidence (2026-12-31, project owner self-reported; Windows 11 Pro, Brave, real signed-in AliExpress wishlist):**
+
+| Date | Retailer/domain/region | Browser | Page type | Result/fields captured | Fallback observed | Privacy/read-only check | Tester |
+|---|---|---|---|---|---|---|---|
+| 2026-12-31 | AliExpress (wishlist; region not recorded) | Brave 159 (unpacked `dist/brave-mv3`) | Wishlist import, 17 items | First attempt: 12 imported, 5 failed with `Could not extract product information: Product name is required.` | After expanding list-card metadata fallback to extraction failures and reloading: re-run of remaining 5 reported `5 succeeded, 0 skipped (already in library), 0 failed.` Those 5 were saved from visible list-card metadata, not full product-page extraction | No credentials, cookies, private page HTML or personal product data collected/committed; read-only user-initiated import | Project owner |
+
+This is partial live evidence only; it confirms the observed AliExpress wishlist fallback path in that environment. Full product-page extraction for those blocked pages, optional AliExpress thumbnails/full-details flow, cart, other AliExpress regional/account variants, Amazon and eBay rows remain unverified. **MV-04 stays open.**
+
 **Related decision:** browser bookmark import remains deferred (no `bookmarks` permission requested); record that it is not part of beta and no bookmark permission/access is claimed.
 
 ## MV-05 — Store-policy, consent-flow and public-page validation
@@ -106,7 +114,7 @@ Use a disposable VM/test disk/profile with a hard quota/disk limit, seed a synth
 | MV-01 Accessibility/AT/zoom | Project owner (self-reported) | 2026-12-29 | Windows 11 Pro `10.0.26200`, Brave `159.1.101.63`, Windows Narrator `10.0.26100.8972`, synthetic local fixtures | **PASS** for scoped human session (see MV-01 section above; automated pre-check 173 checks/0 issues in `docs/testing/HARDENING_RESULTS.md`) | None for scoped walkthrough; native Brave permission bubble was not auto-announced on first attempt (browser UI; reachable by Tab, later announced). Other OS/browsers/screen readers not covered |
 | MV-02 Real-photo library | | | | | |
 | MV-03 Cross-OS/Firefox/Chrome/real archives | | | | | |
-| MV-04 Live retailers | | | | | |
+| MV-04 Live retailers | Project owner (self-reported) | 2026-12-31 | Windows 11 Pro, Brave 159, real signed-in AliExpress wishlist (17 items) | **PARTIAL only:** 12 imported on first attempt; 5 extraction failures fixed via list-card metadata fallback and all 5 then imported (`5 succeeded, 0 skipped, 0 failed`); see MV-04 section above. Not full MV-04 completion | Amazon/eBay rows, AliExpress cart/product-page/optional full-details/regional variants, and full product extraction for blocked pages remain unverified; gate stays open |
 | MV-05 Store policy/consent/privacy URL | | | | | |
 | MV-06 Eviction/disk-full (optional) | | | | | Automated isolated extension-target heap/extension-renderer measurement passed 2026-12-29 in Brave 159 + Playwright Chromium 147 on empty/2-product states (see `docs/testing/HARDENING_RESULTS.md`); forced eviction/disk-full remains optional/unrun |
 
