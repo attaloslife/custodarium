@@ -248,7 +248,8 @@ export class BulkImportRunner {
         }
         // List-discovered items (not pasted URLs) can still be saved from genuine list-card
         // metadata when the product page cannot be fetched (e.g. cross-origin regional
-        // redirect blocked by CORS). Full enrichment is always preferred when available.
+        // redirect blocked by CORS) or cannot be extracted (e.g. a blocked/JS-only page
+        // with no product-name DOM). Full enrichment is always preferred when available.
         const listFallback =
           this.job.sourceType !== 'pasted-urls' && isListMetadataFallbackError(message)
             ? buildListMetadataCandidate(item)

@@ -477,8 +477,12 @@ async function main() {
     );
 
     const imported = results.database.products.find((product) => product.retailerProductId === 'B0OK000001');
+    const fallbackProduct = results.database.products.find(
+      (product) => product.retailerProductId === 'B0FAIL00003',
+    );
     const createdFolder = results.database.folders.find((folder) => folder.name === 'Imported Batch');
     results.importedProduct = imported ?? null;
+    results.fallbackProduct = fallbackProduct ?? null;
     results.assertions = {
       folderCreatedAndSelected:
         Boolean(createdFolder) &&
@@ -503,19 +507,19 @@ async function main() {
         results.preview.checkedCount === 2,
       startSelectedCount: results.preview.startButton.includes('Start import (2 selected)'),
       completedReport:
-        results.report.text.includes('Import finished: 1 succeeded, 0 skipped') &&
-        results.report.text.includes('1 failed') &&
+        results.report.text.includes('Import finished: 2 succeeded, 0 skipped') &&
+        results.report.text.includes('0 failed') &&
         results.report.status.trim() === 'Completed',
       queueStatuses:
         results.report.queue.some((item) => item.status === 'succeeded' && item.title === 'Imported Drill One') &&
         results.report.queue.some(
           (item) =>
-            item.status === 'failed' &&
+            item.status === 'succeeded' &&
             item.title === 'Broken Product' &&
             item.attempts.includes('attempts: 3') &&
-            item.error.includes('Product name is required'),
+            item.error === '',
         ),
-      retryFailedButton: results.report.retryButton,
+      noRetryFailedButton: !results.report.retryButton,
       databaseCounts: (() => {
         const job = results.database.jobs[0];
         const importedEntry = Array.isArray(job?.queue)
@@ -526,8 +530,8 @@ async function main() {
           job?.status === 'completed' &&
           job?.counts?.discovered === 2 &&
           job?.counts?.processed === 2 &&
-          job?.counts?.succeeded === 1 &&
-          job?.counts?.failed === 1 &&
+          job?.counts?.succeeded === 2 &&
+          job?.counts?.failed === 0 &&
           Boolean(createdFolder) &&
           job?.destinationFolderId === createdFolder.id &&
           importedEntry?.selectedImageUrl === `${base}/img/side.png`
@@ -537,11 +541,20 @@ async function main() {
         imported?.name === 'Imported Drill One' &&
         imported?.price?.amount === '10.00' &&
         imported?.price?.currency === 'EUR' &&
-        results.database.products.length === 2,
+        results.database.products.length === 3,
+      fallbackSavedWithoutInventingFields:
+        fallbackProduct?.name === 'Broken Product' &&
+        fallbackProduct?.retailerProductId === 'B0FAIL00003' &&
+        fallbackProduct?.price == null &&
+        !results.database.productAssets.some((link) => link.productId === fallbackProduct?.id),
       folderAssigned: results.database.productFolders.some(
         (entry) =>
           entry.productId === imported?.id && entry.folderId === createdFolder?.id,
-      ),
+      ) &&
+        results.database.productFolders.some(
+          (entry) =>
+            entry.productId === fallbackProduct?.id && entry.folderId === createdFolder?.id,
+        ),
       primaryImageAndThumbnail:
         results.database.assetCount === 1 &&
         results.database.thumbnailCount === 1 &&
@@ -550,8 +563,8 @@ async function main() {
         ),
       recentJobPersisted:
         results.recentJobs.includes('Completed') &&
-        results.recentJobs.includes('1 succeeded') &&
-        results.recentJobs.includes('1 failed'),
+        results.recentJobs.includes('2 succeeded') &&
+        results.recentJobs.includes('0 failed'),
       noExtraTabsOpened:
         results.tabCountBefore > 0 && results.tabCountBefore === results.tabCountAfter,
     };

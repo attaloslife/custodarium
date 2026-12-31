@@ -1,14 +1,20 @@
 import { createEmptyCandidate, type ExtractedCandidate } from '../capture/types';
 import type { BulkImportItem } from './types';
 
-const CURRENCY_PATTERN =
-  /\b(USD|EUR|GBP|TRY|CAD|AUD|BRL|RUB|JPY|INR|PLN|SEK|KRW|NOK|DKK|CHF|MXN|SGD|HKD|AED|SAR|ZAR)\b/i;
-
+/**
+ * Errors where the list card itself is still genuine usable metadata: the product page
+ * could not be fetched/read (network, CORS, HTTP block, empty/oversized response) or its
+ * HTML did not yield a valid product (for example a JS-only/blocked page with no name).
+ * Unknown/internal errors still fail the item so real problems are not hidden.
+ */
 export function isListMetadataFallbackError(message: string): boolean {
-  return /failed to fetch|could not fetch|network error|network request failed|timed out fetching|load failed|\bcors\b/i.test(
+  return /failed to fetch|could not fetch|network error|network request failed|timed out fetching|load failed|\bcors\b|could not extract product information|product name is required|product page request failed|did not return html|page is too large to import|source list tab|empty product page/i.test(
     message,
   );
 }
+
+const CURRENCY_PATTERN =
+  /\b(USD|EUR|GBP|TRY|CAD|AUD|BRL|RUB|JPY|INR|PLN|SEK|KRW|NOK|DKK|CHF|MXN|SGD|HKD|AED|SAR|ZAR)\b/i;
 
 export function parseListPriceText(raw: string | undefined): {
   amount: string;
@@ -145,9 +151,10 @@ export function mergeListMetadataIntoExtracted(
 /**
  * Build a legitimate metadata-only candidate from a list-discovery card when the full
  * product page cannot be fetched (for example, AliExpress redirects product URLs to a
- * different regional subdomain that browser CORS prevents reading in the background).
- * Only real list data (title, product id, visible price, visible image URL) is used;
- * missing fields stay absent.
+ * different regional subdomain that browser CORS prevents reading in the background) or
+ * its HTML yields no extractable product (for example a blocked/JS-only page without a
+ * product name). Only real list data (title, product id, visible price, visible image URL)
+ * is used; missing fields stay absent.
  */
 export function buildListMetadataCandidate(
   item: Pick<

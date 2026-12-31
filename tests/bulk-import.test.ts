@@ -692,6 +692,92 @@ describe('bulk import runner', () => {
     expect(parseJobQueue(pastedFinal)[0]?.error).toContain('Failed to fetch');
   });
 
+  it('falls back to list-card metadata when product-page extraction fails for a list item', async () => {
+    const db = await freshDatabase();
+    const item = queueItem({
+      id: 'ali-extract-fail',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005009999999999',
+      title: 'Wishlist Card Extraction Fallback',
+      url: 'https://www.aliexpress.com/item/1005009999999999.html',
+      priceText: 'US $21.50',
+      imageUrl: 'https://ae-pic-a1.aliexpress-media.com/kf/Sextractfail.jpg',
+      listType: 'wishlist',
+    });
+    const created = await createImportJob(
+      db,
+      createBulkImportJobInput({
+        sourceType: 'wishlist',
+        sourceUrl: 'https://www.aliexpress.com/p/wish-manage/detail.html',
+        retailer: 'aliexpress.com',
+        items: [item],
+      }),
+    );
+    const savedCandidates: Array<ReturnType<typeof candidateForItem>> = [];
+    const runner = new BulkImportRunner({
+      db,
+      job: created,
+      maxRetries: 0,
+      retryDelayMs: 0,
+      enrichItem: async () => {
+        throw new Error('Could not extract product information: Product name is required.');
+      },
+      saveItem: async (candidate, entry, folder, primary) => {
+        savedCandidates.push(candidate);
+        return metadataOnlySave(db)(candidate, entry, folder, primary);
+      },
+    });
+    const finalJob = await runner.run();
+    expect(finalJob.counts.succeeded).toBe(1);
+    const finished = parseJobQueue(finalJob)[0];
+    expect(finished?.status).toBe('succeeded');
+    expect(finished?.error).toBeUndefined();
+    expect(savedCandidates[0]).toMatchObject({
+      name: 'Wishlist Card Extraction Fallback',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005009999999999',
+      priceAmount: '21.50',
+      priceCurrency: 'USD',
+      sources: {
+        name: 'list-page',
+        priceAmount: 'list-page',
+        images: 'list-page',
+      },
+      images: [
+        {
+          url: 'https://ae-pic-a1.aliexpress-media.com/kf/Sextractfail.jpg',
+          source: 'list-page',
+        },
+      ],
+    });
+    const product = await db.products.get(finished!.productId!);
+    expect(product).toMatchObject({
+      name: 'Wishlist Card Extraction Fallback',
+      retailer: 'aliexpress.com',
+      retailerProductId: '1005009999999999',
+      price: { amount: '21.50', currency: 'USD' },
+    });
+
+    const pastedDb = await freshDatabase();
+    const pasted = await createImportJob(
+      pastedDb,
+      createBulkImportJobInput({ sourceType: 'pasted-urls', sourceUrl: '', items: [item] }),
+    );
+    const pastedRunner = new BulkImportRunner({
+      db: pastedDb,
+      job: pasted,
+      maxRetries: 0,
+      retryDelayMs: 0,
+      enrichItem: async () => {
+        throw new Error('Could not extract product information: Product name is required.');
+      },
+      saveItem: metadataOnlySave(pastedDb),
+    });
+    const pastedFinal = await pastedRunner.run();
+    expect(pastedFinal.counts.failed).toBe(1);
+    expect(parseJobQueue(pastedFinal)[0]?.error).toContain('Product name is required');
+  });
+
   it('uses the preview-selected thumbnail as the single saved image for a list item', async () => {
     const db = await freshDatabase();
     const chosen = 'https://cdn.example.test/img/chosen.jpg';
