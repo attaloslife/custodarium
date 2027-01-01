@@ -45,6 +45,7 @@ function step(overrides: Partial<LazyListScrollStepResult> = {}): LazyListScroll
     scrollY: 400,
     scrollYBefore: 100,
     itemCount: 1,
+    endMarker: 'unknown',
     ...overrides,
   };
 }
@@ -430,18 +431,127 @@ describe('lazy list scroll scan', () => {
     }
   });
 
+  it('does not treat a quiet bottom as the end when the retailer end marker is still absent', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    const initial = discovery(item('1001'));
+    const withSecond = discovery(item('1001'), item('1002'));
+    let discoverCalls = 0;
+    const scrollStep = vi
+      .fn<() => Promise<LazyListScrollStepResult>>()
+      .mockResolvedValueOnce(
+        step({ atBottom: true, changed: false, scrollYBefore: 250, scrollY: 250, endMarker: 'absent' }),
+      )
+      .mockResolvedValueOnce(
+        step({ atBottom: true, changed: false, scrollYBefore: 250, scrollY: 250, endMarker: 'absent' }),
+      )
+      .mockResolvedValueOnce(
+        step({ atBottom: true, changed: true, scrollYBefore: 250, scrollY: 250, endMarker: 'found' }),
+      );
+    const result = await scanLazyList({
+      initial,
+      discover: async () => (discoverCalls++ === 0 ? initial : withSecond),
+      scrollStep,
+      restoreScroll,
+      maxSteps: 10,
+      maxDurationMs: 60_000,
+    });
+    expect(result.steps).toBe(3);
+    expect(result.limited).toBe(false);
+    expect(result.discovery.items.map((entry) => entry.retailerProductId)).toEqual(['1001', '1002']);
+    expect(restoreScroll).toHaveBeenCalledWith(250);
+  });
+
+  it('flags the scan as limited if an absent end marker keeps the list quiet to the stalled bound', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    const scrollStep = async () =>
+      step({ atBottom: true, changed: false, scrollYBefore: 0, scrollY: 0, endMarker: 'absent' as const });
+    const result = await scanLazyList({
+      initial: discovery(item('1001')),
+      discover: async () => discovery(item('1001')),
+      scrollStep,
+      restoreScroll,
+      maxSteps: 20,
+      maxDurationMs: 60_000,
+    });
+    expect(result.limited).toBe(true);
+    expect(result.steps).toBe(4);
+    expect(result.discovery.items).toHaveLength(1);
+  });
+
+  it('stops as soon as the Amazon end-of-list marker is rendered without a bottom probe', async () => {
+    const viewport = 800;
+    let scrollY = 0;
+    const scrollToCalls: number[] = [];
+    const dom = new JSDOM(
+      '<!doctype html><html><body><ul id="g-items"></ul><div id="endOfListMarker">End of list</div></body></html>',
+      { url: 'https://www.amazon.de/hz/wishlist/ls/SHORT' },
+    );
+    const { window } = dom;
+    const { document } = window;
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => 300,
+    });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: viewport,
+    });
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollY,
+      set: (value: number) => {
+        scrollY = value;
+      },
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewport });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: (_x: number, y: number) => {
+        scrollToCalls.push(y);
+        scrollY = y;
+      },
+    });
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    for (const key of ['window', 'document', 'location'] as const) {
+      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value: key === 'window' ? window : key === 'document' ? document : window.location,
+        configurable: true,
+        writable: true,
+      });
+    }
+    vi.useFakeTimers();
+    try {
+      const stepPromise = scrollListPageStepInPage();
+      await vi.advanceTimersByTimeAsync(1500);
+      const result = await stepPromise;
+      expect(result.endMarker).toBe('found');
+      expect(result.atBottom).toBe(true);
+      expect(scrollToCalls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      dom.window.close();
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  });
+
   it('discovers lazily appended Amazon wishlist cards while scrolling and restores scroll', async () => {
     const total = 4;
     let loaded = 2;
     let scrollY = 180;
     const viewport = 800;
     const dom = new JSDOM(
-      '<!doctype html><html><body><ul id="g-items"></ul></body></html>',
+      '<!doctype html><html><body><ul id="g-items"></ul><div id="marker-host"></div></body></html>',
       { url: 'https://www.amazon.de/hz/wishlist/ls/LAZY' },
     );
     const { window } = dom;
     const { document } = window;
     const container = document.querySelector('#g-items')!;
+    const markerHost = document.querySelector('#marker-host')!;
     const render = () => {
       container.innerHTML = Array.from({ length: loaded }, (_, index) => {
         const asin = `B0LAZY000${index + 1}`;
@@ -451,6 +561,8 @@ describe('lazy list scroll scan', () => {
           <span class="a-price"><span class="a-offscreen">EUR ${10 + index},00</span></span>
         </li>`;
       }).join('');
+      markerHost.innerHTML =
+        loaded >= total ? '<div id="endOfListMarker">End of list</div>' : '';
     };
     render();
     const currentHeight = () => Math.max(viewport, loaded * 600);
@@ -463,7 +575,7 @@ describe('lazy list scroll scan', () => {
           pendingLoad = false;
           loaded = Math.min(total, loaded + 2);
           render();
-        }, 1200);
+        }, 4200);
       }
     };
     Object.defineProperty(document.documentElement, 'scrollHeight', {
@@ -513,6 +625,7 @@ describe('lazy list scroll scan', () => {
       await vi.advanceTimersByTimeAsync(75_000);
       const result = await scanPromise;
       expect(result.limited).toBe(false);
+      expect(result.steps).toBe(2);
       expect(result.discovery.items).toHaveLength(total);
       expect(result.discovery.items.map((entry) => entry.retailerProductId)).toEqual([
         'B0LAZY0001',

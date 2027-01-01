@@ -277,6 +277,7 @@ export function App() {
                     scrollY: 0,
                     scrollYBefore: 0,
                     itemCount: initial.items.length,
+                    endMarker: 'unknown' as const,
                   }
                 );
               },

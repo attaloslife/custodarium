@@ -15,6 +15,30 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
   const viewport = window.innerHeight || root.clientHeight || 800;
   const scrollYBefore = window.scrollY || root.scrollTop || 0;
   const scrollHeightBefore = root.scrollHeight || 0;
+  const pageLocation = (() => {
+    try {
+      return { hostname: location.hostname, pathname: location.pathname, search: location.search };
+    } catch {
+      return { hostname: '', pathname: '', search: '' };
+    }
+  })();
+  const isAmazonWishlist =
+    /(?:^|\.)amazon\./i.test(pageLocation.hostname) &&
+    (/\/wishlist/i.test(pageLocation.pathname) ||
+      /\/registry/i.test(pageLocation.pathname) ||
+      /[?&]listType=wishlist(?:&|$)/i.test(pageLocation.search));
+  const hasEndOfListMarker = (): boolean => {
+    try {
+      return Boolean(
+        doc.getElementById('endOfListMarker') ??
+          doc.querySelector(
+            '[id*="endOfList" i], [id*="end-of-list" i], [class*="end-of-list" i], [data-testid*="end-of-list" i]',
+          ),
+      );
+    } catch {
+      return false;
+    }
+  };
   const countItems = (): number => {
     try {
       return doc.querySelectorAll(
@@ -58,6 +82,7 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
   const started = Date.now();
   let lastHeight = root.scrollHeight;
   let lastCount = countItems();
+  let markerFound = hasEndOfListMarker();
   let lastChangeAt = started;
   let sawChange = false;
   let nudged = false;
@@ -66,13 +91,20 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
     const elapsed = Date.now() - started;
     const height = root.scrollHeight;
     const count = countItems();
-    if (height !== lastHeight || count !== lastCount) {
+    const markerNow = hasEndOfListMarker();
+    if (height !== lastHeight || count !== lastCount || markerNow !== markerFound) {
       sawChange = true;
       lastHeight = height;
       lastCount = count;
+      markerFound = markerNow;
       lastChangeAt = Date.now();
     }
     if (atListEnd) {
+      if (markerFound && elapsed >= minSettleMs && Date.now() - lastChangeAt >= stableMs) {
+        // The explicit end-of-list marker means the retailer has finished
+        // rendering the whole list; no further probe or nudge is needed.
+        break;
+      }
       if (sawChange && elapsed >= minSettleMs && Date.now() - lastChangeAt >= stableMs) {
         break;
       }
@@ -90,6 +122,11 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
   const scrollY = window.scrollY || root.scrollTop || 0;
   const scrollHeight = root.scrollHeight || 0;
   const itemCount = countItems();
+  const endMarker: LazyListScrollStepResult['endMarker'] = hasEndOfListMarker()
+    ? 'found'
+    : isAmazonWishlist
+      ? 'absent'
+      : 'unknown';
   return {
     atBottom: scrollY + viewport >= scrollHeight - 4,
     changed:
@@ -100,6 +137,7 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
     scrollY,
     scrollYBefore,
     itemCount,
+    endMarker,
   };
 }
 

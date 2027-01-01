@@ -10,6 +10,13 @@ export interface LazyListScrollStepResult {
   scrollY: number;
   scrollYBefore: number;
   itemCount: number;
+  /**
+   * Explicit end-of-list marker state when the retailer renders one (e.g. Amazon
+   * wishlists' `#endOfListMarker`). `absent` means the marker was not rendered yet
+   * and the heuristic bottom/no-growth stop must not end the scan early; `unknown`
+   * means the page has no known marker and the existing heuristic applies.
+   */
+  endMarker?: 'found' | 'absent' | 'unknown';
 }
 
 export interface LazyListScanOptions {
@@ -128,18 +135,36 @@ export async function scanLazyList(
         break;
       }
       const gained = discovery.items.length - beforeCount;
+      const endMarker = step.endMarker ?? 'unknown';
       // Scrolling through already-rendered cards yields no new items yet, but it
       // is real progress toward the next lazy-load trigger; only count a step as
       // stalled when neither new products nor scroll movement happened.
       stalled = gained > 0 || moved ? 0 : stalled + 1;
       options.onProgress?.(discovery.items, steps);
-      if (step.atBottom && gained === 0) {
-        // The scroll step already waited and nudged at the bottom for lazy
-        // content; no further products appeared, so this is the end of the list.
+      if (endMarker === 'found') {
+        // The retailer rendered its explicit end-of-list marker (e.g. Amazon's
+        // "End of list" element) after all items were discovered; this is the
+        // true end of the list even if the last batch arrived on this step.
         reachedEnd = true;
         break;
       }
-      if (!step.changed && stalled >= 1) {
+      if (step.atBottom && gained === 0) {
+        if (endMarker === 'absent') {
+          // Amazon wishlists show an explicit end marker; without it more items
+          // are still loading/appending. Keep probing within hard bounds instead
+          // of mistaking a temporarily quiet bottom for the end of the list.
+          if (stalled >= stalledLimit) {
+            limited = true;
+            break;
+          }
+        } else {
+          // The scroll step already waited and nudged at the bottom for lazy
+          // content; no further products appeared, so this is the end of the list.
+          reachedEnd = true;
+          break;
+        }
+      }
+      if (!step.changed && stalled >= 1 && endMarker !== 'absent') {
         // No scrolling happened (e.g. an inner container prevented scrolling)
         // and no products appeared; stop instead of looping. The scroll step
         // already waited/poked near the bottom, so a non-limited stop at the
