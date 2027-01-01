@@ -229,6 +229,22 @@ describe('lazy list scroll scan', () => {
     expect(timedOut.steps).toBeLessThanOrEqual(2);
   });
 
+  it('allows more than 500 lazily scanned items by default up to the 1000-item cap', async () => {
+    const restoreScroll = vi.fn(async () => undefined);
+    const many = Array.from({ length: 516 }, (_, index) => item(`B0${String(index).padStart(8, '0')}`));
+    const result = await scanLazyList({
+      initial: discovery(many[0]!),
+      discover: async () => discovery(...many),
+      scrollStep: async () =>
+        step({ atBottom: true, changed: true, scrollYBefore: 0, scrollY: 0, endMarker: 'found' }),
+      restoreScroll,
+    });
+    expect(result.discovery.items).toHaveLength(516);
+    expect(result.limited).toBe(false);
+    expect(result.steps).toBe(1);
+    expect(restoreScroll).toHaveBeenCalledWith(0);
+  });
+
   it('caps merged items at maxItems and marks the result limited', async () => {
     const restoreScroll = vi.fn(async () => undefined);
     let n = 0;

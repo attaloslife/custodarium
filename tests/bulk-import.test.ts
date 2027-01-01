@@ -136,6 +136,23 @@ describe('bulk import handoff and queue helpers', () => {
     expect(merged.map((item) => item.id)).toEqual(['a', 'c', 'new']);
   });
 
+  it('keeps import handoffs with more than 500 items up to the 1000-item cap', () => {
+    const items = Array.from({ length: 516 }, (_, index) =>
+      queueItem({
+        id: `large-${index}`,
+        retailerProductId: `A${String(index).padStart(9, '0')}`,
+        title: `Large List Item ${index}`,
+        url: `https://www.amazon.de/dp/A${String(index).padStart(9, '0')}`,
+      }),
+    );
+    const handoff = sanitizeImportHandoff({
+      sourceType: 'wishlist',
+      sourceUrl: 'https://www.amazon.de/hz/wishlist/ls/LARGE',
+      items,
+    });
+    expect(handoff.items).toHaveLength(516);
+  });
+
   it('converts Amazon list discovery into import handoff items', () => {
     const handoff = discoveryToHandoff(
       {
