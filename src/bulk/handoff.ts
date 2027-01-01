@@ -3,7 +3,7 @@ import type { RetailerListDiscoveryResult } from '../retailers/shared/types';
 import type { BulkImportHandoff, BulkImportItem } from './types';
 
 const STORAGE_PREFIX = 'custodarium.import.';
-const MAX_ITEMS = 1000;
+const MAX_ITEMS = 500;
 
 function cleanString(value: unknown, maxLength: number): string {
   return typeof value === 'string'

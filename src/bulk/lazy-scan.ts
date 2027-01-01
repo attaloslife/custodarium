@@ -39,9 +39,9 @@ export interface LazyListScanResult {
   scrolled: boolean;
 }
 
-export const LAZY_LIST_SCAN_DEFAULT_MAX_STEPS = 420;
-export const LAZY_LIST_SCAN_DEFAULT_MAX_ITEMS = 1000;
-export const LAZY_LIST_SCAN_DEFAULT_MAX_DURATION_MS = 120_000;
+export const LAZY_LIST_SCAN_DEFAULT_MAX_STEPS = 90;
+export const LAZY_LIST_SCAN_DEFAULT_MAX_ITEMS = 500;
+export const LAZY_LIST_SCAN_DEFAULT_MAX_DURATION_MS = 45_000;
 export const LAZY_LIST_SCAN_DEFAULT_STALLED_STEPS = 4;
 
 function itemKey(item: RetailerDiscoveredItem): string {

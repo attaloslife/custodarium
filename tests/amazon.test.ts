@@ -483,26 +483,6 @@ describe('Amazon list discovery foundation (read-only synthetic fixtures)', () =
     expect(result.items.map((item) => item.title)).toEqual(['Real Wishlist Drill']);
   });
 
-  it('discovers more than 500 Amazon wishlist items up to the 1000-item cap', () => {
-    const markup = Array.from({ length: 516 }, (_, index) => {
-      const asin = `A${String(index).padStart(9, '0')}`;
-      return `<li class="g-item-sortable" data-id="${asin}">
-        <a id="itemName_${index}" href="/dp/${asin}">Wishlist Item ${index}</a>
-        <span class="a-offscreen">EUR ${index + 1},00</span>
-      </li>`;
-    }).join('');
-    const result = withPage(
-      `<!doctype html><html><body><ul id="g-items">${markup}</ul><div id="endOfListMarker">End of list</div></body></html>`,
-      'https://www.amazon.de/hz/wishlist/ls/LARGE',
-      () => discoverAmazonListInPage(),
-    );
-    expect(result.pageType).toBe('wishlist');
-    expect(result.items).toHaveLength(516);
-    expect(result.items[0]?.retailerProductId).toBe('A000000000');
-    expect(result.items[515]?.retailerProductId).toBe('A000000515');
-    expect(result.items.every((entry, index) => entry.position === index)).toBe(true);
-  });
-
   it('distinguishes cart and Saved for Later items and ignores non-Amazon pages', () => {
     const cart = withPage(
       `<!doctype html><html><body>

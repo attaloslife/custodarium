@@ -12,8 +12,8 @@ export function discoverAmazonListInPage(
 ): AmazonListDiscoveryResult {
   const rootDocument: Document = providedDocument ?? document;
   const pageUrl: string = providedPageUrl ?? location.href;
-  const MAX_ITEMS = 1000;
-  const MAX_CONTAINERS = 1500;
+  const MAX_ITEMS = 500;
+  const MAX_CONTAINERS = 500;
   const result: AmazonListDiscoveryResult = {
     retailer: 'amazon',
     pageType: 'unknown',
@@ -268,7 +268,7 @@ export function discoverAmazonListInPage(
         savedRoot.querySelectorAll(
           'a[id^="itemName"], a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
         ),
-      ).slice(0, 1000);
+      ).slice(0, 300);
       for (const link of savedLinks) {
         if (result.items.length >= MAX_ITEMS) break;
         const asin = asinFromHref(link.getAttribute('href'));
@@ -312,7 +312,7 @@ export function discoverAmazonListInPage(
         rootDocument.querySelectorAll(
           'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="/gp/aw/d/"], a[href*="/product/"]',
         ),
-      ).slice(0, 1600)
+      ).slice(0, 800)
     : [];
   for (const link of productLinks) {
     if (result.items.length >= MAX_ITEMS) break;

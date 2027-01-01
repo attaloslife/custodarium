@@ -14,7 +14,7 @@ export function discoverAliExpressListInPage(
 ): RetailerListDiscoveryResult {
   const rootDocument: Document = providedDocument ?? document;
   const pageUrl: string = providedPageUrl ?? location.href;
-  const MAX_ITEMS = 1000;
+  const MAX_ITEMS = 500;
   const result: RetailerListDiscoveryResult = {
     retailer: 'aliexpress',
     pageType: 'unknown',
@@ -436,7 +436,7 @@ export function discoverAliExpressListInPage(
   // Pass 1: product cards exposing a numeric product id even when anchors/layout change.
   for (const container of queryAll(
     '[data-product-id], [data-productid], [data-item-id], [data-itemid], [data-goods-id], [data-goodsid], [data-id]',
-    1000,
+    500,
   )) {
     if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(container)) continue;
@@ -449,7 +449,7 @@ export function discoverAliExpressListInPage(
   }
 
   // Pass 2: bounded product-link scan across the rendered DOM (obfuscated classes supported).
-  for (const link of queryAll(PRODUCT_LINK_SELECTOR, 1600)) {
+  for (const link of queryAll(PRODUCT_LINK_SELECTOR, 800)) {
     if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(link)) continue;
     const productId = idFromHref(link.getAttribute('href'));
@@ -464,7 +464,7 @@ export function discoverAliExpressListInPage(
   // Pass 2b: current wish-manage detail cards (productCardV2 + operator sibling data-id).
   for (const card of queryAll(
     '[class*="productCardV2--productCard--" i], [class*="productCard" i], [class*="product-card" i]',
-    1000,
+    500,
   )) {
     if (result.items.length >= MAX_ITEMS) break;
     if (isExcludedRegion(card)) continue;
