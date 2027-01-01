@@ -1,7 +1,11 @@
 import {
   MAX_GALLERY_IMAGES,
   NotFoundError,
+  assertNewStorageWriteAllowed,
+  assertWithinStorageBudget,
   createProduct,
+  getStorageBudgetBytes,
+  measureLibraryFileBytes,
   type CustodariumDatabase,
   type ProductAssetType,
   type ProductAssetRecord,
@@ -208,6 +212,9 @@ export async function saveCapturedProduct(
   const earlyDuplicate = await findDuplicate(db, rawCandidate);
   if (earlyDuplicate) throw new DuplicateProductError(earlyDuplicate);
 
+  // Stop before downloading media when the budget is already exhausted.
+  await assertNewStorageWriteAllowed(db);
+
   const imageUrlSet = new Set(selection.imageUrls);
   const fetchAsset = options.fetchAsset ?? fetchOriginalAsset;
   const fetchOptions = {
@@ -332,6 +339,7 @@ export async function saveCapturedProduct(
         db.thumbnails,
         db.folders,
         db.product_folders,
+        db.settings,
       ],
       async () => {
         const duplicate = await findDuplicate(db, rawCandidate);
@@ -339,6 +347,53 @@ export async function saveCapturedProduct(
         if (destinationFolderId && !(await db.folders.get(destinationFolderId))) {
           throw new NotFoundError('Folder', destinationFolderId);
         }
+
+        const budgetBytes = await getStorageBudgetBytes(db);
+        const usedBytes = await measureLibraryFileBytes(db);
+        let additionalBytes = 0;
+        const newAssetShas = new Set<string>();
+        const countedThumbnailKeys = new Set<string>();
+        for (const media of prepared) {
+          const existingAsset = await db.assets
+            .where('sha256')
+            .equals(media.sha256)
+            .first();
+          if (!existingAsset) {
+            if (!newAssetShas.has(media.sha256)) {
+              newAssetShas.add(media.sha256);
+              additionalBytes += media.blob.size;
+            }
+          }
+          if (media.kind === 'image' && media.thumbnail) {
+            const thumbnailKey = existingAsset
+              ? `asset:${existingAsset.id}`
+              : `new:${media.sha256}`;
+            if (!countedThumbnailKeys.has(thumbnailKey)) {
+              const hasThumbnail = existingAsset
+                ? Boolean(await db.thumbnails.get(existingAsset.id))
+                : false;
+              if (!hasThumbnail) {
+                additionalBytes += media.thumbnail.blob.size;
+                countedThumbnailKeys.add(thumbnailKey);
+              }
+            }
+          }
+        }
+        if (preparedSnapshot) {
+          const existingSnapshot = await db.assets
+            .where('sha256')
+            .equals(preparedSnapshot.sha256)
+            .first();
+          if (!existingSnapshot && !newAssetShas.has(preparedSnapshot.sha256)) {
+            additionalBytes += preparedSnapshot.blob.size;
+          }
+        }
+        assertWithinStorageBudget({
+          usedBytes,
+          budgetBytes,
+          additionalBytes,
+          blockAtLimit: true,
+        });
 
         const product = await createProduct(db, productInput);
         const now = nowIso();

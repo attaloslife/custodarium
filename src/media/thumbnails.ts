@@ -1,4 +1,11 @@
-import { getAsset, getThumbnail, setThumbnail, type CustodariumDatabase } from '../database';
+import {
+  getAsset,
+  getStorageBudgetBytes,
+  getThumbnail,
+  measureLibraryFileBytes,
+  setThumbnail,
+  type CustodariumDatabase,
+} from '../database';
 
 export const THUMBNAIL_MAX_DIMENSION = 360;
 
@@ -121,6 +128,11 @@ export async function ensureAssetThumbnail(
     if (!generated) return;
     const stillMissing = await getThumbnail(db, assetId);
     if (stillMissing) return;
+    const budgetBytes = await getStorageBudgetBytes(db);
+    if (budgetBytes > 0) {
+      const usedBytes = await measureLibraryFileBytes(db);
+      if (usedBytes + generated.blob.size > budgetBytes) return;
+    }
     await setThumbnail(db, assetId, {
       blob: generated.blob,
       width: generated.width,

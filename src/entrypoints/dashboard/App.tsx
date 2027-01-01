@@ -3,12 +3,20 @@ import { BrandMark } from '../../components/BrandMark';
 import { useFocusTrap } from '../../components/useFocusTrap';
 import { getDatabase } from '../../database/client';
 import {
+  DEFAULT_STORAGE_BUDGET_BYTES,
+  GIBIBYTE,
+  STORAGE_BUDGET_PRESET_GIB,
+  STORAGE_BUDGET_SETTING_KEY,
+  UNLIMITED_STORAGE_BUDGET_BYTES,
   cleanupOrphanedData,
   createFolder,
   deleteFolder,
   deleteProductPermanently,
+  getStorageBudgetBytes,
+  isValidStorageBudgetBytes,
   moveProductToFolder,
   restoreProduct,
+  setSetting,
   trashProduct,
   updateFolder,
   updateProduct,
@@ -33,6 +41,7 @@ import {
 import {
   BACKUP_REMINDER,
   describeStorage,
+  formatBytes,
   measureLibraryStorage,
   type LibraryStorageStats,
 } from '../../dashboard/storage';
@@ -144,6 +153,7 @@ export function App() {
   const [loadError, setLoadError] = useState('');
   const [storage, setStorage] = useState<StorageInfo>({ usage: null, quota: null });
   const [libraryStorage, setLibraryStorage] = useState<LibraryStorageStats | null>(null);
+  const [storageBudgetBytes, setStorageBudgetBytes] = useState(DEFAULT_STORAGE_BUDGET_BYTES);
   const [collection, setCollection] = useState<CollectionKey>('all');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
@@ -173,10 +183,14 @@ export function App() {
   async function refresh(): Promise<void> {
     const db = database ?? (await getDatabase());
     const loaded = await loadDashboardData(db);
-    const measuredLibrary = await measureLibraryStorage(db).catch(() => null);
+    const [measuredLibrary, budgetBytes] = await Promise.all([
+      measureLibraryStorage(db).catch(() => null),
+      getStorageBudgetBytes(db).catch(() => DEFAULT_STORAGE_BUDGET_BYTES),
+    ]);
     setDatabase(db);
     setData(loaded);
     setLibraryStorage(measuredLibrary);
+    setStorageBudgetBytes(budgetBytes);
     try {
       const estimate = await navigator.storage.estimate();
       setStorage({ usage: estimate.usage ?? null, quota: estimate.quota ?? null });
@@ -196,14 +210,16 @@ export function App() {
         } catch {
           // Cleanup is best-effort; the library still loads.
         }
-        const [loaded, measuredLibrary] = await Promise.all([
+        const [loaded, measuredLibrary, budgetBytes] = await Promise.all([
           loadDashboardData(db),
           measureLibraryStorage(db).catch(() => null),
+          getStorageBudgetBytes(db).catch(() => DEFAULT_STORAGE_BUDGET_BYTES),
         ]);
         if (cancelled) return;
         setDatabase(db);
         setData(loaded);
         setLibraryStorage(measuredLibrary);
+        setStorageBudgetBytes(budgetBytes);
         try {
           const estimate = await navigator.storage.estimate();
           setStorage({ usage: estimate.usage ?? null, quota: estimate.quota ?? null });
@@ -301,7 +317,36 @@ export function App() {
   const openProduct: ProductRecord | null =
     data?.products.find((product) => product.id === openProductId) ?? null;
   const folderOptions = folderOptionsWithDepth(data?.folders ?? []);
-  const storageSummary = describeStorage(storage.usage, storage.quota, libraryStorage);
+  const storageSummary = describeStorage(
+    storage.usage,
+    storage.quota,
+    libraryStorage,
+    storageBudgetBytes,
+  );
+  const presetBudgetBytes = STORAGE_BUDGET_PRESET_GIB.map((gib) => gib * GIBIBYTE);
+  const hasCustomBudget =
+    storageBudgetBytes !== UNLIMITED_STORAGE_BUDGET_BYTES &&
+    !presetBudgetBytes.includes(storageBudgetBytes);
+
+  async function handleStorageBudgetChange(nextBudgetBytes: number): Promise<void> {
+    if (!database || !isValidStorageBudgetBytes(nextBudgetBytes)) return;
+    setActionError('');
+    setActionNotice('');
+    try {
+      await setSetting(database, STORAGE_BUDGET_SETTING_KEY, nextBudgetBytes);
+      setStorageBudgetBytes(nextBudgetBytes);
+      await refresh();
+      setActionNotice(
+        nextBudgetBytes === UNLIMITED_STORAGE_BUDGET_BYTES
+          ? 'Storage limit set to Unlimited.'
+          : `Storage limit set to ${formatBytes(nextBudgetBytes)}.`,
+      );
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not update the storage limit.',
+      );
+    }
+  }
 
   async function toggleSelect(productId: string): Promise<void> {
     setSelectedIds((previous) => {
@@ -853,6 +898,29 @@ export function App() {
         >
           {storageSummary.text}
         </span>
+        <label class="storage-budget">
+          <span>Storage limit</span>
+          <select
+            aria-label="Storage limit"
+            value={String(storageBudgetBytes)}
+            onChange={(event) =>
+              void handleStorageBudgetChange(Number(event.currentTarget.value))
+            }
+          >
+            {STORAGE_BUDGET_PRESET_GIB.map((gib) => (
+              <option key={gib} value={String(gib * GIBIBYTE)}>
+                {gib} GB
+                {gib === 1 ? ' (default)' : ''}
+              </option>
+            ))}
+            {hasCustomBudget ? (
+              <option value={String(storageBudgetBytes)}>
+                Custom ({formatBytes(storageBudgetBytes)})
+              </option>
+            ) : null}
+            <option value={String(UNLIMITED_STORAGE_BUDGET_BYTES)}>Unlimited</option>
+          </select>
+        </label>
         <span class="backup-reminder">{BACKUP_REMINDER}</span>
       </footer>
 

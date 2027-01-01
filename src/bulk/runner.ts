@@ -4,7 +4,7 @@ import type {
   ImportJobRecord,
   ImportJobStatus,
 } from '../database';
-import { updateImportJob } from '../database';
+import { StorageBudgetError, updateImportJob } from '../database';
 import { DuplicateProductError } from '../capture/errors';
 import {
   saveCapturedProduct,
@@ -84,6 +84,7 @@ export class BulkImportRunner {
   private queue: BulkImportItem[];
   private paused = false;
   private cancelled = false;
+  private budgetBlockedMessage: string | null = null;
   private waiters: Array<() => void> = [];
   private persistChain: Promise<ImportJobRecord>;
 
@@ -168,6 +169,12 @@ export class BulkImportRunner {
         item.startedAt = undefined;
         return;
       }
+      if (this.budgetBlockedMessage) {
+        item.status = 'failed';
+        item.error = this.budgetBlockedMessage;
+        item.finishedAt = nowIso();
+        return;
+      }
       try {
         const duplicate = await findListItemDuplicate(this.db, item);
         if (duplicate) {
@@ -230,6 +237,13 @@ export class BulkImportRunner {
           item.finishedAt = nowIso();
           return;
         }
+        if (error instanceof StorageBudgetError) {
+          this.budgetBlockedMessage = error.message;
+          item.status = 'failed';
+          item.error = error.message;
+          item.finishedAt = nowIso();
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         if (item.attempts < maxAttempts) {
           item.error = message;
@@ -272,6 +286,13 @@ export class BulkImportRunner {
                 item.finishedAt = nowIso();
                 return;
               }
+              if (fallbackSaveError instanceof StorageBudgetError) {
+                this.budgetBlockedMessage = fallbackSaveError.message;
+                item.status = 'failed';
+                item.error = fallbackSaveError.message;
+                item.finishedAt = nowIso();
+                return;
+              }
               if (listFallback.images.length > 0) {
                 fallbackResult = await this.saveItem(
                   { ...listFallback, images: [] },
@@ -290,6 +311,13 @@ export class BulkImportRunner {
             item.finishedAt = nowIso();
             return;
           } catch (fallbackError) {
+            if (fallbackError instanceof StorageBudgetError) {
+              this.budgetBlockedMessage = fallbackError.message;
+              item.status = 'failed';
+              item.error = fallbackError.message;
+              item.finishedAt = nowIso();
+              return;
+            }
             const fallbackMessage =
               fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
             item.status = 'failed';

@@ -1,4 +1,8 @@
 import type { CustodariumDatabase } from '../database';
+import {
+  DEFAULT_STORAGE_BUDGET_BYTES,
+  UNLIMITED_STORAGE_BUDGET_BYTES,
+} from '../database/schema';
 
 export const BACKUP_REMINDER =
   'Local-only data: clearing browser data or removing the extension deletes this library. Export a full archive from Archives to keep a backup.';
@@ -90,27 +94,89 @@ export interface StorageSummary {
   library: LibraryStorageStats | null;
 }
 
+export function computeStorageBudgetStatus(
+  usedBytes: number | null,
+  budgetBytes: number,
+): StorageStatus {
+  if (!Number.isFinite(budgetBytes) || budgetBytes < 0) {
+    return {
+      usage: usedBytes,
+      quota: budgetBytes,
+      percent: null,
+      level: 'unknown',
+      label: 'Storage information unavailable',
+    };
+  }
+  if (budgetBytes === UNLIMITED_STORAGE_BUDGET_BYTES) {
+    return {
+      usage: usedBytes,
+      quota: null,
+      percent: null,
+      level: 'ok',
+      label: '',
+    };
+  }
+  if (usedBytes === null || !Number.isFinite(usedBytes) || usedBytes < 0) {
+    return {
+      usage: usedBytes,
+      quota: budgetBytes,
+      percent: null,
+      level: 'unknown',
+      label: 'Storage information unavailable',
+    };
+  }
+  const percent = (usedBytes / budgetBytes) * 100;
+  if (usedBytes >= budgetBytes) {
+    return {
+      usage: usedBytes,
+      quota: budgetBytes,
+      percent,
+      level: 'critical',
+      label:
+        'Storage limit reached - increase the limit or delete files before saving more.',
+    };
+  }
+  if (percent >= 95) {
+    return {
+      usage: usedBytes,
+      quota: budgetBytes,
+      percent,
+      level: 'critical',
+      label: `Storage is over 95% of the ${formatBytes(budgetBytes)} budget - increase the limit or delete files soon.`,
+    };
+  }
+  if (percent >= 80) {
+    return {
+      usage: usedBytes,
+      quota: budgetBytes,
+      percent,
+      level: 'warning',
+      label: `Storage is over 80% of the ${formatBytes(budgetBytes)} budget.`,
+    };
+  }
+  return { usage: usedBytes, quota: budgetBytes, percent, level: 'ok', label: '' };
+}
+
 export function describeStorage(
   browserUsage: number | null,
   quota: number | null,
   library: LibraryStorageStats | null,
+  budgetBytes: number = DEFAULT_STORAGE_BUDGET_BYTES,
 ): StorageSummary {
   const hasBrowserUsage = browserUsage !== null && Number.isFinite(browserUsage);
-  const effectiveUsage = Math.max(
-    hasBrowserUsage ? (browserUsage as number) : 0,
-    library?.totalBytes ?? 0,
-  );
-  const status = computeStorageStatus(
-    hasBrowserUsage || library ? effectiveUsage : null,
-    quota,
-  );
+  const status = library
+    ? computeStorageBudgetStatus(library.totalBytes, budgetBytes)
+    : computeStorageStatus(
+        hasBrowserUsage ? (browserUsage as number) : null,
+        quota,
+      );
   const percentText =
     status.percent !== null
       ? `${status.percent < 1 ? status.percent.toFixed(2) : status.percent.toFixed(1)}%`
       : '';
   const warningSuffix = status.label ? ` - ${status.label}` : '';
   const title = library
-    ? 'Library size is the exact total of saved original-quality files, documents and thumbnails (product metadata is not counted). Linked files counts product file links; identical original files are stored once (SHA-256) and can be shared across products, so unique files can be fewer than linked files. Thumbnails are stored once per unique image asset. Items in Trash keep their files until permanently deleted. Browser-reported storage is the browser estimate for this extension origin and can include IndexedDB overhead or space not yet compacted after deletions. Original files are intentionally not recompressed.'
+    ? `Library size is the exact total of saved original-quality files, documents and thumbnails (product metadata is not counted). The storage budget is ${budgetBytes === UNLIMITED_STORAGE_BUDGET_BYTES ? 'Unlimited' : formatBytes(budgetBytes)} (default ${formatBytes(DEFAULT_STORAGE_BUDGET_BYTES)}); new saves and imports are blocked once it is reached, but existing files are never deleted and remain readable and exportable. Linked files counts product file links; identical original files are stored once (SHA-256) and can be shared across products, so unique files can be fewer than linked files. Thumbnails are stored once per unique image asset. Items in Trash keep their files until permanently deleted. Browser-reported storage is the browser estimate for this extension origin and can include IndexedDB overhead or space not yet compacted after deletions. Original files are intentionally not recompressed.`
     : 'Includes original-quality images/documents, local thumbnails and browser IndexedDB overhead. Original files are intentionally not recompressed.';
 
   if (library) {
@@ -125,13 +191,22 @@ export function describeStorage(
     if (library.orphanBytes > 0) {
       detailParts.push(`includes ${formatBytes(library.orphanBytes)} unreferenced`);
     }
-    const libraryText = `Local library: ${formatBytes(library.totalBytes)} stored (${detailParts.join(', ')})`;
+    const libraryText =
+      budgetBytes === UNLIMITED_STORAGE_BUDGET_BYTES
+        ? `Local library: ${formatBytes(library.totalBytes)} used (Unlimited budget) (${detailParts.join(', ')})`
+        : `Local library: ${formatBytes(library.totalBytes)} used of ${formatBytes(budgetBytes)} budget${
+            percentText ? ` (${percentText})` : ''
+          } (${detailParts.join(', ')})`;
+    const browserRatio =
+      hasBrowserUsage && quota !== null ? ((browserUsage as number) / quota) * 100 : null;
+    const browserPercentText =
+      browserRatio !== null
+        ? `${browserRatio < 1 ? browserRatio.toFixed(2) : browserRatio.toFixed(1)}%`
+        : '';
     const browserText =
       hasBrowserUsage && quota !== null
-        ? `Browser-reported storage: ${formatBytes(browserUsage)} used of ${formatBytes(quota)}${percentText ? ` (${percentText})` : ''}`
-        : quota !== null && percentText
-          ? `Browser quota: ${formatBytes(quota)} (${percentText})`
-          : 'Browser storage quota unavailable';
+        ? `Browser-reported storage: ${formatBytes(browserUsage)} used of ${formatBytes(quota)}${browserPercentText ? ` (${browserPercentText})` : ''}`
+        : 'Browser storage quota unavailable';
     return {
       status,
       library,

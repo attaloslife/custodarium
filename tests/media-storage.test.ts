@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { computeThumbnailDimensions, generateThumbnail } from '../src/media/thumbnails';
 import {
   BACKUP_REMINDER,
+  computeStorageBudgetStatus,
   computeStorageStatus,
   describeStorage,
   formatBytes,
 } from '../src/dashboard/storage';
+import { GIBIBYTE, UNLIMITED_STORAGE_BUDGET_BYTES } from '../src/database/schema';
 
 describe('thumbnail generation helpers', () => {
   it('fits dimensions inside the maximum while preserving aspect ratio', () => {
@@ -77,14 +79,15 @@ describe('storage status formatting and warnings', () => {
     };
     const summary = describeStorage(2.5 * 1024 * 1024, 2 * 1024 * 1024 * 1024, library);
     expect(summary.status.level).toBe('ok');
-    expect(summary.text).toContain('Local library: 1.02 MB stored');
+    expect(summary.text).toContain('Local library: 1.02 MB used of 1.00 GB budget');
     expect(summary.text).toContain('8 linked files, 6 unique files, 6 thumbnails');
     expect(summary.text).toContain('includes 548 KB in Trash');
     expect(summary.text).toContain('Browser-reported storage: 2.50 MB used of 2.00 GB');
     expect(summary.title).toContain('IndexedDB overhead');
     expect(summary.title).toContain('shared across products');
+    expect(summary.title).toContain('storage budget');
 
-    const empty = describeStorage(2.47 * 1024 * 1024, 2 * 1024 * 1024 * 1024, {
+    const emptyLibrary = {
       ...library,
       originalBytes: 0,
       thumbnailBytes: 0,
@@ -94,19 +97,89 @@ describe('storage status formatting and warnings', () => {
       fileCount: 0,
       linkedFileCount: 0,
       thumbnailCount: 0,
-    });
+    };
+    const empty = describeStorage(2.47 * 1024 * 1024, 2 * 1024 * 1024 * 1024, emptyLibrary);
     expect(empty.text).toContain(
-      'Local library: 0 B stored (0 linked files, 0 unique files, 0 thumbnails)',
+      'Local library: 0 B used of 1.00 GB budget (0.00%) (0 linked files, 0 unique files, 0 thumbnails)',
     );
     expect(empty.text).toContain('Browser-reported storage: 2.47 MB');
     expect(empty.status.level).toBe('ok');
 
+    const warningLibrary = { ...library, totalBytes: Math.floor(0.85 * GIBIBYTE) };
     const warning = describeStorage(
-      0.85 * 1024 * 1024 * 1024,
-      1024 * 1024 * 1024,
-      empty.library,
+      0.85 * GIBIBYTE,
+      GIBIBYTE,
+      warningLibrary,
+      GIBIBYTE,
     );
     expect(warning.status.level).toBe('warning');
-    expect(warning.text).toContain('over 80% full');
+    expect(warning.text).toContain('over 80% of the 1.00 GB budget');
+
+    const critical = describeStorage(
+      0.96 * GIBIBYTE,
+      GIBIBYTE,
+      { ...warningLibrary, totalBytes: Math.floor(0.96 * GIBIBYTE) },
+      GIBIBYTE,
+    );
+    expect(critical.status.level).toBe('critical');
+    expect(critical.text).toContain('over 95% of the 1.00 GB budget');
+
+    const reached = describeStorage(
+      GIBIBYTE,
+      GIBIBYTE,
+      { ...warningLibrary, totalBytes: GIBIBYTE },
+      GIBIBYTE,
+    );
+    expect(reached.status.level).toBe('critical');
+    expect(reached.text).toContain('Storage limit reached');
+    expect(reached.text).toContain('increase the limit or delete files');
+
+    const overAfterLowering = describeStorage(
+      1.2 * GIBIBYTE,
+      GIBIBYTE,
+      { ...warningLibrary, totalBytes: 1.2 * GIBIBYTE },
+      GIBIBYTE,
+    );
+    expect(overAfterLowering.status.level).toBe('critical');
+    expect(overAfterLowering.status.percent).toBe(120);
+    expect(overAfterLowering.text).toContain('Local library: 1.20 GB used of 1.00 GB budget (120.0%)');
+
+    const unlimited = describeStorage(
+      1.2 * GIBIBYTE,
+      GIBIBYTE,
+      { ...warningLibrary, totalBytes: 1.2 * GIBIBYTE },
+      UNLIMITED_STORAGE_BUDGET_BYTES,
+    );
+    expect(unlimited.status.level).toBe('ok');
+    expect(unlimited.status.percent).toBeNull();
+    expect(unlimited.text).toContain('Local library: 1.20 GB used (Unlimited budget)');
+  });
+
+  it('computes 80/95/limit budget warnings and unlimited state', () => {
+    expect(computeStorageBudgetStatus(0, GIBIBYTE)).toMatchObject({
+      level: 'ok',
+      percent: 0,
+    });
+    expect(computeStorageBudgetStatus(0.79 * GIBIBYTE, GIBIBYTE).level).toBe('ok');
+    expect(computeStorageBudgetStatus(0.8 * GIBIBYTE, GIBIBYTE)).toMatchObject({
+      level: 'warning',
+      percent: 80,
+    });
+    expect(computeStorageBudgetStatus(0.95 * GIBIBYTE, GIBIBYTE)).toMatchObject({
+      level: 'critical',
+    });
+    expect(computeStorageBudgetStatus(GIBIBYTE, GIBIBYTE)).toMatchObject({
+      level: 'critical',
+      percent: 100,
+    });
+    expect(computeStorageBudgetStatus(1.2 * GIBIBYTE, GIBIBYTE).percent).toBeCloseTo(120);
+    expect(
+      computeStorageBudgetStatus(5 * GIBIBYTE, UNLIMITED_STORAGE_BUDGET_BYTES),
+    ).toMatchObject({
+      level: 'ok',
+      percent: null,
+      quota: null,
+      label: '',
+    });
   });
 });

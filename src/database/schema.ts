@@ -25,6 +25,15 @@ export type StoreName = (typeof STORE_NAMES)[number];
 export const MAX_GALLERY_IMAGES = 3;
 export const DEFAULT_PRIMARY_IMAGES = 1;
 
+export const GIBIBYTE = 1024 * 1024 * 1024;
+export const DEFAULT_STORAGE_BUDGET_BYTES = GIBIBYTE;
+export const UNLIMITED_STORAGE_BUDGET_BYTES = 0;
+export const STORAGE_BUDGET_PRESET_GIB = [1, 2, 5, 10] as const;
+
+export function isValidStorageBudgetBytes(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 export interface MonetaryAmount {
   amount: DecimalString;
   currency: CurrencyCode;
@@ -230,4 +239,5 @@ export const DEFAULT_SETTINGS: Readonly<Record<string, unknown>> = {
   snapshotEnabled: false,
   importConcurrency: 3,
   revisitNotices: true,
+  storageBudgetBytes: DEFAULT_STORAGE_BUDGET_BYTES,
 };

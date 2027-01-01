@@ -43,6 +43,7 @@ export const EXPORTABLE_SETTING_KEYS = [
   'snapshotEnabled',
   'importConcurrency',
   'revisitNotices',
+  'storageBudgetBytes',
 ] as const;
 
 export type ExportableSettingKey = (typeof EXPORTABLE_SETTING_KEYS)[number];

@@ -9,5 +9,6 @@ export * from './notes';
 export * from './products';
 export * from './schema';
 export * from './settings';
+export * from './storage-budget';
 export * from './specifications';
 export * from './tags';

@@ -4,6 +4,12 @@ import {
   CURRENT_SCHEMA_VERSION,
   DEFAULT_SETTINGS,
   MAX_GALLERY_IMAGES,
+  STORAGE_BUDGET_SETTING_KEY,
+  assertWithinStorageBudget,
+  getStorageBudgetBytes,
+  isValidStorageBudgetBytes,
+  measureLibraryFileBytes,
+  storageBudgetBytesFromSetting,
   type AssetRecord,
   type CustodariumDatabase,
   type FolderRecord,
@@ -692,6 +698,11 @@ function validateSettings(value: unknown): SettingRecord[] {
     ) {
       throw new ArchiveValidationError(`${context}.value must be a positive integer.`);
     }
+    if (key === STORAGE_BUDGET_SETTING_KEY && !isValidStorageBudgetBytes(value)) {
+      throw new ArchiveValidationError(
+        `${context}.value must be a non-negative safe integer (0 = unlimited).`,
+      );
+    }
     if (key === 'language' && typeof value !== 'string') {
       throw new ArchiveValidationError(`${context}.value must be a string.`);
     }
@@ -1214,6 +1225,24 @@ async function applyReplaceImport(
       db.metadata,
     ],
     async () => {
+      const existingBudgetBytes = await getStorageBudgetBytes(db);
+      const incomingBudgetSetting = data.settings.find(
+        (setting) => setting.key === STORAGE_BUDGET_SETTING_KEY,
+      );
+      const effectiveBudgetBytes = incomingBudgetSetting
+        ? storageBudgetBytesFromSetting(incomingBudgetSetting)
+        : existingBudgetBytes;
+      let archiveBytes = 0;
+      for (const blob of blobsByAssetId.values()) {
+        archiveBytes += Math.max(0, blob.size);
+      }
+      assertWithinStorageBudget({
+        usedBytes: 0,
+        budgetBytes: effectiveBudgetBytes,
+        additionalBytes: archiveBytes,
+        blockAtLimit: false,
+      });
+
       for (const table of [
         db.products,
         db.specifications,
@@ -1266,6 +1295,12 @@ async function applyReplaceImport(
         const incoming = settingsByKey.get(key);
         if (incoming) {
           await db.settings.put(incoming);
+        } else if (key === STORAGE_BUDGET_SETTING_KEY) {
+          await db.settings.put({
+            key,
+            value: existingBudgetBytes,
+            updatedAt: now,
+          });
         } else {
           await db.settings.put({ key, value: defaultValue, updatedAt: now });
         }
@@ -1311,6 +1346,7 @@ async function applyMergeImport(
       db.specifications,
       db.assets,
       db.product_assets,
+      db.thumbnails,
       db.folders,
       db.product_folders,
       db.product_links,
@@ -1326,6 +1362,25 @@ async function applyMergeImport(
           `Destination folder not found: ${destinationFolderId}`,
         );
       }
+
+      const budgetBytes = await getStorageBudgetBytes(db);
+      const usedBytes = await measureLibraryFileBytes(db);
+      let additionalBytes = 0;
+      for (const incoming of data.assets) {
+        const existing = await db.assets.where('sha256').equals(incoming.sha256).first();
+        if (existing) continue;
+        const blob = blobsByAssetId.get(incoming.id);
+        if (!blob) {
+          throw new ArchiveValidationError(`Missing staged bytes for asset ${incoming.id}.`);
+        }
+        additionalBytes += blob.size;
+      }
+      assertWithinStorageBudget({
+        usedBytes,
+        budgetBytes,
+        additionalBytes,
+        blockAtLimit: true,
+      });
 
       const existingProducts = await db.products.toArray();
       const existingProductById = new Map(existingProducts.map((p) => [p.id, p]));

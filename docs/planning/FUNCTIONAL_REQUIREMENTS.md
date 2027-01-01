@@ -19,7 +19,7 @@ Dedicated tab, folder sidebar, default grid plus table view, multi-select, full 
 ## FR-09 Portability
 Full/folder/selected records `.custodarium` with local original images/docs, notes, tags, folders, product links and settings for full backup; merge/replace/import into folder, conflict resolution, checksums, cross-browser/OS and open readable JSON/ZIP format. CSV/JSON simple exports supplementary.
 ## FR-10 Offline/storage
-Full offline access/edit/search/compare/export/import, quota/storage display, no artificial item cap, storage failure warning, safe orphan cleanup, backup reminder, browser profile loss warning.
+Full offline access/edit/search/compare/export/import, quota/storage display, configurable application storage budget (default 1 GiB, presets 1/2/5/10 GiB/Unlimited, footer used-of-budget display, warnings at 80%/95%, new saves/imports blocked at the limit without deleting existing data; budget preserved in archives), no artificial item cap, storage failure warning, safe orphan cleanup, backup reminder, browser profile loss warning.
 ## FR-11 Browser integration
 Brave→Chrome→Firefox, popup/optional context menu/shortcuts/notifications, minimal permissions, no mandatory registration, cloud or telemetry.
 ## FR-12 Linked records and rating

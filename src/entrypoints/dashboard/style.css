@@ -384,6 +384,17 @@ body {
   font-size: 0.72rem;
 }
 
+.library__footer .storage-budget {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.library__footer .storage-budget select {
+  font: inherit;
+  padding: 0.12rem 0.35rem;
+}
+
 .library__footer--alert {
   border-top-color: var(--brand-orange);
 }

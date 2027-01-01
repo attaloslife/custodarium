@@ -1317,7 +1317,7 @@ async function main() {
     );
     await waitFor(
       cdp,
-      `document.querySelector('.library__footer')?.innerText.includes('Local library: 0 B stored (0 linked files, 0 unique files, 0 thumbnails)') ?? false`,
+      `document.querySelector('.library__footer')?.innerText.includes('Local library: 0 B used of 1.00 GB budget (0.00%) (0 linked files, 0 unique files, 0 thumbnails)') ?? false`,
       'library storage footer updated after delete',
     );
     results.afterDeleteAllFooter = await evaluateJson(
@@ -1870,6 +1870,8 @@ async function main() {
       lazyThumbnailGenerated: results.lazyThumbnailCount >= 1,
       storageFooter:
         results.storageFooter.includes('Local library:') &&
+        results.storageFooter.includes('used of 1.00 GB budget') &&
+        results.storageFooter.includes('Storage limit') &&
         results.storageFooter.includes('linked files') &&
         results.storageFooter.includes('unique files') &&
         results.storageFooter.includes('Browser-reported storage:') &&
@@ -1910,7 +1912,7 @@ async function main() {
         results.afterDeleteAll.notes === 0 &&
         results.afterDeleteAll.specifications === 0 &&
         results.afterDeleteAllFooter.includes(
-          'Local library: 0 B stored (0 linked files, 0 unique files, 0 thumbnails)',
+          'Local library: 0 B used of 1.00 GB budget (0.00%) (0 linked files, 0 unique files, 0 thumbnails)',
         ) &&
         results.afterDeleteAllFooter.includes('Browser-reported storage:'),
       archiveModal:

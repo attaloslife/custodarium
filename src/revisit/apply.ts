@@ -5,7 +5,14 @@ import type {
   ProductRecord,
   SpecificationRecord,
 } from '../database';
-import { NotFoundError, ValidationError, withUnwrappedErrors } from '../database';
+import {
+  NotFoundError,
+  ValidationError,
+  assertWithinStorageBudget,
+  getStorageBudgetBytes,
+  measureLibraryFileBytes,
+  withUnwrappedErrors,
+} from '../database';
 import { computeCompleteness } from '../capture/normalize';
 import { MAX_SNAPSHOT_HTML_LENGTH } from '../snapshots/sanitize';
 import { sha256Hex } from '../utils/hash';
@@ -72,7 +79,14 @@ export async function applyRevisitChanges(
   return withUnwrappedErrors(
     db.transaction(
       'rw',
-      [db.products, db.specifications, db.product_assets, db.assets],
+      [
+        db.products,
+        db.specifications,
+        db.product_assets,
+        db.assets,
+        db.thumbnails,
+        db.settings,
+      ],
       async () => {
         const existing = await db.products.get(productId);
         if (!existing) throw new NotFoundError('Product', productId);
@@ -165,6 +179,14 @@ export async function applyRevisitChanges(
             .equals(preparedSnapshot.sha256)
             .first();
           if (!asset) {
+            const budgetBytes = await getStorageBudgetBytes(db);
+            const usedBytes = await measureLibraryFileBytes(db);
+            assertWithinStorageBudget({
+              usedBytes,
+              budgetBytes,
+              additionalBytes: preparedSnapshot.blob.size,
+              blockAtLimit: false,
+            });
             asset = {
               id: createId(),
               sha256: preparedSnapshot.sha256,

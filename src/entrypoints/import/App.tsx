@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BrandMark } from '../../components/BrandMark';
 import {
+  assertNewStorageWriteAllowed,
   createFolder,
   createImportJob,
   listFolders,
@@ -633,6 +634,8 @@ export function App() {
     setBusy(true);
     try {
       await prefetchPromiseRef.current.catch(() => undefined);
+      const db = database ?? (await getDatabase());
+      await assertNewStorageWriteAllowed(db);
       if (sourceTabId === null) {
         const urls = selectedItems.map((item) => item.url);
         const permissionPromise = requestMediaPermissions(urls);
@@ -674,7 +677,6 @@ export function App() {
             : {}),
         };
       });
-      const db = database ?? (await getDatabase());
       const created = await createImportJob(
         db,
         createBulkImportJobInput({
@@ -722,6 +724,8 @@ export function App() {
     }
     if (!job) return;
     try {
+      const db = database ?? (await getDatabase());
+      await assertNewStorageWriteAllowed(db);
       if (sourceTabId === null) {
         const pendingUrls = parseJobQueue(job)
           .filter((item) => item.status === 'pending' || item.status === 'running')
@@ -732,7 +736,6 @@ export function App() {
           throw new Error('Permission to read the pending product pages was not granted.');
         }
       }
-      const db = database ?? (await getDatabase());
       const fresh = await db.import_jobs.get(job.id);
       if (!fresh) throw new Error('Import job no longer exists.');
       launchRunner(db, fresh);
@@ -763,6 +766,8 @@ export function App() {
   async function handleRetryFailed(): Promise<void> {
     if (!job || runnerState !== 'idle') return;
     try {
+      const db = database ?? (await getDatabase());
+      await assertNewStorageWriteAllowed(db);
       if (sourceTabId === null) {
         const failedUrls = parseJobQueue(job)
           .filter((item) => item.status === 'failed')
@@ -773,7 +778,6 @@ export function App() {
           throw new Error('Permission to read the failed product pages was not granted.');
         }
       }
-      const db = database ?? (await getDatabase());
       const fresh = await db.import_jobs.get(job.id);
       if (!fresh) throw new Error('Import job no longer exists.');
       const retriedQueue = resetFailedItems(parseJobQueue(fresh));
