@@ -13,6 +13,7 @@ export interface LibraryStorageStats {
   trashBytes: number;
   orphanBytes: number;
   fileCount: number;
+  linkedFileCount: number;
   thumbnailCount: number;
 }
 
@@ -29,10 +30,13 @@ export async function measureLibraryStorage(
     ]);
   const allProducts = new Set(productIds);
   const activeProducts = new Set(activeProductIds);
+  const assetIds = new Set(assets.map((asset) => asset.id));
   const activeAssetIds = new Set<string>();
   const trashedAssetIds = new Set<string>();
+  let linkedFileCount = 0;
   for (const link of productAssets) {
     if (!allProducts.has(link.productId)) continue;
+    if (assetIds.has(link.assetId)) linkedFileCount += 1;
     if (activeProducts.has(link.productId)) activeAssetIds.add(link.assetId);
     else trashedAssetIds.add(link.assetId);
   }
@@ -74,6 +78,7 @@ export async function measureLibraryStorage(
     trashBytes,
     orphanBytes,
     fileCount: assets.length,
+    linkedFileCount,
     thumbnailCount: thumbnails.length,
   };
 }
@@ -105,12 +110,13 @@ export function describeStorage(
       : '';
   const warningSuffix = status.label ? ` - ${status.label}` : '';
   const title = library
-    ? 'Library size is the exact total of saved original-quality files, documents and thumbnails (product metadata is not counted). Items in Trash keep their files until permanently deleted. Browser-reported storage is the browser estimate for this extension origin and can include IndexedDB overhead or space not yet compacted after deletions. Original files are intentionally not recompressed.'
+    ? 'Library size is the exact total of saved original-quality files, documents and thumbnails (product metadata is not counted). Linked files counts product file links; identical original files are stored once (SHA-256) and can be shared across products, so unique files can be fewer than linked files. Thumbnails are stored once per unique image asset. Items in Trash keep their files until permanently deleted. Browser-reported storage is the browser estimate for this extension origin and can include IndexedDB overhead or space not yet compacted after deletions. Original files are intentionally not recompressed.'
     : 'Includes original-quality images/documents, local thumbnails and browser IndexedDB overhead. Original files are intentionally not recompressed.';
 
   if (library) {
     const detailParts = [
-      `${library.fileCount} file${library.fileCount === 1 ? '' : 's'}`,
+      `${library.linkedFileCount} linked file${library.linkedFileCount === 1 ? '' : 's'}`,
+      `${library.fileCount} unique file${library.fileCount === 1 ? '' : 's'}`,
       `${library.thumbnailCount} thumbnail${library.thumbnailCount === 1 ? '' : 's'}`,
     ];
     if (library.trashBytes > 0) {

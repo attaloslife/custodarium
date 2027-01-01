@@ -1317,7 +1317,7 @@ async function main() {
     );
     await waitFor(
       cdp,
-      `document.querySelector('.library__footer')?.innerText.includes('Local library: 0 B stored (0 files, 0 thumbnails)') ?? false`,
+      `document.querySelector('.library__footer')?.innerText.includes('Local library: 0 B stored (0 linked files, 0 unique files, 0 thumbnails)') ?? false`,
       'library storage footer updated after delete',
     );
     results.afterDeleteAllFooter = await evaluateJson(
@@ -1870,6 +1870,8 @@ async function main() {
       lazyThumbnailGenerated: results.lazyThumbnailCount >= 1,
       storageFooter:
         results.storageFooter.includes('Local library:') &&
+        results.storageFooter.includes('linked files') &&
+        results.storageFooter.includes('unique files') &&
         results.storageFooter.includes('Browser-reported storage:') &&
         results.storageFooter.includes('used of') &&
         results.storageFooter.includes('clearing browser data'),
@@ -1907,7 +1909,9 @@ async function main() {
         results.afterDeleteAll.productAssets === 0 &&
         results.afterDeleteAll.notes === 0 &&
         results.afterDeleteAll.specifications === 0 &&
-        results.afterDeleteAllFooter.includes('Local library: 0 B stored (0 files, 0 thumbnails)') &&
+        results.afterDeleteAllFooter.includes(
+          'Local library: 0 B stored (0 linked files, 0 unique files, 0 thumbnails)',
+        ) &&
         results.afterDeleteAllFooter.includes('Browser-reported storage:'),
       archiveModal:
         results.archiveInitial.title === 'Portable archives' &&

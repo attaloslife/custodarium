@@ -924,7 +924,35 @@ describe('import jobs, settings and metadata', () => {
       trashBytes: 220,
       orphanBytes: 0,
       fileCount: 2,
+      linkedFileCount: 2,
       thumbnailCount: 2,
     });
+  });
+
+  it('counts linked product files separately from unique deduplicated assets', async () => {
+    const db = await freshDatabase();
+    const first = await createProduct(db, productInput({ id: 'linked-first' }));
+    const second = await createProduct(db, productInput({ id: 'linked-second' }));
+    const shared = await storeAsset(db, blobFrom('shared-image'));
+    await setThumbnail(db, shared.asset.id, {
+      blob: blobFrom('shared-thumb', 'image/webp'),
+      width: 32,
+      height: 32,
+    });
+    await attachAssetToProduct(db, {
+      productId: first.id,
+      assetId: shared.asset.id,
+      type: 'image',
+    });
+    await attachAssetToProduct(db, {
+      productId: second.id,
+      assetId: shared.asset.id,
+      type: 'image',
+    });
+
+    const stats = await measureLibraryStorage(db);
+    expect(stats.fileCount).toBe(1);
+    expect(stats.linkedFileCount).toBe(2);
+    expect(stats.thumbnailCount).toBe(1);
   });
 });
