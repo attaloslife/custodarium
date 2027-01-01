@@ -248,6 +248,78 @@ describe('lazy list scroll scan', () => {
     expect(restoreScroll).toHaveBeenCalledWith(420);
   });
 
+  it('settles quickly mid-list and performs at most one gentle probe at the bottom', async () => {
+    const viewport = 800;
+    const height = 5000;
+    let scrollY = 0;
+    const scrollToCalls: number[] = [];
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+      url: 'https://www.aliexpress.com/p/wishlist/index.html',
+    });
+    const { window } = dom;
+    const { document } = window;
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => height,
+    });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: viewport,
+    });
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollY,
+      set: (value: number) => {
+        scrollY = Math.max(0, Math.min(value, height - viewport));
+      },
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewport });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: (_x: number, y: number) => {
+        scrollToCalls.push(y);
+        scrollY = Math.max(0, Math.min(y, height - viewport));
+      },
+    });
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    for (const key of ['window', 'document', 'location'] as const) {
+      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value: key === 'window' ? window : key === 'document' ? document : window.location,
+        configurable: true,
+        writable: true,
+      });
+    }
+    vi.useFakeTimers();
+    try {
+      const midPromise = scrollListPageStepInPage();
+      await vi.advanceTimersByTimeAsync(1000);
+      const mid = await midPromise;
+      expect(mid.atBottom).toBe(false);
+      expect(mid.scrollY).toBe(720);
+      expect(scrollToCalls).toEqual([720]);
+
+      scrollY = height - viewport;
+      scrollToCalls.length = 0;
+      const bottomPromise = scrollListPageStepInPage();
+      await vi.advanceTimersByTimeAsync(4000);
+      const bottom = await bottomPromise;
+      expect(bottom.atBottom).toBe(true);
+      expect(scrollToCalls).toHaveLength(2);
+      expect(scrollToCalls[0]).toBeGreaterThan(height - viewport - 120);
+      expect(scrollToCalls[0]).toBeLessThan(height - viewport);
+      expect(scrollToCalls[1]).toBe(height - viewport);
+    } finally {
+      vi.useRealTimers();
+      dom.window.close();
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  });
+
   it('discovers lazily appended AliExpress wishlist cards while scrolling and restores scroll', async () => {
     const total = 8;
     let loaded = 2;

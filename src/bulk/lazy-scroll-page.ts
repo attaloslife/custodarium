@@ -3,11 +3,11 @@ import type { LazyListScrollStepResult } from './lazy-scan';
 /**
  * Self-contained in-page scroll step for list discovery (injected via
  * chrome.scripting.executeScript). Scrolls the active tab by roughly one viewport
- * so lazily rendered list cards load, waits for lazy content to settle (bounded),
- * and reports the resulting scroll state. Near the bottom of the list it waits
- * longer and gently nudges the scroll position to trigger scroll/IntersectionObserver
- * based lazy loaders. It never clicks, opens links, changes form state or calls
- * retailer APIs.
+ * so lazily rendered list cards load, waits briefly for content to settle and
+ * reports the resulting scroll state. Only when a step reaches the end of the
+ * currently rendered list does it wait longer and perform at most one small
+ * bounded scroll nudge to retrigger scroll/IntersectionObserver lazy loaders. It
+ * never clicks, opens links, changes form state or calls retailer APIs.
  */
 export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResult> {
   const doc = document;
@@ -30,17 +30,14 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
     maxScrollY,
     scrollYBefore + Math.max(240, Math.round(viewport * 0.9)),
   );
-  // Near the end of the currently rendered list (either already near it or about
-  // to arrive there), lazy loading is expected; wait longer for the network/render
-  // to append cards and retry scroll triggers. While merely scrolling through
-  // already-rendered content, only a short settle wait is needed.
-  const bottomZone = Math.max(viewport * 1.5, 600);
-  const nearBottom =
-    scrollYBefore + viewport >= scrollHeightBefore - bottomZone ||
-    targetY + viewport >= scrollHeightBefore - bottomZone;
-  const minSettleMs = nearBottom ? 500 : 120;
-  const stableMs = nearBottom ? 350 : 90;
-  const maxWaitMs = nearBottom ? 4500 : 360;
+  // Only probe at the actual end of the currently rendered list. Steps that are
+  // still moving through already-rendered content use a short settle wait so the
+  // scan stays smooth; lazy loaders trigger naturally as the viewport arrives.
+  const atListEnd = targetY >= maxScrollY - 2;
+  const minSettleMs = atListEnd ? 400 : 80;
+  const stableMs = atListEnd ? 300 : 70;
+  const maxWaitMs = atListEnd ? 3500 : 260;
+  const pollMs = atListEnd ? 120 : 60;
 
   if (targetY > scrollYBefore) {
     window.scrollTo(0, targetY);
@@ -48,12 +45,14 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
 
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const nudgeScroll = async () => {
-    // Small upward step followed by a return to the target gives scroll-event and
-    // viewport-sentinel based loaders a fresh trigger without any click/navigation.
+    // One small upward step followed by a return to the bottom gives scroll-event
+    // and viewport-sentinel based loaders a fresh trigger without any click or
+    // navigation and without repeated visible bouncing.
     const current = window.scrollY || root.scrollTop || 0;
-    const up = Math.max(0, current - Math.max(160, Math.round(viewport * 0.25)));
+    const nudgeDistance = Math.min(120, Math.max(48, Math.round(viewport * 0.1)));
+    const up = Math.max(0, current - nudgeDistance);
     window.scrollTo(0, up);
-    await wait(90);
+    await wait(60);
     window.scrollTo(0, targetY);
   };
   const started = Date.now();
@@ -61,9 +60,8 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
   let lastCount = countItems();
   let lastChangeAt = started;
   let sawChange = false;
-  let nudgedFirst = false;
-  let nudgedSecond = false;
-  await wait(120);
+  let nudged = false;
+  await wait(atListEnd ? 120 : 60);
   while (Date.now() - started < maxWaitMs) {
     const elapsed = Date.now() - started;
     const height = root.scrollHeight;
@@ -74,24 +72,19 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
       lastCount = count;
       lastChangeAt = Date.now();
     }
-    if (nearBottom) {
+    if (atListEnd) {
       if (sawChange && elapsed >= minSettleMs && Date.now() - lastChangeAt >= stableMs) {
         break;
       }
-      if (!sawChange && elapsed >= 1000 && !nudgedFirst) {
-        nudgedFirst = true;
-        await nudgeScroll();
-        continue;
-      }
-      if (!sawChange && elapsed >= 2400 && !nudgedSecond) {
-        nudgedSecond = true;
+      if (!sawChange && elapsed >= 1000 && !nudged) {
+        nudged = true;
         await nudgeScroll();
         continue;
       }
     } else if (elapsed >= minSettleMs && Date.now() - lastChangeAt >= stableMs) {
       break;
     }
-    await wait(120);
+    await wait(pollMs);
   }
 
   const scrollY = window.scrollY || root.scrollTop || 0;
