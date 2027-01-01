@@ -3,6 +3,13 @@
 **Date:** 2026-12-19
 **Status:** adapter implementation, synthetic-fixture tests and a **user-reported manual live smoke test on Amazon product pages passed** (2026-12-19). Specific domains/edge cases tested live were not itemised; automated live/regional regression coverage remains pending.
 
+## Lazy-loaded list scroll scan (2027-01-01)
+
+- **Owner report:** the project owner reported that Amazon wishlists also show some kind of lazy loading as the page scrolls.
+- **Change:** the Amazon list discovery descriptor now sets `lazyLoadedItems: true` (wishlist and cart/Saved-for-Later list URLs), so popup discovery uses the existing bounded, user-initiated read-only `scanLazyList` scroll scan with the single gentle end-of-list probe and scroll restore. The injected scroll step's item-count selector also recognises Amazon wishlist card markers; the in-page discovery cap was raised from 200 to 500. No new permissions, schema/archive changes, clicks, navigation, pagination requests, retailer APIs, account/cart mutation or persistent observers/polling.
+- **Automated verification (synthetic only):** `tests/lazy-scan.test.ts` now covers 11 tests including a JSDOM synthetic Amazon wishlist that lazily appends four ASIN cards after a delayed scroll trigger and restores the starting offset; the adapter-flag test covers Amazon wishlist and cart (and AliExpress) while eBay remains unflagged. `npm run verify` passed (typecheck, **196 tests across 24 files**, Chrome MV3 build), packages/verifiers and `scripts/import/e2e-brave.mjs` passed; current zips 28 entries, 209,468 bytes, 757,668 bytes uncompressed, SHA-256 `25f7bdfdc09a8f46567d63a8efad7067da808bd48a66ebbfd8ec83fb7d291aac`.
+- **Limitation:** live Amazon wishlist/cart lazy-load discovery is still pending owner verification; no live compatibility claim is made.
+
 ## Implemented scope
 
 - **Regional domain detection** (`src/retailers/amazon/detect.ts`): the 14 approved Amazon marketplace domains (`.com`, `.de`, `.co.uk`, `.fr`, `.it`, `.es`, `.com.tr`, `.ca`, `.co.jp`, `.com.au`, `.nl`, `.pl`, `.com.be`, `.se`) with currency/language metadata, ASIN extraction from `/dp/`, `/gp/product/`, `/gp/aw/d/`, `/product/`, `/gp/offer-listing/` and `asin=` query parameters, page-type detection (`product`, `wishlist`, `cart`, `search`, `unknown`) and URL normalisation that removes tracking parameters while preserving `th`, `psc`, `smid` and `m` variant parameters.
