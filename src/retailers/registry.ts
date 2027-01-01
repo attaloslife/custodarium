@@ -90,6 +90,7 @@ export function listDiscoveryAdapterForUrl(
         id: 'amazon',
         name: 'Amazon',
         pageType,
+        lazyLoadedItems: true,
         discover: discoverAmazonListInPage,
       };
     }

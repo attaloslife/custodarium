@@ -12,7 +12,7 @@ export function discoverAmazonListInPage(
 ): AmazonListDiscoveryResult {
   const rootDocument: Document = providedDocument ?? document;
   const pageUrl: string = providedPageUrl ?? location.href;
-  const MAX_ITEMS = 200;
+  const MAX_ITEMS = 500;
   const MAX_CONTAINERS = 500;
   const result: AmazonListDiscoveryResult = {
     retailer: 'amazon',

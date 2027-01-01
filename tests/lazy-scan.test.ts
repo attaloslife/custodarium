@@ -10,6 +10,7 @@ import {
   scrollListPageStepInPage,
 } from '../src/bulk/lazy-scroll-page';
 import { discoverAliExpressListInPage } from '../src/retailers/aliexpress/discover-page';
+import { discoverAmazonListInPage } from '../src/retailers/amazon/discover-page';
 import type {
   RetailerDiscoveredItem,
   RetailerListDiscoveryResult,
@@ -49,13 +50,23 @@ function step(overrides: Partial<LazyListScrollStepResult> = {}): LazyListScroll
 }
 
 describe('lazy list scroll scan', () => {
-  it('marks only AliExpress list adapters as lazily loaded', () => {
+  it('marks AliExpress and Amazon list adapters as lazily loaded', () => {
     expect(
       listDiscoveryAdapterForUrl('https://www.aliexpress.com/p/wishlist/index.html')
         ?.lazyLoadedItems,
     ).toBe(true);
     expect(
+      listDiscoveryAdapterForUrl('https://www.aliexpress.com/p/shoppingcart/index.html')
+        ?.lazyLoadedItems,
+    ).toBe(true);
+    expect(
       listDiscoveryAdapterForUrl('https://www.amazon.de/hz/wishlist/ls/abc')?.lazyLoadedItems,
+    ).toBe(true);
+    expect(
+      listDiscoveryAdapterForUrl('https://www.amazon.de/gp/cart/view.html')?.lazyLoadedItems,
+    ).toBe(true);
+    expect(
+      listDiscoveryAdapterForUrl('https://www.ebay.de/mye/myebay/watchlist')?.lazyLoadedItems,
     ).toBeUndefined();
   });
 
@@ -409,6 +420,108 @@ describe('lazy list scroll scan', () => {
       );
       expect(result.discovery.items.every((entry, index) => entry.position === index)).toBe(true);
       expect(scrollY).toBe(250);
+    } finally {
+      vi.useRealTimers();
+      dom.window.close();
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  });
+
+  it('discovers lazily appended Amazon wishlist cards while scrolling and restores scroll', async () => {
+    const total = 4;
+    let loaded = 2;
+    let scrollY = 180;
+    const viewport = 800;
+    const dom = new JSDOM(
+      '<!doctype html><html><body><ul id="g-items"></ul></body></html>',
+      { url: 'https://www.amazon.de/hz/wishlist/ls/LAZY' },
+    );
+    const { window } = dom;
+    const { document } = window;
+    const container = document.querySelector('#g-items')!;
+    const render = () => {
+      container.innerHTML = Array.from({ length: loaded }, (_, index) => {
+        const asin = `B0LAZY000${index + 1}`;
+        return `<li class="g-item-sortable" data-id="${asin}">
+          <a id="itemName_${index}" href="/dp/${asin}/ref=cm_wl_huc_item">Lazy Amazon Product ${index}</a>
+          <img src="https://m.media-amazon.com/images/I/lazy-${index}.jpg" />
+          <span class="a-price"><span class="a-offscreen">EUR ${10 + index},00</span></span>
+        </li>`;
+      }).join('');
+    };
+    render();
+    const currentHeight = () => Math.max(viewport, loaded * 600);
+    let pendingLoad = false;
+    const maybeLoadMore = () => {
+      if (pendingLoad || loaded >= total) return;
+      if (scrollY + viewport >= currentHeight() - 200) {
+        pendingLoad = true;
+        setTimeout(() => {
+          pendingLoad = false;
+          loaded = Math.min(total, loaded + 2);
+          render();
+        }, 1200);
+      }
+    };
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: currentHeight,
+    });
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: viewport,
+    });
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollY,
+      set: (value: number) => {
+        scrollY = Math.max(0, Math.min(value, currentHeight() - viewport));
+      },
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewport });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: (_x: number, y: number) => {
+        scrollY = Math.max(0, Math.min(y, currentHeight() - viewport));
+        maybeLoadMore();
+      },
+    });
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    for (const key of ['window', 'document', 'location'] as const) {
+      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value: key === 'window' ? window : key === 'document' ? document : window.location,
+        configurable: true,
+        writable: true,
+      });
+    }
+    vi.useFakeTimers();
+    try {
+      const initial = discoverAmazonListInPage();
+      expect(initial.items).toHaveLength(2);
+      const scanPromise = scanLazyList({
+        initial,
+        discover: async () => discoverAmazonListInPage(),
+        scrollStep: scrollListPageStepInPage,
+        restoreScroll: async (y) => restoreListScrollInPage(y),
+        maxDurationMs: 30_000,
+      });
+      await vi.advanceTimersByTimeAsync(75_000);
+      const result = await scanPromise;
+      expect(result.limited).toBe(false);
+      expect(result.discovery.items).toHaveLength(total);
+      expect(result.discovery.items.map((entry) => entry.retailerProductId)).toEqual([
+        'B0LAZY0001',
+        'B0LAZY0002',
+        'B0LAZY0003',
+        'B0LAZY0004',
+      ]);
+      expect(result.discovery.items.every((entry, index) => entry.position === index)).toBe(true);
+      expect(scrollY).toBe(180);
     } finally {
       vi.useRealTimers();
       dom.window.close();

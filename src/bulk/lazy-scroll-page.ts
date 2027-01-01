@@ -18,7 +18,7 @@ export async function scrollListPageStepInPage(): Promise<LazyListScrollStepResu
   const countItems = (): number => {
     try {
       return doc.querySelectorAll(
-        '[data-asin], [data-product-id], [data-productid], [data-item-id], [data-itemid], [data-goods-id], a[href*="/item/"], a[href*="/i/"], a[href*="/itm/"], a[href*="productId="], a[href*="product_id="], a[href*="itemId="], a[href*="item_id="]',
+        '[data-asin], [data-product-id], [data-productid], [data-item-id], [data-itemid], [data-goods-id], [data-id], .g-item-sortable, [id^="item_"], [data-testid*="wishlist-item" i], a[href*="/item/"], a[href*="/i/"], a[href*="/itm/"], a[href*="productId="], a[href*="product_id="], a[href*="itemId="], a[href*="item_id="]',
       ).length;
     } catch {
       return 0;
