@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#073333" />
+    <title>Custodarium Privacy Policy</title>
+    <meta
+      name="description"
+      content="Custodarium privacy policy: local-first storage, minimal browser permissions, no account, no backend, no telemetry."
+    />
+    <link
+      rel="canonical"
+      href="https://attaloslife.github.io/custodarium/privacy/"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Custodarium Privacy Policy" />
+    <meta
+      property="og:description"
+      content="Local-first product library extension. No account, no cloud, no telemetry."
+    />
+    <meta
+      property="og:url"
+      content="https://attaloslife.github.io/custodarium/privacy/"
+    />
+    <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="../assets/icon-48.png" type="image/png" sizes="48x48" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="../" aria-label="Custodarium home">
+          <img
+            src="../assets/branding/logo-horizontal-light.svg"
+            alt="Custodarium by Attalos"
+            width="570"
+            height="150"
+          />
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="../#features">Features</a>
+          <a href="../#how-it-works">How it works</a>
+          <a href="./" aria-current="page">Privacy</a>
+          <a href="../#beta">Beta</a>
+          <a
+            class="nav-cta"
+            href="https://github.com/attaloslife/custodarium"
+            >GitHub</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="page-shell">
+      <div class="wrap">
+        <article class="prose">
+          <a class="back-link" href="../">&larr; Back to Custodarium</a>
+          <p class="eyebrow">Policy</p>
+          <h1>Custodarium Privacy Policy</h1>
+          <div class="meta">
+            <span><strong>Effective date:</strong> 2026-12-28</span>
+            <span>
+              <strong>Public URL:</strong>
+              <a href="https://attaloslife.github.io/custodarium/privacy/"
+                >https://attaloslife.github.io/custodarium/privacy/</a
+              >
+              (rendered website copy;
+              <a
+                href="https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md"
+                >canonical source</a
+              >)
+            </span>
+            <span>
+              <strong>Applies to:</strong> the Custodarium browser extension and
+              project documentation (beta and subsequent releases until
+              replaced).
+            </span>
+          </div>
+
+          <p>
+            Custodarium is a local-first, open-source browser extension that
+            helps you save, organise and revisit product information from
+            shopping pages you choose to visit. This policy explains what the
+            extension stores, when it accesses the network, and what it does
+            not collect.
+          </p>
+
+          <h2 id="summary">Summary</h2>
+          <div class="callout">
+            <ul>
+              <li>
+                Custodarium does <strong>not</strong> require an account and
+                has <strong>no backend, cloud storage, telemetry, analytics,
+                advertising or affiliate-link rewriting</strong>.
+              </li>
+              <li>
+                The developer does <strong>not</strong> collect, receive, sell,
+                rent or share your saved products, notes, images, documents,
+                snapshots, browsing activity or other personal data.
+              </li>
+              <li>
+                Saved library data stays in your browser profile on your device
+                unless you explicitly export it.
+              </li>
+              <li>
+                Network access happens only when you explicitly capture or
+                import products, read product lists, or grant optional site
+                access for selected media/documents.
+              </li>
+            </ul>
+          </div>
+
+          <h2 id="data-stored-locally">Data stored locally on your device</h2>
+          <p>
+            When you save, import or edit products, Custodarium stores the
+            following in extension-origin IndexedDB/OPFS inside your browser
+            profile:
+          </p>
+          <ul>
+            <li>
+              Product information you capture or enter: names, descriptions,
+              brands, models, identifiers, selected variation attributes,
+              prices, currencies, shipping, availability, retailer/seller names,
+              source URLs, ratings and aggregate rating/review counts
+              (individual reviews are not stored), specifications and
+              capture/verified timestamps.
+            </li>
+            <li>
+              Saved media and files: the chosen original-quality product image
+              and any supporting documents or snapshots you select.
+            </li>
+            <li>
+              Derived local data: thumbnails generated in your browser and local
+              search/index or maintenance metadata.
+            </li>
+            <li>
+              Your content: notes, folders, legacy tags, favourites,
+              archive/trash state, manual product links, settings and optional
+              sanitised static HTML snapshots (off by default).
+            </li>
+            <li>
+              Import/export history and archive metadata needed to operate the
+              local library.
+            </li>
+          </ul>
+          <p>
+            This data remains on your device. If you use browser sync or device
+            backup features outside Custodarium, those features are controlled
+            by your browser/OS and are not operated by the developer.
+          </p>
+
+          <h2 id="permissions">Browser permissions and site access</h2>
+          <p>
+            Custodarium requests only the permissions needed for user-initiated
+            capture and local storage:
+          </p>
+          <ul>
+            <li>
+              <strong><code>activeTab</code> and <code>scripting</code>:</strong>
+              read the product or list page you explicitly invoke capture/import
+              on after you click the toolbar action or start an import. There
+              are no always-on content scripts and no background browsing
+              access.
+            </li>
+            <li>
+              <strong><code>unlimitedStorage</code>:</strong> store a local
+              product library whose images/documents exceed the browser's
+              default extension quota. No remote storage is used.
+            </li>
+            <li>
+              <strong>Optional <code>http://*/*</code> and
+              <code>https://*/*</code> host permissions:</strong> not granted at
+              install. They are requested only when you take a specific action
+              that needs a selected media/document origin, a pasted product URL,
+              or the narrow AliExpress domains used by the optional "Load
+              AliExpress thumbnails &amp; full details" action. You can decline.
+            </li>
+            <li>
+              Media downloads omit browser credentials
+              (<code>credentials: 'omit'</code>).
+            </li>
+          </ul>
+          <p>
+            Custodarium does not request <code>host_permissions</code>,
+            <code>cookies</code>, <code>history</code>, <code>tabs</code>,
+            <code>downloads</code>, <code>webRequest</code>,
+            <code>declarativeNetRequest</code>, <code>bookmarks</code>,
+            <code>management</code>, <code>nativeMessaging</code>, content
+            scripts, web-accessible resources or externally connectable
+            messaging.
+          </p>
+
+          <h2 id="network-activity">Network activity</h2>
+          <p>
+            Custodarium has no extension-operated servers and does not send
+            analytics, crash reports, usage statistics or heartbeat requests.
+          </p>
+          <p>Network requests occur only as a direct result of your actions:</p>
+          <ul>
+            <li>
+              reading the retailer product/list pages you choose to capture or
+              import, using the permissions above;
+            </li>
+            <li>
+              downloading the images or documents you select for saving, or
+              fetching a public rating/product detail when you explicitly
+              request it;
+            </li>
+            <li>
+              loading images you view from the product source URL during a
+              preview/capture flow, if your browser fetches them.
+            </li>
+          </ul>
+          <p>
+            Custodarium's bundled code and static assets do not load remote
+            executable code, remote scripts, remote fonts or remote styles. Its
+            Content Security Policy restricts scripts and styles to the
+            installed extension package.
+          </p>
+          <p>
+            Retailer access is read-only. Custodarium does <strong>not</strong>
+            collect retailer passwords, cookies, session tokens, payment card
+            details, billing/delivery addresses or order history, and does
+            <strong>not</strong> perform cart, wishlist or account changes,
+            place orders, or bypass CAPTCHA or authentication restrictions. Bulk
+            list import uses the session you already have in your browser and
+            only reads the pages you request.
+          </p>
+
+          <h2 id="export-import">Export and import</h2>
+          <p>
+            You can explicitly export your library to a
+            <code>.custodarium</code> archive from the dashboard. In v1,
+            archives are standard ZIP/ZIP64 files that are
+            <strong>unencrypted</strong> and may reveal saved products, notes,
+            interests and files to anyone who can read the file. Keep exported
+            archives private. SHA-256 checksums detect corruption, not
+            authenticity.
+          </p>
+          <p>
+            Import reads only the archive file you choose in the file picker.
+            Imported content is validated, sanitised where applicable and
+            stored locally.
+          </p>
+
+          <h2 id="retention-deletion">Retention and deletion</h2>
+          <ul>
+            <li>
+              Local data remains in your browser profile until you delete it or
+              remove the extension/browser profile.
+            </li>
+            <li>
+              Moving a product to Trash hides it from active views; emptying
+              Trash / "Delete all forever" permanently removes its records and
+              unreferenced media locally. Shared assets are kept while another
+              product still references them.
+            </li>
+            <li>
+              Removing the extension, clearing extension data or deleting your
+              browser profile may remove all local data. Local browser storage
+              is not encrypted and is not a backup guarantee; browsers may evict
+              non-persistent storage under disk pressure.
+            </li>
+            <li>
+              Exported archives and downloaded files are controlled by you and
+              remain wherever you saved them.
+            </li>
+          </ul>
+
+          <h2 id="what-developer-does-not-do">What the developer does not do</h2>
+          <p>The developer does not:</p>
+          <ul>
+            <li>operate a server that receives your library or browsing data;</li>
+            <li>
+              use or permit telemetry, tracking, analytics, advertising,
+              profiling or affiliate-link rewriting;
+            </li>
+            <li>sell or transfer your data to third parties;</li>
+            <li>
+              require an account, subscription or cloud service to use the
+              extension;
+            </li>
+            <li>
+              share your data with retailers through Custodarium (you request
+              pages directly from your browser).
+            </li>
+          </ul>
+
+          <h2 id="security-reporting">Security and reporting</h2>
+          <p>
+            Do not include passwords, cookies, payment details, delivery
+            addresses, private retailer pages or private
+            <code>.custodarium</code> archives in public issues. To report a
+            security vulnerability privately, use the repository's GitHub
+            private vulnerability reporting link in
+            <a
+              href="https://github.com/attaloslife/custodarium/blob/main/SECURITY.md"
+              ><code>SECURITY.md</code></a
+            >. There is no bug bounty program and no independent security audit
+            is claimed.
+          </p>
+
+          <h2 id="changes-contact">Changes and contact</h2>
+          <p>
+            Material changes to this policy will be committed to the public
+            repository with an updated effective date before they apply to a new
+            release. For privacy questions that do not contain sensitive
+            personal data, open an issue at
+            <a href="https://github.com/attaloslife/custodarium/issues"
+              >https://github.com/attaloslife/custodarium/issues</a
+            >. For sensitive reports, use the private security channel in
+            <a
+              href="https://github.com/attaloslife/custodarium/blob/main/SECURITY.md"
+              ><code>SECURITY.md</code></a
+            >.
+          </p>
+          <p>
+            See also
+            <a
+              href="https://github.com/attaloslife/custodarium/blob/main/docs/security/DATA_HANDLING.md"
+              ><code>docs/security/DATA_HANDLING.md</code></a
+            >,
+            <a
+              href="https://github.com/attaloslife/custodarium/blob/main/docs/security/PERMISSIONS.md"
+              ><code>docs/security/PERMISSIONS.md</code></a
+            >, and
+            <a
+              href="https://github.com/attaloslife/custodarium/blob/main/docs/release/STORE_SUBMISSION.md"
+              ><code>docs/release/STORE_SUBMISSION.md</code></a
+            >
+            for implementation details and store declarations.
+          </p>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <img
+              src="../assets/branding/logo-horizontal-dark.svg"
+              alt="Custodarium by Attalos"
+              width="570"
+              height="150"
+            />
+            <p>
+              Preserve what you discover. A local-first product library browser
+              extension by Attalos.
+            </p>
+          </div>
+          <div class="footer-col">
+            <h2>Project</h2>
+            <ul>
+              <li>
+                <a href="https://github.com/attaloslife/custodarium"
+                  >GitHub repository</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/docs/release/RELEASE_NOTES_v1.0.0-beta.1.md"
+                  >Beta release notes</a
+                >
+              </li>
+              <li><a href="../">Home</a></li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/SECURITY.md"
+                  >Security policy</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/THIRD_PARTY_NOTICES.md"
+                  >Third-party notices</a
+                >
+              </li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h2>Documentation</h2>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/README.md"
+                  >README</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/docs/release/RELEASE_CHECKLIST.md"
+                  >Release checklist</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/docs/release/MANUAL_VERIFICATION.md"
+                  >Manual verification</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/LICENSE"
+                  >Apache-2.0 licence</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>Custodarium by Attalos · Apache-2.0 licensed</span>
+          <span>Static page — no third-party scripts, fonts or trackers.</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

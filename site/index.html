@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#073333" />
+    <title>Custodarium — Preserve what you discover</title>
+    <meta
+      name="description"
+      content="Custodarium is a local-first browser extension for saving product details, one original-quality image and separate documents from pages you choose — then organising, comparing and revisiting them offline."
+    />
+    <link rel="canonical" href="https://attaloslife.github.io/custodarium/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Custodarium — Preserve what you discover" />
+    <meta
+      property="og:description"
+      content="Local-first product library browser extension. No account, no cloud, no telemetry."
+    />
+    <meta property="og:url" content="https://attaloslife.github.io/custodarium/" />
+    <meta
+      property="og:image"
+      content="https://attaloslife.github.io/custodarium/assets/screenshots/01-library-grid.png"
+    />
+    <link rel="icon" href="assets/icon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="assets/icon-48.png" type="image/png" sizes="48x48" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="./" aria-label="Custodarium home">
+          <img
+            src="assets/branding/logo-horizontal-light.svg"
+            alt="Custodarium by Attalos"
+            width="570"
+            height="150"
+          />
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="privacy/">Privacy</a>
+          <a href="#beta">Beta</a>
+          <a
+            class="nav-cta"
+            href="https://github.com/attaloslife/custodarium"
+            >GitHub</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">Local-first product library</p>
+            <h1 id="hero-title">Preserve what you discover.</h1>
+            <p class="hero-lead">
+              Save the product pages you care about — details, one chosen
+              original-quality image and separate documents — then organise,
+              compare and revisit them offline. Your library lives in your
+              browser profile, not in someone else’s cloud.
+            </p>
+            <div class="btn-row">
+              <a
+                class="btn btn-primary"
+                href="https://github.com/attaloslife/custodarium"
+                >View source on GitHub</a
+              >
+              <a class="btn btn-secondary" href="privacy/">Privacy policy</a>
+            </div>
+            <ul class="trust-list" aria-label="At a glance">
+              <li><span class="tick" aria-hidden="true">✓</span> No account</li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span> No telemetry or
+                analytics
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span> Local-only
+                library
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span> Read-only
+                retailer access
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span> Apache-2.0
+                source
+              </li>
+            </ul>
+            <p class="status-note">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>
+                <strong>v1.0.0-beta.1 is in preparation for Windows 11 + Brave.</strong>
+                It is not yet published in the Brave Store — release updates
+                and remaining verification notes are published in the
+                repository.
+              </span>
+            </p>
+          </div>
+
+          <figure class="hero-figure">
+            <div class="shot-frame">
+              <img
+                src="assets/screenshots/01-library-grid.png"
+                alt="Custodarium dashboard showing a synthetic demo product library in a grid with folders, filters and a storage-budget footer."
+                width="1280"
+                height="800"
+                decoding="async"
+              />
+            </div>
+            <figcaption>
+              Synthetic demo data — library grid, folders, search and the
+              storage-budget footer.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section
+        class="section section-tint"
+        id="features"
+        aria-labelledby="features-title"
+      >
+        <div class="wrap">
+          <div class="section-head">
+            <p class="eyebrow">What it does</p>
+            <h2 id="features-title">A product library that stays yours.</h2>
+            <p class="lead">
+              Built for deliberate collecting: save only what you choose, keep
+              the original image, and keep the context you need to compare and
+              revisit later.
+            </p>
+          </div>
+
+          <ul class="feature-grid">
+            <li class="feature-card">
+              <span class="feature-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <circle cx="8.5" cy="9" r="1.5" />
+                  <path d="m5 17 4.5-4.5 3 3 2.2-2.2L19 17" />
+                </svg>
+              </span>
+              <h3>Original-quality images</h3>
+              <p>
+                Save one chosen variation with its original-quality image by
+                default and up to two optional extras. Supporting documents are
+                kept separately — no videos.
+              </p>
+            </li>
+            <li class="feature-card">
+              <span class="feature-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <path d="M12 3 5 6v5c0 4.5 2.9 8.2 7 10 4.1-1.8 7-5.5 7-10V6l-7-3Z" />
+                  <path d="m9 12 2.2 2.2L15.2 10" />
+                </svg>
+              </span>
+              <h3>Local-first by design</h3>
+              <p>
+                Everything lives in extension-origin IndexedDB and OPFS in your
+                browser profile. No account, backend, telemetry, advertising or
+                affiliate-link rewriting.
+              </p>
+            </li>
+            <li class="feature-card">
+              <span class="feature-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" />
+                  <path d="M4 11h16" />
+                </svg>
+              </span>
+              <h3>Organise and compare offline</h3>
+              <p>
+                Folders, notes, favourites, search, grid and table views, plus
+                offline comparison of products you link together — independent
+                of the sites where you found them.
+              </p>
+            </li>
+            <li class="feature-card">
+              <span class="feature-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <path d="M20 12a8 8 0 0 1-13.7 5.6" />
+                  <path d="M4 12a8 8 0 0 1 13.7-5.6" />
+                  <path d="M4 18v-4h4" />
+                  <path d="M20 6v4h-4" />
+                </svg>
+              </span>
+              <h3>Consent-based revisit</h3>
+              <p>
+                Revisit updates happen only when you approve them, and missing
+                data never overwrites known data. Optional static snapshots are
+                off by default, inert and sanitised.
+              </p>
+            </li>
+            <li class="feature-card">
+              <span class="feature-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <path d="M4 8v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8" />
+                  <path d="M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3H3V5Z" />
+                  <path d="M10 12h4" />
+                </svg>
+              </span>
+              <h3>Portable archives</h3>
+              <p>
+                Export a full library, folders or selected products to a
+                standard <code>.custodarium</code> ZIP/ZIP64 archive and import
+                with non-destructive merge or explicit replace.
+              </p>
+            </li>
+            <li class="feature-card">
+              <span class="feature-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <path d="M4 15a8 8 0 1 1 16 0" />
+                  <path d="M12 15 15 9" />
+                  <circle cx="12" cy="15" r="1.4" />
+                  <path d="M4 19h16" />
+                </svg>
+              </span>
+              <h3>Storage budget controls</h3>
+              <p>
+                Set a local budget — 1 GiB by default, with 1, 2, 5 or 10 GB
+                presets and Unlimited. See usage in the dashboard footer, get
+                warnings at 80% and 95%, and block new saves or imports at the
+                limit without deleting existing data. Existing data stays
+                readable and exportable.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section
+        class="section"
+        id="how-it-works"
+        aria-labelledby="showcase-title"
+      >
+        <div class="wrap">
+          <div class="section-head">
+            <p class="eyebrow">A closer look</p>
+            <h2 id="showcase-title">From discovery to a library you can keep.</h2>
+            <p class="lead">
+              Synthetic screenshots from the beta build — no real user data or
+              private retailer pages.
+            </p>
+          </div>
+
+          <div class="showcase-grid">
+            <figure class="shot-card">
+              <img
+                src="assets/screenshots/02-product-detail.png"
+                alt="Product detail view showing a saved product's image, notes, specification fields and document attachments."
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption>
+                <strong>Product details</strong>
+                <span>
+                  Review the saved variation, original image, specifications,
+                  notes and separate document attachments in one place.
+                </span>
+              </figcaption>
+            </figure>
+            <figure class="shot-card">
+              <img
+                src="assets/screenshots/03-compare.png"
+                alt="Offline comparison view showing two linked products side by side with selected attributes."
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption>
+                <strong>Offline comparison</strong>
+                <span>
+                  Link related products and compare selected attributes side by
+                  side without contacting the original sites.
+                </span>
+              </figcaption>
+            </figure>
+            <figure class="shot-card">
+              <img
+                src="assets/screenshots/04-archives.png"
+                alt="Portable archives dialog with full-library, folder and selected-product export options and merge or replace import modes."
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption>
+                <strong>Portable archives</strong>
+                <span>
+                  Export full libraries, folders or selected products; merge
+                  imports non-destructively or explicitly replace a library.
+                  Archives are unencrypted, with a clear warning.
+                </span>
+              </figcaption>
+            </figure>
+            <figure class="shot-card">
+              <img
+                src="assets/screenshots/05-table-view.png"
+                alt="Table view of the synthetic product library with denser rows and sortable columns."
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption>
+                <strong>Table view</strong>
+                <span>
+                  Switch between grid and table views for a denser overview of
+                  the same local library.
+                </span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section privacy-band" id="privacy" aria-labelledby="privacy-title">
+        <div class="wrap privacy-grid">
+          <div>
+            <p class="eyebrow">Privacy by design</p>
+            <h2 id="privacy-title">No account. No cloud. No telemetry.</h2>
+            <p class="lead">
+              Custodarium is built to collect nothing about you. Your saved
+              products, notes, images, documents and snapshots stay on your
+              device unless you explicitly export them.
+            </p>
+            <div class="btn-row">
+              <a class="btn btn-light" href="privacy/">Read the privacy policy</a>
+            </div>
+          </div>
+          <ul class="check-list">
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                No account, cloud backend, analytics, advertising or
+                affiliate-link rewriting.
+              </span>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                Minimal permissions: <code>activeTab</code>,
+                <code>scripting</code> and <code>unlimitedStorage</code>;
+                optional site access is requested only on user action and is
+                never granted at install.
+              </span>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                No content scripts and no always-on host access — extraction
+                runs only when you invoke capture or import.
+              </span>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                Read-only retailer access — no credential or cookie collection,
+                cart or wishlist changes, purchases, or CAPTCHA/authentication
+                bypass.
+              </span>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                No remote code — bundled scripts, strict extension CSP and no
+                remote fonts or styles.
+              </span>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                Local exports are explicit, unencrypted ZIP/ZIP64 archives with
+                a clear warning; checksums verify consistency, not authenticity.
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="beta" aria-labelledby="beta-title">
+        <div class="wrap beta-grid">
+          <div class="beta-copy">
+            <p class="eyebrow">Beta status</p>
+            <h2 id="beta-title">Built for Windows 11 + Brave first.</h2>
+            <p>
+              <strong>Custodarium v1.0.0-beta.1</strong> is a pre-release for
+              Windows 11 desktop and Brave. Chrome and Firefox remain
+              development targets, and macOS/Linux validation is deferred to
+              later milestones. The beta is not yet available in stores.
+            </p>
+            <p>
+              The release candidate, verification notes and known limitations
+              are published in the public repository so you can see exactly
+              what has been checked before installation.
+            </p>
+            <div class="btn-row">
+              <a
+                class="btn btn-primary"
+                href="https://github.com/attaloslife/custodarium/blob/main/docs/release/RELEASE_NOTES_v1.0.0-beta.1.md"
+                >Beta release notes</a
+              >
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/attaloslife/custodarium/issues"
+                >Open an issue</a
+              >
+            </div>
+          </div>
+
+          <aside class="beta-card" aria-labelledby="beta-card-title">
+            <span class="status-pill">v1.0.0-beta.1 · Not yet published</span>
+            <h3 id="beta-card-title">What is in the beta</h3>
+            <p>
+              A complete local-first loop for saving, organising and revisiting
+              the products you choose.
+            </p>
+            <ul class="beta-list">
+              <li>
+                <span class="tick" aria-hidden="true">✓</span>
+                <span>
+                  Original-quality local library with folders, notes, search
+                  and favourites
+                </span>
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span>
+                <span>
+                  Amazon, AliExpress and eBay adapters, universal/manual
+                  capture and bulk importer
+                </span>
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span>
+                <span>Offline comparison and product linking</span>
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span>
+                <span>
+                  Consent-based revisit updates with optional inert snapshots
+                </span>
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span>
+                <span>Portable <code>.custodarium</code> archives</span>
+              </li>
+              <li>
+                <span class="tick" aria-hidden="true">✓</span>
+                <span>
+                  Configurable storage budget with footer readout and warnings
+                </span>
+              </li>
+            </ul>
+            <p class="beta-note">
+              Beta scope is Windows 11 + Brave only. The full live retailer
+              matrix, store-policy review, final legal/trademark sign-off and
+              independent security audit are still in progress; see the
+              <a
+                href="https://github.com/attaloslife/custodarium/blob/main/docs/release/RELEASE_CHECKLIST.md"
+                >release checklist</a
+              >
+              for current status. Retailer access is read-only.
+            </p>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <img
+              src="assets/branding/logo-horizontal-dark.svg"
+              alt="Custodarium by Attalos"
+              width="570"
+              height="150"
+            />
+            <p>
+              Preserve what you discover. A local-first product library browser
+              extension by Attalos.
+            </p>
+          </div>
+          <div class="footer-col">
+            <h2>Project</h2>
+            <ul>
+              <li>
+                <a href="https://github.com/attaloslife/custodarium"
+                  >GitHub repository</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/docs/release/RELEASE_NOTES_v1.0.0-beta.1.md"
+                  >Beta release notes</a
+                >
+              </li>
+              <li><a href="privacy/">Privacy policy</a></li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/SECURITY.md"
+                  >Security policy</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/THIRD_PARTY_NOTICES.md"
+                  >Third-party notices</a
+                >
+              </li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h2>Documentation</h2>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/README.md"
+                  >README</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/docs/release/RELEASE_CHECKLIST.md"
+                  >Release checklist</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/docs/release/MANUAL_VERIFICATION.md"
+                  >Manual verification</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/attaloslife/custodarium/blob/main/LICENSE"
+                  >Apache-2.0 licence</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>Custodarium by Attalos · Apache-2.0 licensed</span>
+          <span>Static page — no third-party scripts, fonts or trackers.</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

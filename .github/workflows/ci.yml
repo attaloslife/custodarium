@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check public website
+        run: node scripts/release/check-site.mjs
+
       - name: Typecheck
         run: npm run typecheck
 

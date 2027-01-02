@@ -18,6 +18,7 @@
     "zip:brave": "wxt zip -b brave",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run",
+    "site:check": "node scripts/release/check-site.mjs",
     "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
