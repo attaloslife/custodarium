@@ -220,7 +220,9 @@ check('privacy.allMarkdownHeadingsRendered', headings.length >= 9 && missingHead
 check(
   'privacy.sourceLinkAndPublicUrl',
   privacyHtml.includes('https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md') &&
-    privacyHtml.includes('https://attaloslife.github.io/custodarium/privacy/'),
+    privacyHtml.includes('https://attaloslife.github.io/custodarium/privacy/') &&
+    privacyMd.includes('https://attaloslife.github.io/custodarium/privacy/') &&
+    privacyMd.includes('https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md'),
 );
 
 const files = walk(SITE_DIR).map((file) => relative(REPO_ROOT, file).split(sep).join('/'));

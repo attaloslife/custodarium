@@ -1,7 +1,8 @@
 # Custodarium Privacy Policy
 
 **Effective date:** 2026-12-28
-**Public URL:** <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>
+**Public URL:** <https://attaloslife.github.io/custodarium/privacy/>
+**Canonical source:** <https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md>
 **Applies to:** the Custodarium browser extension and project documentation (beta and subsequent releases until replaced).
 
 Custodarium is a local-first, open-source browser extension that helps you save, organise and revisit product information from shopping pages you choose to visit. This policy explains what the extension stores, when it accesses the network, and what it does not collect.

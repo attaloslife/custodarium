@@ -49,8 +49,9 @@ const EXTENSION_SOURCE = resolve(REPO_ROOT, 'dist/brave-mv3');
 const OUT_DIR = join(tmpdir(), 'custodarium-hardening-e2e');
 mkdirSync(OUT_DIR, { recursive: true });
 
-const PRIVACY_PUBLIC_URL = 'https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md';
+const PRIVACY_PUBLIC_URL = 'https://attaloslife.github.io/custodarium/privacy/';
 const PRIVACY_RAW_URL = 'https://raw.githubusercontent.com/attaloslife/custodarium/main/PRIVACY.md';
+const PRIVACY_SOURCE_URL = 'https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md';
 
 const MAIN_IMAGE_BASE64 = readFileSync(
   new URL('../../public/icon/16.png', import.meta.url),
@@ -472,7 +473,8 @@ async function checkStaticPacket() {
   };
   check(
     'packet.storeFieldsPresent',
-    storePacket.includes('https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md') &&
+    storePacket.includes('https://attaloslife.github.io/custodarium/privacy/') &&
+      storePacket.includes('https://github.com/attaloslife/custodarium/blob/main/PRIVACY.md') &&
       storePacket.includes('https://github.com/attaloslife/custodarium/issues') &&
       storePacket.includes('https://github.com/attaloslife/custodarium/security/advisories/new') &&
       storePacket.includes('Apache-2.0') &&
@@ -543,20 +545,37 @@ async function checkPrivacyUrl() {
     }
   };
   try {
-    const blob = await fetchWithTimeout(PRIVACY_PUBLIC_URL);
+    const publicPage = await fetchWithTimeout(PRIVACY_PUBLIC_URL);
     const raw = await fetchWithTimeout(PRIVACY_RAW_URL);
     const rawNormalized = raw.text.replace(/\r\n/g, '\n');
+    const publicText = publicPage.text.toLowerCase();
+    const disclosurePhrases = [
+      'no backend',
+      'unlimitedstorage',
+      'activetab',
+      'scripting',
+      'unencrypted',
+      'credentials',
+      'read-only',
+    ];
+    const publicHasDisclosures = disclosurePhrases.every((phrase) => publicText.includes(phrase));
     results.privacy = {
       publicUrl: PRIVACY_PUBLIC_URL,
-      blobStatus: blob.status,
-      blobBytes: blob.bytes,
+      publicStatus: publicPage.status,
+      publicBytes: publicPage.bytes,
+      publicHasDisclosures,
+      sourceUrl: PRIVACY_SOURCE_URL,
       rawUrl: PRIVACY_RAW_URL,
       rawStatus: raw.status,
       rawBytes: raw.bytes,
       rawMatchesRepo: rawNormalized === localPrivacy,
       checkedLoggedOut: true,
     };
-    check('privacy.publicBlobReachable200', blob.status === 200, blob.status);
+    check(
+      'privacy.publicPageReachable200WithDisclosures',
+      publicPage.status === 200 && publicHasDisclosures,
+      { status: publicPage.status, publicHasDisclosures },
+    );
     check('privacy.rawReachable200', raw.status === 200, raw.status);
     check('privacy.rawContentMatchesRepo', rawNormalized === localPrivacy);
   } catch (error) {
